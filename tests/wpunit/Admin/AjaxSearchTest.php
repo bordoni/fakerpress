@@ -193,7 +193,7 @@ class AjaxSearchTest extends \Codeception\TestCase\WPTestCase {
 		);
 		$user    = get_userdata( $user_id );
 
-		// Unescaped slashes, so a hash (which contains `/`) would show up as-is if it were there.
+		// Unescaped slashes, so stored values that contain `/` are matched as they are.
 		$json = wp_json_encode( $this->search_authors( [ 'search' => 'marrow' ] ), JSON_UNESCAPED_SLASHES );
 
 		$this->assertStringContainsString( 'Marrow Field', $json );
