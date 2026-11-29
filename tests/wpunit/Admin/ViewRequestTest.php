@@ -2,7 +2,7 @@
 /**
  * Tests for the admin view request dispatch and the request reader.
  *
- * @since TBD
+ * @since 0.10.3
  *
  * @package FakerPress\Tests\Admin
  */
@@ -17,7 +17,7 @@ use function FakerPress\make;
 /**
  * Class ViewRequestTest
  *
- * @since TBD
+ * @since 0.10.3
  */
 class ViewRequestTest extends \Codeception\TestCase\WPTestCase {
 

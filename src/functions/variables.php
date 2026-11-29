@@ -133,7 +133,7 @@ function get_in_any( array $variables, $indexes, $default = null ) { // phpcs:ig
  * @see \FakerPress\get_in_any()
  *
  * @since 0.6.0
- * @since TBD Unslashes the values it finds.
+ * @since 0.10.3 Unslashes the values it finds.
  *
  * @param string|array $indexes Index to look for, or a list of nested indexes in order.
  * @param mixed        $default Value returned when the variable is not set.

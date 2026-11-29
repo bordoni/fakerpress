@@ -136,7 +136,7 @@ class Factory extends Service_Provider {
 	 * Nothing runs for users without the capability the view requires.
 	 *
 	 * @since 0.6.4
-	 * @since TBD Skips users without the view's capability.
+	 * @since 0.10.3 Skips users without the view's capability.
 	 */
 	public function parse_current_view_request(): void {
 		$view = $this->get_current_view();

@@ -2,7 +2,7 @@
 /**
  * Tests for the admin Ajax author and post search handlers.
  *
- * @since TBD
+ * @since 0.10.3
  *
  * @package FakerPress\Tests\Admin
  */
@@ -19,7 +19,7 @@ use function FakerPress\make;
  * The Posts and Attachments pickers read `{ id, value, name }` from these handlers. They are
  * called here with an explicit request array, which takes the same path as an Ajax call.
  *
- * @since TBD
+ * @since 0.10.3
  */
 class AjaxSearchTest extends \Codeception\TestCase\WPTestCase {
 
@@ -58,8 +58,10 @@ class AjaxSearchTest extends \Codeception\TestCase\WPTestCase {
 		$_POST    = $this->saved['post'];
 		$_REQUEST = $this->saved['request'];
 
-		if ( post_type_exists( 'fp_locked' ) ) {
-			unregister_post_type( 'fp_locked' );
+		foreach ( [ 'fp_locked', 'fp_hidden' ] as $post_type ) {
+			if ( post_type_exists( $post_type ) ) {
+				unregister_post_type( $post_type );
+			}
 		}
 
 		parent::tearDown();
@@ -191,7 +193,8 @@ class AjaxSearchTest extends \Codeception\TestCase\WPTestCase {
 		);
 		$user    = get_userdata( $user_id );
 
-		$json = wp_json_encode( $this->search_authors( [ 'search' => 'marrow' ] ) );
+		// Unescaped slashes, so a hash (which contains `/`) would show up as-is if it were there.
+		$json = wp_json_encode( $this->search_authors( [ 'search' => 'marrow' ] ), JSON_UNESCAPED_SLASHES );
 
 		$this->assertStringContainsString( 'Marrow Field', $json );
 
@@ -297,6 +300,14 @@ class AjaxSearchTest extends \Codeception\TestCase\WPTestCase {
 				'display_name' => 'Somebody Else',
 			]
 		);
+		$by_login = static::factory()->user->create(
+			[
+				'role'          => 'author',
+				'user_login'    => 'brackenhollow',
+				'user_nicename' => 'someone-else',
+				'display_name'  => 'Someone Else',
+			]
+		);
 		$this->become( 'author' );
 
 		$this->assertFalse( current_user_can( 'list_users' ) );
@@ -306,12 +317,15 @@ class AjaxSearchTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertNotContains( $reader, $ids );
 
 		$this->assertNotContains( $by_email, $this->result_ids( $this->search_authors( [ 'search' => 'cobblestone' ] ) ) );
+		$this->assertNotContains( $by_login, $this->result_ids( $this->search_authors( [ 'search' => 'brackenhollow' ] ) ) );
 
-		// Someone who can list users still finds both.
+		// Someone who can list users still finds them all.
 		wp_set_current_user( 1 );
 		$ids = $this->result_ids( $this->search_authors( [ 'search' => 'Tamsin' ] ) );
 		$this->assertContains( $writer, $ids );
 		$this->assertContains( $reader, $ids );
+		$this->assertContains( $by_email, $this->result_ids( $this->search_authors( [ 'search' => 'cobblestone' ] ) ) );
+		$this->assertContains( $by_login, $this->result_ids( $this->search_authors( [ 'search' => 'brackenhollow' ] ) ) );
 	}
 
 	/**
@@ -343,6 +357,22 @@ class AjaxSearchTest extends \Codeception\TestCase\WPTestCase {
 			$response->results
 		);
 		$this->assertStringNotContainsString( 'Body text', wp_json_encode( $response ) );
+
+		// Only titles are searched.
+		$this->assertSame( [], $this->query_posts( [ 'search' => 'stays on the server' ] )->results );
+	}
+
+	/**
+	 * A search with a backslash finds the title that has it.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_backslashes_in_the_post_search(): void {
+		$this->become( 'administrator' );
+		$post_id = static::factory()->post->create( [ 'post_title' => wp_slash( 'Mapped drive C:\\gannet' ) ] );
+
+		$this->assertSame( 'Mapped drive C:\\gannet', get_post( $post_id )->post_title );
+		$this->assertSame( [ $post_id ], $this->result_ids( $this->query_posts( [ 'search' => 'C:\\gannet' ] ) ) );
 	}
 
 	/**
@@ -517,6 +547,47 @@ class AjaxSearchTest extends \Codeception\TestCase\WPTestCase {
 
 		// Without a post type, the default list leaves it out too.
 		$this->assertSame( [ $post ], $this->result_ids( $this->query_posts( [ 'search' => 'Osprey' ] ) ) );
+	}
+
+	/**
+	 * Post types without an admin screen, and attachments, are dropped even when the user could edit them.
+	 *
+	 * @test
+	 */
+	public function it_should_drop_hidden_post_types_and_attachments(): void {
+		register_post_type(
+			'fp_hidden',
+			[
+				'public'  => false,
+				'show_ui' => false,
+			]
+		);
+		static::factory()->post->create(
+			[
+				'post_title' => 'Grebe Hidden',
+				'post_type'  => 'fp_hidden',
+			]
+		);
+		static::factory()->attachment->create(
+			[
+				'post_title'  => 'Grebe Attachment',
+				'post_status' => 'publish',
+			]
+		);
+		$this->become( 'administrator' );
+
+		$this->assertTrue( current_user_can( get_post_type_object( 'fp_hidden' )->cap->edit_posts ) );
+
+		foreach ( [ 'fp_hidden', 'attachment', 'fp_hidden,attachment' ] as $post_type ) {
+			$response = $this->query_posts(
+				[
+					'search'    => 'Grebe',
+					'post_type' => $post_type,
+				]
+			);
+
+			$this->assertSame( [], $response->results, $post_type );
+		}
 	}
 
 	/**

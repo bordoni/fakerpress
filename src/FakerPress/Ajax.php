@@ -24,7 +24,7 @@ class Ajax {
 	/**
 	 * Most results one page of a post or author search returns.
 	 *
-	 * @since TBD
+	 * @since 0.10.3
 	 *
 	 * @var int
 	 */
@@ -141,7 +141,7 @@ class Ajax {
 	 * password are searched, and each result carries just `id`, `value` and `name` (the title).
 	 *
 	 * @since 0.1.0
-	 * @since TBD Builds its own query from a few request fields and returns only `id`, `value` and `name`.
+	 * @since 0.10.3 Builds its own query from a few request fields and returns only `id`, `value` and `name`.
 	 *
 	 * @param array|null $request Optional request data override.
 	 *
@@ -181,7 +181,7 @@ class Ajax {
 		if ( ! current_user_can( $capability ) ) {
 			$response->message = sprintf(
 				/* translators: %s: Name of the WordPress capability the current user is missing. */
-				esc_attr__( 'Your user needs the "%s" permission to search for posts.', 'fakerpress' ),
+				__( 'Your user needs the "%s" permission to search for posts.', 'fakerpress' ),
 				$capability
 			);
 
@@ -193,6 +193,7 @@ class Ajax {
 		$response->status  = true;
 		$response->message = __( 'Request successful', 'fakerpress' );
 
+		$search     = is_string( $request->search ) ? sanitize_text_field( $request->search ) : '';
 		$post_types = $this->get_searchable_post_types( $request->post_type );
 
 		if ( empty( $post_types ) ) {
@@ -216,7 +217,7 @@ class Ajax {
 				'post_status'         => [ 'publish', 'private' ],
 				'perm'                => $can_read_private ? '' : 'readable',
 				'has_password'        => false,
-				's'                   => is_string( $request->search ) ? sanitize_text_field( $request->search ) : '',
+				's'                   => wp_slash( $search ),
 				'search_columns'      => [ 'post_title' ],
 				'orderby'             => [
 					'title' => 'ASC',
@@ -229,6 +230,7 @@ class Ajax {
 		);
 
 		foreach ( $query->posts as $post ) {
+			// A second check per post. A dropped post leaves the page short, which the picker does not mind.
 			if ( ! current_user_can( 'read_post', $post->ID ) ) {
 				continue;
 			}
@@ -252,7 +254,7 @@ class Ajax {
 	 * `list_users` only find users who can write posts, and cannot match on email addresses.
 	 *
 	 * @since 0.1.0
-	 * @since TBD Returns only `id`, `value` and `name`, and starts on the first page when none is sent.
+	 * @since 0.10.3 Returns only `id`, `value` and `name`, and starts on the first page when none is sent.
 	 *
 	 * @param array|null $request Optional request data override.
 	 *
@@ -291,7 +293,7 @@ class Ajax {
 		if ( ! current_user_can( $capability ) ) {
 			$response->message = sprintf(
 				/* translators: %s: Name of the WordPress capability the current user is missing. */
-				esc_attr__( 'Your user needs the "%s" permission to search for authors.', 'fakerpress' ),
+				__( 'Your user needs the "%s" permission to search for authors.', 'fakerpress' ),
 				$capability
 			);
 
@@ -321,11 +323,12 @@ class Ajax {
 			$query_args['capability'] = 'edit_posts';
 		}
 
-		if ( '' !== $search ) {
+		if ( $search !== '' ) {
 			$query_args['search']         = '*' . $search . '*';
-			$query_args['search_columns'] = [ 'user_login', 'user_nicename', 'display_name' ];
+			$query_args['search_columns'] = [ 'user_nicename', 'display_name' ];
 
 			if ( $can_list_users ) {
+				$query_args['search_columns'][] = 'user_login';
 				$query_args['search_columns'][] = 'user_email';
 			}
 		}
@@ -350,7 +353,7 @@ class Ajax {
 	 *
 	 * Matches the capability of the FakerPress pages that use them (Posts and Attachments).
 	 *
-	 * @since TBD
+	 * @since 0.10.3
 	 *
 	 * @return string
 	 */
@@ -367,7 +370,7 @@ class Ajax {
 	 * when none are given, and keeps only those that exist and the current user can edit.
 	 * Attachments are always left out.
 	 *
-	 * @since TBD
+	 * @since 0.10.3
 	 *
 	 * @param mixed $requested Requested post types.
 	 *
@@ -390,7 +393,7 @@ class Ajax {
 		foreach ( $requested as $name ) {
 			$object = get_post_type_object( $name );
 
-			if ( ! $object || 'attachment' === $name || ! current_user_can( $object->cap->edit_posts ) ) {
+			if ( ! $object || $name === 'attachment' || ! $object->show_ui || ! current_user_can( $object->cap->edit_posts ) ) {
 				continue;
 			}
 
@@ -405,7 +408,7 @@ class Ajax {
 	 *
 	 * The page starts at 1, and the page size defaults to 10 and is kept at or below `MAX_PAGE_LIMIT`.
 	 *
-	 * @since TBD
+	 * @since 0.10.3
 	 *
 	 * @param mixed $page       Requested page.
 	 * @param mixed $page_limit Requested page size.
@@ -413,8 +416,8 @@ class Ajax {
 	 * @return int[] The page and the page size.
 	 */
 	protected function get_paging( $page, $page_limit ): array {
-		$page       = is_numeric( $page ) ? max( 1, absint( $page ) ) : 1;
-		$page_limit = is_numeric( $page_limit ) ? absint( $page_limit ) : 0;
+		$page       = is_numeric( $page ) ? max( 1, (int) $page ) : 1;
+		$page_limit = is_numeric( $page_limit ) ? (int) $page_limit : 0;
 		$page_limit = $page_limit > 0 ? min( $page_limit, static::MAX_PAGE_LIMIT ) : 10;
 
 		return [ $page, $page_limit ];
@@ -423,7 +426,7 @@ class Ajax {
 	/**
 	 * Sends the response as JSON on Ajax requests, or returns it.
 	 *
-	 * @since TBD
+	 * @since 0.10.3
 	 *
 	 * @param object   $response    Response object.
 	 * @param int|null $status_code HTTP status code for the JSON response.
