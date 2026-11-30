@@ -145,6 +145,10 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 ## Changelog ##
 
+### 0.10.3 &mdash; TBD ###
+* Security - Admin search endpoints now require the FakerPress admin capability and return only the fields the pickers use.
+* Fix - The post and author pickers on the Posts and Attachments pages list matching posts and users by name again.
+
 ### 0.10.2 &mdash; 14 of November 2026 ###
 * Tweak - Buttons, select menus, checkboxes, switches, accordion headers and the dialog close button on the FakerPress admin pages show the pointer cursor on hover. [[#255](https://github.com/bordoni/fakerpress/pull/255)]
 
