@@ -4,7 +4,7 @@ Tags:              generator, dummy content, lorem ipsun, testing, developer
 Requires at least: 6.6
 Tested up to:      7.1
 Requires PHP:      8.1
-Stable tag:        0.10.2
+Stable tag:        0.10.3
 License:           GPLv2 or later
 License URI:       http://www.gnu.org/licenses/gpl-2.0.html
 Donate link:       https://fakerpress.com/r/sponsor
@@ -167,10 +167,10 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 == Changelog ==
 
-= 0.10.3 &mdash; TBD =
+= 0.10.3 &mdash; 29 of November 2026 =
 
-* Security - Admin search endpoints now require the FakerPress admin capability and return only the fields the pickers use.
-* Fix - The post and author pickers on the Posts and Attachments pages list matching posts and users by name again.
+* Security - Admin search endpoints now require the FakerPress admin capability and return only the fields the pickers use. [[#270](https://github.com/bordoni/fakerpress/pull/270)]
+* Fix - The post and author pickers on the Posts and Attachments pages list matching posts and users by name again. [[#270](https://github.com/bordoni/fakerpress/pull/270)]
 
 = 0.10.2 &mdash; 14 of November 2026 =
 
