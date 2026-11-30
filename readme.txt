@@ -1,10 +1,10 @@
 === FakerPress ===
 Contributors:      bordoni
 Tags:              generator, dummy content, lorem ipsun, testing, developer
-Requires at least: 5.5
-Tested up to:      7.0
+Requires at least: 6.6
+Tested up to:      7.1
 Requires PHP:      8.1
-Stable tag:        0.9.2
+Stable tag:        0.10.3
 License:           GPLv2 or later
 License URI:       http://www.gnu.org/licenses/gpl-2.0.html
 Donate link:       https://fakerpress.com/r/sponsor
@@ -13,11 +13,11 @@ FakerPress is a clean way to generate fake and dummy content to your WordPress, 
 
 == Description ==
 
-Whenever you create a new Theme or Plugin you will always need to create custom data to test whether your plugin is working or not, and as Developers ourselves we had this problem quite alot.
+When creating a new theme or plugin, you always need to create a custom data set to test whether it's working as expected - or not. As developers ourselves, we've run into this problem quite often.
 
-Our goal with this plugin is to fill this gap where you have problem with a good solution both for Developers and for Users of WordPress.
+The goal of FakerPress is to fill this gap, offering a solution for both developers and WordPress users.
 
-> **Note: This plugin requires PHP 8.1 or higher to be activated.**
+> **Note: This plugin requires WordPress 6.6 and PHP 8.1 or higher to be activated.**
 
 [**Checkout our GitHub Repository**](http://fakerpress.com/r/github)
 
@@ -36,40 +36,52 @@ Our goal with this plugin is to fill this gap where you have problem with a good
 * Custom Comment Types
 * Attachments (NEW)
 
-= Creating Dummy Content =
-Normally a WordPress developer will need to perform the task of filling up an empty theme with dummy content, and doing this manually can be really time consuming, the main reasons this plugin was create was to speed up this process.
+= Create Dummy Content =
+
+During the development process, a WordPress developer will often need to fill up an empty theme or test site with placeholder content. Doing so manually can be time consuming. FakerPress allows you to speed up this process.
 
 = Random Featured Images =
-Create randomly generated attachments as the Featured Images for your WordPress dummy content.
 
-= Create random Meta Information =
-WordPress has Meta for Users, Posts, Terms and Comments, FakerPress will allow you to generate custom dummy meta for all four, with *20 types of Data*
+FakerPress creates randomly generated attachments as Featured Images for your WordPress test content.
 
-= Delete the Content Generated =
-After you are done with your testing it should be easy to delete all the content created using FakerPress, now you will be able to do it.
+= Random Meta Information =
 
-= Generate Random HTML =
-When creating dummy posts what you really want is that the HTML is really random so that you might see bugs that an XML import wouldn't.
+FakerPress enables you to generate custom placeholder meta information for Users, Posts, Terms, and Comments with 20 types of data.
 
-= Generate Images in your HTML =
-When you are testing your website images are important, so FakerPress will allow you to output Images to your HTML tests.
+= Delete Generated Content =
 
-= Real Browser data on User Comments =
-For comments our plugin is prepared to generate a real Browser data instead of leaving the field empty.
+After testing is complete, you can delete any FakerPress-generated dummy content all at once.
 
-= Random Terms generation =
-For creating and assigning the terms you will have a much better tool that will allow you to select which kind of taxonomy you want to assign to your posts, and leaving the randomization to the plugin's code.
+= Randomized HTML =
 
-= Real random User profiles =
-If you fill up your WordPress with any data for the user profiles you might not catch an edge case, this plugin will fill up the fields with data that will really matter in the tests.
+When creating placeholder posts, FakerPress creates randomized HTML to allow you to catch bugs that an XML import may not.
+
+= Include Images in HTML =
+
+FakerPress also allows you to output images to your HTML tests, enabling testing for placeholder media.
+
+= Comments with Real Browser Data =
+
+FakerPress includes examples of real browser data with generated comments, allowing for more robust testing.
+
+= Generate Random Terms =
+
+FakerPress includes custom settings to determine the quantity and type of terms generated for test content. The plugin then handles randomization to generate terms within those parameters for tailored test data.
+
+= Random User Profiles =
+
+Manually generated data for test profiles might not catch edge cases. With FakerPress, randomized data fills up relevant fields with randomized information for more robust testing.
 
 = Modern REST API =
+
 FakerPress now includes a comprehensive REST API for programmatic content generation. All modules support REST endpoints with batching capabilities for large-scale generation. Full OpenAPI documentation is available at `/wp-json/fakerpress/v1/docs`.
 
 = Generate Attachments =
+
 Create realistic image attachments with customizable dimensions, multiple image providers (Placehold.co, Lorem Picsum), and automatic generation of alt text, captions, and descriptions. All images include proper attribution - Lorem Picsum images credit the original Unsplash photographers.
 
 = Types of Meta Included =
+
 * Attachment
 * WP_Query
 * Number
@@ -92,21 +104,105 @@ Create realistic image attachments with customizable dimensions, multiple image 
 * Browser User Agent
 
 = Languages =
-We moved away from _Transifex_ due to the new GlotPress on WordPress.org, so if you want to translate FakerPress to your language please [follow this guidelines](https://make.wordpress.org/polyglots/handbook/rosetta/theme-plugin-directories/#translating-themes-plugins).
+
+To translate FakerPress into your language, please visit the project in [GlotPress](https://translate.wordpress.org/projects/wp-plugins/fakerpress/). You can find additional support and best practices through your [locale's Translation Team](https://make.wordpress.org/polyglots/teams/).
 
 = See room for improvement? =
 
 Great! There are several ways you can get involved to help make FakerPress better:
 
-1. **Report Bugs:** If you find a bug, error or other problem, please report it! You can do this by [creating a new topic](http://wordpress.org/support/plugin/fakerpress) in the plugin forum. Once a developer can verify the bug by reproducing it, they will create an official bug report in GitHub where the bug will be worked on.
-2. **Suggest New Features:** Have an awesome idea? Please share it! Simply [create a new topic](http://wordpress.org/support/plugin/fakerpress) in the plugin forum to express your thoughts on why the feature should be included and get a discussion going around your idea.
+1. **Report Bugs:** If you find a bug, error, or other problem, please report it! You can do this by [creating a new topic](https://wordpress.org/support/plugin/fakerpress) in the plugin forum. Once a developer can verify the bug by reproducing it, they will create an official bug report in GitHub where the bug will be worked on.
+2. **Suggest New Features:** Have an awesome idea? Please share it! Simply [create a new topic](https://wordpress.org/support/plugin/fakerpress) in the plugin forum to express your thoughts on why the feature should be included and get a discussion going around your idea.
 3. **Issue Pull Requests:** If you're a developer, the easiest way to get involved is to help out on [issues already reported](https://github.com/bordoni/fakerpress/issues) in GitHub. Be sure to check out the [contributing guide](https://github.com/bordoni/fakerpress/blob/master/contributing.md) for developers.
 
 Thank you for wanting to make FakerPress better for everyone! [We salute you](https://www.youtube.com/watch?v=8fPf6L0XNvM).
 
+== Frequently Asked Questions ==
+
+= What is FakerPress? =
+
+FakerPress is a plugin that creates placeholder content on WordPress sites. Geared towards developers, FakerPress is designed to help anyone use dummy content to test their WordPress website via randomly generated data such as posts, pages, images, and comments.
+
+= What kind of content can FakerPress create? =
+
+FakerPress can generate the following types of content:
+
+* Posts, including pages
+* Attachments (images)
+* Comments
+* Terms, including tags and categories
+* Users
+
+= Can I customize the placeholder content from FakerPress? =
+
+Yes. There are a number of settings you can customize and change when generating placeholder content with FakerPress.
+
+With FakerPress, each type of content is generated individually via the related administration page in your WordPress Dashboard under the FakerPress Settings. Each type of content includes options for how many items you would like to generate, as well as related customizations, such as:
+
+* Attachments: When generating attachment data, you can select the date range, image provider ([Placehold.co](https://placehold.co/) and [Lorem Picsum](https://picsum.photos/)), as well as the height and width or aspect ratio of the image. You can also assign images to parent posts and ask FakerPress to generate captions, alt text, and image descriptions.
+* Comments: FakerPress-generated comments can include different comment and/or post types. You can choose the number of comments generated, length, and whether HTML should be included in the sample comments, including specific HTML tags.
+* Posts: Posts generated by FakerPress include options for the quantity of posts, the desired date range, and post type. FakerPress allows you to choose the post size (in paragraphs), HTML tags, image provider, and the post excerpt size. You can also toggle comments and HTML.
+* Terms: Terms allow you to generate tags, categories, and other relevant post terms by quantity, size, and taxonomy.
+* Users: FakerPress will generate randomized users on your site, based on quantity and user roles. You can also add user descriptions, which includes settings for the length of the description, as well as HTML.
+
+= Where does the dummy data come from? =
+
+FakerPress pulls from a handful of sources, primarily leveraging data from the PHP Library called [Faker](https://fakerphp.org/). Faker uses a random number generator to select the data used for posts, terms, and all text-based data. For attachments, FakerPress pulls images from two sources: [Lorem Picsum](https://picsum.photos/) and [Placehold.co](https://placehold.co/).
+
+= Does FakerPress use AI to generate faked data? =
+
+No, though there are plans to add as an optional feature in the future.
+
+= How can I remove FakerPress-generated content? =
+
+When finished with testing, you can remove all content generated by FakerPress via the **FakerPress > Settings** page in your WordPress Dashboard. Here, follow the instructions on the page to confirm and then delete the relevant content.
+
+= Where can I report a bug or request a feature? =
+
+You can report any issues or feature requests via the [WordPress Plugin Forums](https://wordpress.org/support/plugin/fakerpress/) or via [GitHub](https://github.com/bordoni/fakerpress).
+
+= How can I get support? =
+
+For help with or questions about FakerPress, visit the [WordPress Plugin Forums](https://wordpress.org/support/plugin/fakerpress/).
+
 == Changelog ==
 
-= 0.9.2 &mdash; 15 of July 2026 =
+= 0.10.3 &mdash; 29 of November 2026 =
+
+* Security - Admin search endpoints now require the FakerPress admin capability and return only the fields the pickers use. [[#270](https://github.com/bordoni/fakerpress/pull/270)]
+* Fix - The post and author pickers on the Posts and Attachments pages list matching posts and users by name again. [[#270](https://github.com/bordoni/fakerpress/pull/270)]
+
+= 0.10.2 &mdash; 14 of November 2026 =
+
+* Tweak - Buttons, select menus, checkboxes, switches, accordion headers and the dialog close button on the FakerPress admin pages show the pointer cursor on hover. [[#255](https://github.com/bordoni/fakerpress/pull/255)]
+
+= 0.10.1 &mdash; 10 of November 2026 =
+
+* Fix - Erasing faked data from FakerPress > Settings works again, instead of stopping on "The link you followed has expired." [[#252](https://github.com/bordoni/fakerpress/pull/252)]
+
+= 0.10.0 &mdash; 18 of October 2026 =
+
+* Feature - Rebuild every FakerPress admin page (Posts, Users, Terms, Comments, Attachments and Settings) in React with Tailwind CSS v4 and shadcn/ui, on top of the REST API; the Taxonomy and Meta Field Rules keep the familiar numbered, label-left layout and every meta type, including Date. [[#187](https://github.com/bordoni/fakerpress/pull/187)]
+* Fix - Meta Field Rules on generated attachments are now generated like on every other module, instead of each rule being stored raw under a numeric meta key. [[#187](https://github.com/bordoni/fakerpress/pull/187)]
+* Fix - Attachment meta rules that pick Placehold.co (half of the default featured-image rule on Posts) no longer store an error; Placehold.co images are requested as PNG, and a failed image leaves the meta empty. [[#187](https://github.com/bordoni/fakerpress/pull/187)]
+* Fix - User generation no longer comes up one short when a generated website URL is longer than the 100 characters WordPress allows. [[#187](https://github.com/bordoni/fakerpress/pull/187)]
+* Fix - The Users generator accepts a boolean `use_html` from the REST API (the `on` value still works). [[#187](https://github.com/bordoni/fakerpress/pull/187)]
+* Tests - Add Jest coverage for the admin, REST payload tests for every generate endpoint, and build the JS before WPUnit in CI. [[#187](https://github.com/bordoni/fakerpress/pull/187)]
+* Tweak - Format the JavaScript and TypeScript sources with Prettier; no behaviour change. [[#235](https://github.com/bordoni/fakerpress/pull/235)]
+* Tweak - Clear every JavaScript lint and TypeScript error: WordPress package types, the `@fp` import alias in ESLint, the zod v4 meta-rule schema, `…` in translated strings, and `let`/`const` in the legacy jQuery scripts. [[#236](https://github.com/bordoni/fakerpress/pull/236)]
+* Tweak - Clear every stylelint error in the admin styles with a Tailwind v4 aware config; the compiled CSS is unchanged apart from dropping obsolete `-moz-` gradients and empty rules. [[#237](https://github.com/bordoni/fakerpress/pull/237)]
+* Tweak - PHPCS skips the public hook names, the namespaced Faker formatter names and the generated readme data, each with a documented reason. [[#238](https://github.com/bordoni/fakerpress/pull/238)]
+* Fix - The text provider's sentences, paragraphs and text no longer fatal on PHP 8 (`join()` argument order); the post search verifies its nonce before reading the request; template output is escaped, and batch success messages are translatable. [[#239](https://github.com/bordoni/fakerpress/pull/239)]
+* Tweak - Document every class, method and template to the WordPress coding standards, and correct docblocks that contradicted the code. [[#240](https://github.com/bordoni/fakerpress/pull/240)]
+* Tests - CI runs the Jest suite and a TypeScript check, and lints JS and CSS in separate steps, so one failure never hides another. [[#241](https://github.com/bordoni/fakerpress/pull/241)]
+* Tweak - Update the Composer dev dependencies with open security advisories (Composer, Guzzle, PSR-7, Symfony, Flysystem, PHP_CodeSniffer, PHPCSUtils and WPCS). [[#242](https://github.com/bordoni/fakerpress/pull/242)]
+* Tweak - FakerPress now requires WordPress 6.6 or later, the first version that ships the React JSX runtime the new admin loads. Older sites would load blank admin pages, so WordPress now refuses to install this update or activate the plugin there. [[#245](https://github.com/bordoni/fakerpress/pull/245)]
+* Tweak - Leave the Jest tests and mocks and the TypeScript, shadcn/ui and slic configs out of the plugin zip. [[#246](https://github.com/bordoni/fakerpress/pull/246)]
+* Tweak - Update the JavaScript dependencies within their current ranges in `bun.lock`, which covers every open Dependabot update (axios, express, lodash, node-forge, picomatch, PostCSS and more), and pin TypeScript 5 for the type check. [[#247](https://github.com/bordoni/fakerpress/pull/247)]
+* Feature - The result of a run now sits on the Generate button: progress and elapsed time while it works, then what was generated and how long it took, or what went wrong. View details opens every generated item with its summary, edit and view links, plus an Advanced view with each item's full data and the raw request and response. [[#248](https://github.com/bordoni/fakerpress/pull/248)]
+* Fix - Generate errors from the REST API show their message instead of "An unknown error occurred.", and links from batched runs no longer overwrite each other. [[#248](https://github.com/bordoni/fakerpress/pull/248)]
+
+= 0.9.2 &mdash; 20 of July 2026 =
 
 * Fix - Silence the `Using null as an array offset is deprecated` PHP 8.1+ notices logged from WordPress core's `Requests/Iri.php` when fetching external images; the Attachment module now routes `download_url()` and the Lorem Picsum metadata request through helpers that suppress the core deprecation and restore the previous error-reporting level. [[#230](https://github.com/bordoni/fakerpress/pull/230)]
 * Fix - Bulk user generation now honours the selected role instead of always assigning Subscriber; the Users endpoint prefers the admin form's plural `roles` value over the singular `role` alias's default, and the User module falls back to the site's configured default role when none is requested. [[#229](https://github.com/bordoni/fakerpress/pull/229)]
