@@ -2,7 +2,7 @@
 /**
  * Scramble users template.
  *
- * @since 0.9.2
+ * @since 0.10.3
  * @package FakerPress
  */
 
@@ -18,11 +18,11 @@ $fields[] = new Field(
 	'text',
 	[
 		'id'          => 'scramble_phrase',
-		'placeholder' => 'Scramble the real data away!',
+		'placeholder' => esc_attr__( 'Scramble the real data away!', 'fakerpress' ),
 	],
 	[
 		'label'       => __( 'Scramble real users', 'fakerpress' ),
-		'description' => __( 'Replaces the names and emails of existing users with realistic fake data so you can demo this site without exposing real people. To proceed type "<b>Scramble</b>". <i>This cannot be undone, back up your database first!</i>', 'fakerpress' ),
+		'description' => __( 'Replaces the names and emails stored on existing user accounts with realistic fake data, so you can demo this site without exposing those account details. Usernames are not changed and may still contain a real name or email. Existing comments keep the author name they were posted with. On a network, this changes the shared account on every site the user belongs to. To proceed type "<b>Scramble</b>". <i>This cannot be undone, back up your database first!</i>', 'fakerpress' ),
 		'actions'     => [
 			'scramble' => __( 'Scramble!', 'fakerpress' ),
 		],
@@ -34,7 +34,7 @@ $fields[] = new Field(
 	<h2><?php echo esc_html( $this->get_title() ); ?></h2>
 
 	<form method='post'>
-		<?php wp_nonce_field( Plugin::$slug . '.request.' . $this::get_slug() ); ?>
+		<?php wp_nonce_field( $this::get_request_nonce_action() ); ?>
 		<table class="form-table" style="display: table;">
 			<tbody>
 				<?php foreach ( $fields as $field ) : ?>
