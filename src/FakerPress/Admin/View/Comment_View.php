@@ -86,12 +86,15 @@ class Comment_View extends Abstract_View {
 
 	/**
 	 * @inheritDoc
+	 * @deprecated 0.10.6 Use the REST API endpoint /fakerpress/v1/comments/generate instead.
 	 */
 	public function parse_request() {
 		// The Abstract just checks for a nonce actually super handy.
 		if ( ! parent::parse_request() ) {
 			return;
 		}
+
+		_deprecated_function( __METHOD__, '0.10.6', 'the REST API endpoint /fakerpress/v1/comments/generate' );
 
 		// After this point we are safe to say that we have a good POST request.
 		$results = (array) make( Comment::class )->parse_request( null, get_request_var( Plugin::$slug, [] ) );

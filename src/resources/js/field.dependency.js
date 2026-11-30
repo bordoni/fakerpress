@@ -1,3 +1,6 @@
+/**
+ * @deprecated 0.10.6 Use the React admin components instead.
+ */
 ( function ( $ ) {
 	'use strict';
 	// Stub: conditional field logic was never implemented. It only reads

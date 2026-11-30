@@ -31,6 +31,7 @@ class Assets extends Service_Provider {
 
 		// Font icon CSS removed - now using SVG icon for admin menu.
 
+		// Legacy field UI assets. Deprecated in 0.10.6; they only load when filtered back in.
 		// Register QS.js.
 		register_asset(
 			'fakerpress-qs',
@@ -38,7 +39,7 @@ class Assets extends Service_Provider {
 			[],
 			'admin_enqueue_scripts',
 			[
-				'conditionals' => [ $admin, 'is_active' ],
+				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
 			]
 		);
 
@@ -49,7 +50,7 @@ class Assets extends Service_Provider {
 			[],
 			'admin_enqueue_scripts',
 			[
-				'conditionals' => [ $admin, 'is_active' ],
+				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
 			]
 		);
 		register_asset(
@@ -58,7 +59,7 @@ class Assets extends Service_Provider {
 			[ 'fakerpress-select2-styles' ],
 			'admin_enqueue_scripts',
 			[
-				'conditionals' => [ $admin, 'is_active' ],
+				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
 			]
 		);
 
@@ -68,7 +69,7 @@ class Assets extends Service_Provider {
 			[ 'jquery' ],
 			'admin_enqueue_scripts',
 			[
-				'conditionals' => [ $admin, 'is_active' ],
+				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
 			]
 		);
 
@@ -79,7 +80,7 @@ class Assets extends Service_Provider {
 			[],
 			'admin_enqueue_scripts',
 			[
-				'conditionals' => [ $admin, 'is_active' ],
+				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
 			]
 		);
 		register_asset(
@@ -88,7 +89,7 @@ class Assets extends Service_Provider {
 			[ 'fakerpress-jquery-ui' ],
 			'admin_enqueue_scripts',
 			[
-				'conditionals' => [ $admin, 'is_active' ],
+				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
 			]
 		);
 
@@ -112,14 +113,14 @@ class Assets extends Service_Provider {
 			]
 		);
 
-		// Register the plugin JS files.
+		// Register the legacy plugin JS files. Deprecated in 0.10.6.
 		register_asset(
 			'fakerpress-fields',
 			'fields.js',
 			[ 'jquery', 'underscore', 'fakerpress-select2', 'jquery-ui-datepicker', 'fakerpress-module' ],
 			'admin_enqueue_scripts',
 			[
-				'conditionals' => [ $admin, 'is_active' ],
+				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
 			]
 		);
 		register_asset(
@@ -128,7 +129,7 @@ class Assets extends Service_Provider {
 			[ 'jquery', 'underscore', 'fakerpress-qs', 'wp-api-request', 'wp-i18n' ],
 			'admin_enqueue_scripts',
 			[
-				'conditionals' => [ $admin, 'is_active' ],
+				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
 				'localize'     => [
 					'name' => 'fakerpressRestApi',
 					'data' => [ $this, 'get_rest_localization_data' ],

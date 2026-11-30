@@ -7,10 +7,13 @@
 
 namespace FakerPress\Fields;
 
+_deprecated_file( 'src/FakerPress/Fields/Field_Interface.php', '0.10.6', '', 'Use the React admin components instead.' );
+
 /**
  * Interface for Fields.
  *
  * @since 0.5.1
+ * @deprecated 0.10.6 Use the React admin components instead.
  */
 interface Field_Interface {
 	/**

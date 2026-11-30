@@ -53,7 +53,6 @@ class Hooks extends Service_Provider {
 		// From this point on we are doing hooks!
 		add_action( 'admin_body_class', [ $admin, '_filter_body_class' ] );
 		add_action( 'admin_notices', [ $admin, '_action_admin_notices' ] );
-		add_action( 'fakerpress.view.request.settings', [ $admin, '_action_setup_settings_page' ] );
 
 		add_action( 'admin_init', [ $this, 'parse_view_request' ], 15 );
 

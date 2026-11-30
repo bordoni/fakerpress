@@ -1,3 +1,6 @@
+/**
+ * @deprecated 0.10.6 Use the React admin components instead.
+ */
 /* global jQuery, _ */
 ( ( $, _ ) => {
 	'use strict';

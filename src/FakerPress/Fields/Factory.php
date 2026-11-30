@@ -13,12 +13,15 @@ use function FakerPress\get;
 use function FakerPress\make;
 use function FakerPress\singleton;
 
+_deprecated_file( 'src/FakerPress/Fields/Factory.php', '0.10.6', '', 'Use the React admin components instead.' );
+
 /**
  * Class Factory
  *
  * Factory class responsible for creating and managing field instances.
  *
  * @since 0.6.4
+ * @deprecated 0.10.6 Use the React admin components instead.
  *
  * @package FakerPress\Fields
  */
@@ -89,6 +92,10 @@ class Factory extends Service_Provider {
 			Raw_Field::class,
 			Fieldset_Field::class,
 		];
+
+		if ( has_filter( 'fakerpress.fields' ) ) {
+			_deprecated_hook( 'fakerpress.fields', '0.10.6', '', 'Use the React admin components instead.' );
+		}
 
 		/**
 		 * Allows the filtering of the FakerPress available modules.
