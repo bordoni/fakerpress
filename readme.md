@@ -8,7 +8,7 @@ FakerPress is a clean way to generate fake and dummy content to your WordPress, 
 **Tags:** [generator](http://wordpress.org/plugins/tags/generator), [dummy content](http://wordpress.org/plugins/tags/dummy+content), [lorem ipsun](http://wordpress.org/plugins/tags/lorem+ipsun), [testing](http://wordpress.org/plugins/tags/testing), [developer](http://wordpress.org/plugins/tags/developer)  
 **Requires at least:** 6.6  
 **Tested up to:** 7.1  
-**Stable tag:** 0.10.2  
+**Stable tag:** 0.10.3  
 **License:** [GPLv2 or later](http://www.gnu.org/licenses/gpl-2.0.html)  
 **Requires PHP:** 8.1  
 **Donate link:** https://fakerpress.com/r/sponsor  
@@ -145,9 +145,9 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 ## Changelog ##
 
-### 0.10.3 &mdash; TBD ###
-* Security - Admin search endpoints now require the FakerPress admin capability and return only the fields the pickers use.
-* Fix - The post and author pickers on the Posts and Attachments pages list matching posts and users by name again.
+### 0.10.3 &mdash; 29 of November 2026 ###
+* Security - Admin search endpoints now require the FakerPress admin capability and return only the fields the pickers use. [[#270](https://github.com/bordoni/fakerpress/pull/270)]
+* Fix - The post and author pickers on the Posts and Attachments pages list matching posts and users by name again. [[#270](https://github.com/bordoni/fakerpress/pull/270)]
 
 ### 0.10.2 &mdash; 14 of November 2026 ###
 * Tweak - Buttons, select menus, checkboxes, switches, accordion headers and the dialog close button on the FakerPress admin pages show the pointer cursor on hover. [[#255](https://github.com/bordoni/fakerpress/pull/255)]
