@@ -9,6 +9,7 @@ bun.lock
 # Configuration files.
 .editorconfig
 .babelrc
+.eslintrc.js
 .gitattributes
 .gitignore
 .nvmrc
@@ -28,6 +29,7 @@ CLAUDE.md
 webpack.config.js
 tailwind.config.js
 postcss.config.js
+.stylelintrc.js
 
 # Composer and Package files.
 composer.json
@@ -45,3 +47,10 @@ codeception.dist.yml
 codeception.slic.yml
 phpcs.xml
 .env.testing
+
+# JS unit tests, their mocks, and dev-only tool configs (TypeScript, shadcn/ui, slic).
+__tests__/
+__mocks__/
+tsconfig.json
+components.json
+slic.json

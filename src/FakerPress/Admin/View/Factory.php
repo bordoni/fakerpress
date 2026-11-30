@@ -1,13 +1,20 @@
 <?php
+/**
+ * Registry of FakerPress admin views.
+ *
+ * @package FakerPress
+ */
 
 namespace FakerPress\Admin\View;
 
 use FakerPress\Plugin;
 use FakerPress\Contracts\Service_Provider;
 use function FakerPress\get_request_var;
+use function FakerPress\singleton;
+use function FakerPress\make;
 
 /**
- * Class Factory for Admin Views.
+ * Registers the admin views, resolves the current one from the request and fires its request hooks.
  *
  * @since 0.6.0
  *
@@ -43,8 +50,8 @@ class Factory extends Service_Provider {
 				User_View::class,
 			];
 			foreach ( $views_classes as $view_class ) {
-				$this->container->singleton( $view_class, $view_class, [ 'setup_template', 'hook' ] );
-				$this->views[] = $this->container->make( $view_class );
+				singleton( $view_class, $view_class, [ 'setup_template', 'hook' ] );
+				$this->views[] = make( $view_class );
 			}
 		}
 
@@ -65,7 +72,7 @@ class Factory extends Service_Provider {
 	 */
 	public function register() {
 		// Register the provider as a singleton.
-		$this->container->singleton( static::class, $this );
+		singleton( static::class, $this );
 
 		// When fetching all items it will initialize.
 		$this->get_all();
@@ -126,12 +133,19 @@ class Factory extends Service_Provider {
 	/**
 	 * If we are in a particular view of FakerPress we trigger the parse of that request.
 	 *
+	 * Nothing runs for users without the capability the view requires.
+	 *
 	 * @since 0.6.4
+	 * @since 0.10.3 Skips users without the view's capability.
 	 */
 	public function parse_current_view_request(): void {
 		$view = $this->get_current_view();
 
 		if ( empty( $view ) ) {
+			return;
+		}
+
+		if ( ! current_user_can( $view->get_capability_required() ) ) {
 			return;
 		}
 

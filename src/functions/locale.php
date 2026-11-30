@@ -1,13 +1,11 @@
 <?php
-namespace FakerPress;
-
 /**
- * Locale helper functions for FakerPress.
- *
- * @since 0.10.0
+ * Locale helpers for FakerPress.
  *
  * @package FakerPress
  */
+
+namespace FakerPress;
 
 /**
  * Returns the curated list of available Faker locales for FakerPress.
@@ -15,7 +13,7 @@ namespace FakerPress;
  * Each locale code corresponds to a directory under
  * vendor/prefixed/fakerphp/faker/src/Faker/Provider/.
  *
- * @since 0.10.0
+ * @since 0.10.3
  *
  * @return array Associative array of locale code => human-readable label.
  */

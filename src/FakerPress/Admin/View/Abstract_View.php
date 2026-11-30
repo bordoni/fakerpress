@@ -1,16 +1,22 @@
 <?php
+/**
+ * Base class for FakerPress admin views.
+ *
+ * @package FakerPress
+ */
 
 namespace FakerPress\Admin\View;
 
 use FakerPress\Admin\Menu;
 use FakerPress\Plugin;
 use FakerPress\Template;
+use function FakerPress\fakerpress_get_available_locales;
 use function FakerPress\get_request_var;
 use function FakerPress\is_post_request;
 use function FakerPress\make;
 
 /**
- * Class Abstract View.
+ * Base admin view: menu registration, page data for the React app and nonce-checked POST handling.
  *
  * @since 0.6.0
  *
@@ -164,6 +170,86 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 */
 	public function hook(): void {
 		add_action( 'admin_menu', [ $this, 'register_menu' ] );
+		add_action( 'admin_enqueue_scripts', [ $this, 'localize_page_config' ] );
+	}
+
+	/**
+	 * Localize the React admin script with page configuration data.
+	 *
+	 * Each View subclass can override `get_page_data()` to provide
+	 * page-specific data (taxonomies, post types, roles, etc.).
+	 *
+	 * @since 0.9.0
+	 *
+	 * @return void
+	 */
+	public function localize_page_config(): void {
+		if ( ! $this->is_current_view() ) {
+			return;
+		}
+
+		if ( ! wp_script_is( 'fakerpress-admin-react', 'registered' ) ) {
+			return;
+		}
+
+		wp_localize_script(
+			'fakerpress-admin-react',
+			'fakerpressPageConfig',
+			[
+				'page'         => static::get_slug(),
+				'restRoot'     => esc_url_raw( rest_url() ),
+				'restNonce'    => wp_create_nonce( 'wp_rest' ),
+				'requestNonce' => wp_create_nonce( static::get_request_nonce_action() ),
+				'ajaxUrl'      => admin_url( 'admin-ajax.php' ),
+				'ajaxNonces'   => $this->get_ajax_nonces(),
+				'data'         => array_merge(
+					[ 'locales' => fakerpress_get_available_locales() ],
+					$this->get_page_data()
+				),
+			] 
+		);
+	}
+
+	/**
+	 * Get the nonce action that guards form POSTs to this view.
+	 *
+	 * The React page gets a nonce for it as `requestNonce`, and `parse_request()` checks it.
+	 *
+	 * @since 0.10.1
+	 *
+	 * @return string Nonce action, e.g. `fakerpress.request.settings`.
+	 */
+	public static function get_request_nonce_action(): string {
+		return Plugin::$slug . '.request.' . static::get_slug();
+	}
+
+	/**
+	 * Get AJAX nonces for this page.
+	 *
+	 * @since 0.9.0
+	 *
+	 * @return array<string, string> Nonce map keyed by action.
+	 */
+	protected function get_ajax_nonces(): array {
+		return [
+			'search_authors' => wp_create_nonce( Plugin::$slug . '-select2-search_authors' ),
+			'search_terms'   => wp_create_nonce( Plugin::$slug . '-select2-search_terms' ),
+			'wp_query'       => wp_create_nonce( Plugin::$slug . '-select2-WP_Query' ),
+		];
+	}
+
+	/**
+	 * Get page-specific data for the React interface.
+	 *
+	 * Subclasses should override this method to provide data
+	 * such as taxonomies, post types, roles, etc.
+	 *
+	 * @since 0.9.0
+	 *
+	 * @return array<string, mixed> Page-specific data.
+	 */
+	protected function get_page_data(): array {
+		return [];
 	}
 
 	/**
@@ -175,9 +261,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 			return false;
 		}
 
-		$nonce_slug = Plugin::$slug . '.request.' . static::get_slug();
-
-		if ( ! check_admin_referer( $nonce_slug ) ) {
+		if ( ! check_admin_referer( static::get_request_nonce_action() ) ) {
 			return false;
 		}
 

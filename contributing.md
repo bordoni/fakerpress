@@ -9,6 +9,7 @@ Following these guidelines will help us get back to you more quickly, and will s
 
 The [issue tracker](https://github.com/bordoni/fakerpress/issues) is the preferred channel for [bug reports](#bugs), [features requests](#features) and [submitting pull requests](#pull-requests), but please respect the following restrictions:
 
+* Security problems should **not** be reported as issues. Report them privately as described in the [security policy](.github/SECURITY.md).
 * Support issues or usage questions that are not bugs should be posted on the [Plugin Support Forum](http://wordpress.org/support/plugin/fakerpress).
 * Please **do not** derail or troll issues. Keep the discussion on topic and respect the opinions of others.
 * Make sure to read all the [labels below](#tracker-labels) to avoid confusion on status of each issue

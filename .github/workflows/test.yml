@@ -84,6 +84,15 @@ jobs:
         env:
           COMPOSER_AUTH: '{}'
 
+      # The React admin tests (ReactAssetTest) load build/admin.asset.php, so build the assets first.
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Build JS assets
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
       - name: Install WordPress test environment
         run: |
           # Download WordPress
@@ -116,23 +125,34 @@ jobs:
         run: vendor/bin/codecept run wpunit
 
   js-build:
-    name: JS Build & Lint
+    name: JS Build, Tests & Lint
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: '.nvmrc'
-          cache: 'npm'
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Install dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Build
-        run: npm run build
+        run: bun run build
 
-      - name: Lint
-        run: npm run lint
+      # The checks below run even if an earlier one fails, so one red step never hides another.
+      - name: Unit tests (Jest)
+        if: ${{ !cancelled() }}
+        run: bun run test
+
+      - name: Type check
+        if: ${{ !cancelled() }}
+        run: bun run typecheck
+
+      - name: Lint JS
+        if: ${{ !cancelled() }}
+        run: bun run lint:js
+
+      - name: Lint CSS
+        if: ${{ !cancelled() }}
+        run: bun run lint:css
