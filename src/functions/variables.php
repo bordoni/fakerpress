@@ -125,14 +125,15 @@ function get_in_any( array $variables, $indexes, $default = null ) { // phpcs:ig
  *
  * Looks in `$_GET` first, then `$_POST`, then `$_REQUEST`, and returns the first match, so
  * URL query values take priority over post fields. If the field is not set then $default
- * (null unless a different value is specified) will be returned. Values are returned raw,
- * callers sanitize them and verify nonces.
+ * (null unless a different value is specified) will be returned. Values found in the request
+ * are unslashed but otherwise raw, callers sanitize them and verify nonces.
  *
  * The variable being tested for can be an array if you wish to find a nested value.
  *
  * @see \FakerPress\get_in_any()
  *
  * @since 0.6.0
+ * @since 0.10.3 Unslashes the values it finds.
  *
  * @param string|array $indexes Index to look for, or a list of nested indexes in order.
  * @param mixed        $default Value returned when the variable is not set.
@@ -140,7 +141,14 @@ function get_in_any( array $variables, $indexes, $default = null ) { // phpcs:ig
  * @return mixed The request value or the default.
  */
 function get_request_var( $indexes, $default = null ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.defaultFound -- Public API, renaming the parameter breaks callers that pass it as a named argument.
-	return get_in_any( [ $_GET, $_POST, $_REQUEST ], $indexes, $default ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- Generic request reader, callers verify the nonce or capability before acting on the value.
+	$not_found = '__not_found__';
+	$value     = get_in_any( [ $_GET, $_POST, $_REQUEST ], $indexes, $not_found ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- Generic request reader, callers verify the nonce or capability before acting on the value.
+
+	if ( $not_found === $value ) {
+		return $default;
+	}
+
+	return wp_unslash( $value );
 }
 
 /**

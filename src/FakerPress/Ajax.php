@@ -7,6 +7,9 @@
 
 namespace FakerPress;
 
+use FakerPress\Admin\View\Factory as View_Factory;
+use FakerPress\Admin\View\Post_View;
+
 /**
  * Class Ajax.
  *
@@ -17,6 +20,15 @@ namespace FakerPress;
  * @package FakerPress
  */
 class Ajax {
+
+	/**
+	 * Most results one page of a post or author search returns.
+	 *
+	 * @since 0.10.3
+	 *
+	 * @var int
+	 */
+	public const MAX_PAGE_LIMIT = 25;
 
 	/**
 	 * Register AJAX hooks.
@@ -122,9 +134,14 @@ class Ajax {
 	}
 
 	/**
-	 * Handles post query AJAX requests.
+	 * Handles the post search behind the Parent Posts and attachment post pickers.
+	 *
+	 * Reads only the search text, page, page size and post types from the request. Post types the
+	 * current user cannot edit are dropped, only published and readable private posts without a
+	 * password are searched, and each result carries just `id`, `value` and `name` (the title).
 	 *
 	 * @since 0.1.0
+	 * @since 0.10.3 Builds its own query from a few request fields and returns only `id`, `value` and `name`.
 	 *
 	 * @param array|null $request Optional request data override.
 	 *
@@ -135,65 +152,109 @@ class Ajax {
 			'status'  => false,
 			'message' => __( 'Your request has failed', 'fakerpress' ),
 			'results' => [],
-			'more'    => true,
+			'more'    => false,
 		];
 
 		if ( ( ! is_ajax() && is_null( $request ) ) || ! is_user_logged_in() ) {
-			return ( is_ajax() ? wp_send_json( $response ) : $response );
+			return $this->respond( $response, 403 );
 		}
 
-		// Verify the nonce before reading anything else from the request.
-		if ( empty( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nonce'] ) ), Plugin::$slug . '-select2-WP_Query' ) ) {
+		$request = (object) wp_parse_args(
+			$request,
+			[
+				'search'     => get_request_var( 'search', '' ),
+				'post_type'  => get_request_var( 'post_type', [] ),
+				'page'       => get_request_var( 'page', 1 ),
+				'page_limit' => get_request_var( 'page_limit', 10 ),
+				'nonce'      => get_request_var( 'nonce', '' ),
+			]
+		);
+
+		if ( ! is_string( $request->nonce ) || ! wp_verify_nonce( $request->nonce, Plugin::$slug . '-select2-WP_Query' ) ) {
 			$response->message = esc_attr__( 'Invalid nonce verification', 'fakerpress' );
 
-			return ( is_ajax() ? wp_send_json( $response ) : $response );
+			return $this->respond( $response, 403 );
 		}
 
-		$request = (object) $_POST;
+		$capability = $this->get_capability_required();
 
-		if ( ! current_user_can( 'publish_posts' ) ) {
-			$response->message = esc_attr__( 'Your user needs the "publish_posts" permissions to use WP_Query.', 'fakerpress' );
+		if ( ! current_user_can( $capability ) ) {
+			$response->message = sprintf(
+				/* translators: %s: Name of the WordPress capability the current user is missing. */
+				__( 'Your user needs the "%s" permission to search for posts.', 'fakerpress' ),
+				$capability
+			);
 
-			return ( is_ajax() ? wp_send_json( $response ) : $response );
+			return $this->respond( $response, 403 );
 		}
 
-		if ( isset( $request->query['post_type'] ) && ! is_array( $request->query['post_type'] ) ) {
-			$request->query['post_type'] = array_map( 'trim', (array) explode( ',', $request->query['post_type'] ) );
-		}
-
-		// If post_type is empty or not set, default to all public post types.
-		if ( empty( $request->query['post_type'] ) ) {
-			$request->query['post_type'] = get_post_types( [ 'public' => true ], 'names' );
-			// Remove attachment post type as it's handled separately.
-			unset( $request->query['post_type']['attachment'] );
-		}
-
-		$query = new \WP_Query( $request->query );
-
-		if ( ! $query->have_posts() ) {
-			return ( is_ajax() ? wp_send_json( $response ) : $response );
-		}
+		[ $page, $page_limit ] = $this->get_paging( $request->page, $request->page_limit );
 
 		$response->status  = true;
 		$response->message = __( 'Request successful', 'fakerpress' );
 
-		foreach ( $query->posts as $k => $post ) {
-			$query->posts[ $k ]->post_type = get_post_type_object( $post->post_type );
+		$search     = is_string( $request->search ) ? sanitize_text_field( $request->search ) : '';
+		$post_types = $this->get_searchable_post_types( $request->post_type );
+
+		if ( empty( $post_types ) ) {
+			return $this->respond( $response );
 		}
 
-		$response->results = $query->posts;
+		// With several post types WP_Query checks a `read_private_multiple_post_types` capability nobody has,
+		// so `perm` is only needed when the user cannot read private posts of every type searched.
+		$can_read_private = true;
 
-		if ( $query->max_num_pages >= $request->query['paged'] ) {
-			$response->more = false;
+		foreach ( $post_types as $post_type ) {
+			if ( ! current_user_can( get_post_type_object( $post_type )->cap->read_private_posts ) ) {
+				$can_read_private = false;
+				break;
+			}
 		}
 
-		return ( is_ajax() ? wp_send_json( $response ) : $response );
+		$query = new \WP_Query(
+			[
+				'post_type'           => $post_types,
+				'post_status'         => [ 'publish', 'private' ],
+				'perm'                => $can_read_private ? '' : 'readable',
+				'has_password'        => false,
+				's'                   => wp_slash( $search ),
+				'search_columns'      => [ 'post_title' ],
+				'orderby'             => [
+					'title' => 'ASC',
+					'ID'    => 'ASC',
+				],
+				'posts_per_page'      => $page_limit,
+				'paged'               => $page,
+				'ignore_sticky_posts' => true,
+			]
+		);
+
+		foreach ( $query->posts as $post ) {
+			// A second check per post. A dropped post leaves the page short, which the picker does not mind.
+			if ( ! current_user_can( 'read_post', $post->ID ) ) {
+				continue;
+			}
+
+			$response->results[] = [
+				'id'    => (int) $post->ID,
+				'value' => (string) $post->ID,
+				'name'  => (string) $post->post_title,
+			];
+		}
+
+		$response->more = $query->max_num_pages > $page;
+
+		return $this->respond( $response );
 	}
 
 	/**
-	 * Handles author search AJAX requests.
+	 * Handles the author search behind the Author pickers.
+	 *
+	 * Each result carries just `id`, `value` and `name` (the display name). Users who cannot
+	 * `list_users` only find users who can write posts, and cannot match on email addresses.
 	 *
 	 * @since 0.1.0
+	 * @since 0.10.3 Returns only `id`, `value` and `name`, and starts on the first page when none is sent.
 	 *
 	 * @param array|null $request Optional request data override.
 	 *
@@ -204,64 +265,179 @@ class Ajax {
 			'status'  => false,
 			'message' => __( 'Your request has failed', 'fakerpress' ),
 			'results' => [],
-			'more'    => true,
+			'more'    => false,
 		];
 
 		if ( ( ! is_ajax() && is_null( $request ) ) || ! is_user_logged_in() ) {
-			return ( is_ajax() ? wp_send_json( $response ) : $response );
+			return $this->respond( $response, 403 );
 		}
 
 		$request = (object) wp_parse_args(
 			$request,
 			[
 				'search'     => get_request_var( 'search', '' ),
-				'page'       => absint( get_request_var( 'page', 0 ) ),
-				'page_limit' => absint( get_request_var( 'page_limit', 10 ) ),
-				'nonce'      => get_request_var( 'nonce' ),
+				'page'       => get_request_var( 'page', 1 ),
+				'page_limit' => get_request_var( 'page_limit', 10 ),
+				'nonce'      => get_request_var( 'nonce', '' ),
 			]
 		);
 
-		if ( ! wp_verify_nonce( $request->nonce, Plugin::$slug . '-select2-search_authors' ) ) {
+		if ( ! is_string( $request->nonce ) || ! wp_verify_nonce( $request->nonce, Plugin::$slug . '-select2-search_authors' ) ) {
 			$response->message = esc_attr__( 'Invalid nonce verification', 'fakerpress' );
 
-			return ( is_ajax() ? wp_send_json( $response ) : $response );
+			return $this->respond( $response, 403 );
 		}
 
-		if ( ! current_user_can( 'publish_posts' ) ) {
-			$response->message = esc_attr__( 'Your user needs the "publish_posts" permissions to search for authors.', 'fakerpress' );
+		$capability = $this->get_capability_required();
 
-			return ( is_ajax() ? wp_send_json( $response ) : $response );
+		if ( ! current_user_can( $capability ) ) {
+			$response->message = sprintf(
+				/* translators: %s: Name of the WordPress capability the current user is missing. */
+				__( 'Your user needs the "%s" permission to search for authors.', 'fakerpress' ),
+				$capability
+			);
+
+			return $this->respond( $response, 403 );
 		}
+
+		[ $page, $page_limit ] = $this->get_paging( $request->page, $request->page_limit );
 
 		$response->status  = true;
 		$response->message = __( 'Request successful', 'fakerpress' );
 
+		$can_list_users = current_user_can( 'list_users' );
+		$search         = is_string( $request->search ) ? sanitize_text_field( $request->search ) : '';
+
 		$query_args = [
-			'orderby' => 'display_name',
-			'offset'  => $request->page_limit * ( $request->page - 1 ),
-			'number'  => $request->page_limit,
+			'fields'  => [ 'ID', 'display_name' ],
+			'orderby' => [
+				'display_name' => 'ASC',
+				'ID'           => 'ASC',
+			],
+			'number'  => $page_limit,
+			'paged'   => $page,
 		];
 
-		if ( ! empty( $request->search ) ) {
-			$query_args['search']         = "*{$request->search}*";
-			$query_args['search_columns'] = [
-				'user_login',
-				'user_nicename',
-				'user_email',
-				'user_url',
-			];
+		// Same limit core's REST users endpoint applies: without `list_users`, only users who can write posts.
+		if ( ! $can_list_users ) {
+			$query_args['capability'] = 'edit_posts';
+		}
+
+		if ( $search !== '' ) {
+			$query_args['search']         = '*' . $search . '*';
+			$query_args['search_columns'] = [ 'user_nicename', 'display_name' ];
+
+			if ( $can_list_users ) {
+				$query_args['search_columns'][] = 'user_login';
+				$query_args['search_columns'][] = 'user_email';
+			}
 		}
 
 		$users = new \WP_User_Query( $query_args );
 
-		foreach ( $users->results as $result ) {
-			$response->results[] = $result;
+		foreach ( $users->get_results() as $user ) {
+			$response->results[] = [
+				'id'    => (int) $user->ID,
+				'value' => (string) $user->ID,
+				'name'  => (string) $user->display_name,
+			];
 		}
 
-		if ( empty( $response->results ) || count( $response->results ) < $request->page_limit ) {
-			$response->more = false;
+		$response->more = $users->get_total() > $page * $page_limit;
+
+		return $this->respond( $response );
+	}
+
+	/**
+	 * Gets the capability needed to call the post and author searches.
+	 *
+	 * Matches the capability of the FakerPress pages that use them (Posts and Attachments).
+	 *
+	 * @since 0.10.3
+	 *
+	 * @return string
+	 */
+	public function get_capability_required(): string {
+		$view = make( View_Factory::class )->get( Post_View::get_slug() );
+
+		return $view ? $view->get_capability_required() : 'publish_posts';
+	}
+
+	/**
+	 * Gets the post types a post search may look in.
+	 *
+	 * Takes the requested post types (a list or a comma-separated string), or every public one
+	 * when none are given, and keeps only those that exist and the current user can edit.
+	 * Attachments are always left out.
+	 *
+	 * @since 0.10.3
+	 *
+	 * @param mixed $requested Requested post types.
+	 *
+	 * @return string[] Post type names.
+	 */
+	protected function get_searchable_post_types( $requested ): array {
+		if ( is_string( $requested ) ) {
+			$requested = explode( ',', $requested );
 		}
 
-		return ( is_ajax() ? wp_send_json( $response ) : $response );
+		$requested = array_filter( (array) $requested, 'is_string' );
+		$requested = array_filter( array_map( 'sanitize_key', $requested ) );
+
+		if ( empty( $requested ) ) {
+			$requested = get_post_types( [ 'public' => true ] );
+		}
+
+		$post_types = [];
+
+		foreach ( $requested as $name ) {
+			$object = get_post_type_object( $name );
+
+			if ( ! $object || $name === 'attachment' || ! $object->show_ui || ! current_user_can( $object->cap->edit_posts ) ) {
+				continue;
+			}
+
+			$post_types[] = $name;
+		}
+
+		return array_values( array_unique( $post_types ) );
+	}
+
+	/**
+	 * Reads the page and page size of a search request.
+	 *
+	 * The page starts at 1, and the page size defaults to 10 and is kept at or below `MAX_PAGE_LIMIT`.
+	 *
+	 * @since 0.10.3
+	 *
+	 * @param mixed $page       Requested page.
+	 * @param mixed $page_limit Requested page size.
+	 *
+	 * @return int[] The page and the page size.
+	 */
+	protected function get_paging( $page, $page_limit ): array {
+		$page       = is_numeric( $page ) ? max( 1, (int) $page ) : 1;
+		$page_limit = is_numeric( $page_limit ) ? (int) $page_limit : 0;
+		$page_limit = $page_limit > 0 ? min( $page_limit, static::MAX_PAGE_LIMIT ) : 10;
+
+		return [ $page, $page_limit ];
+	}
+
+	/**
+	 * Sends the response as JSON on Ajax requests, or returns it.
+	 *
+	 * @since 0.10.3
+	 *
+	 * @param object   $response    Response object.
+	 * @param int|null $status_code HTTP status code for the JSON response.
+	 *
+	 * @return object|void Response object or void when sending JSON.
+	 */
+	protected function respond( $response, $status_code = null ) {
+		if ( ! is_ajax() ) {
+			return $response;
+		}
+
+		wp_send_json( $response, $status_code );
 	}
 }

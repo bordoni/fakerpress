@@ -133,12 +133,19 @@ class Factory extends Service_Provider {
 	/**
 	 * If we are in a particular view of FakerPress we trigger the parse of that request.
 	 *
+	 * Nothing runs for users without the capability the view requires.
+	 *
 	 * @since 0.6.4
+	 * @since 0.10.3 Skips users without the view's capability.
 	 */
 	public function parse_current_view_request(): void {
 		$view = $this->get_current_view();
 
 		if ( empty( $view ) ) {
+			return;
+		}
+
+		if ( ! current_user_can( $view->get_capability_required() ) ) {
 			return;
 		}
 
