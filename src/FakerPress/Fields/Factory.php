@@ -137,12 +137,15 @@ class Factory extends Service_Provider {
 	 * Validates if a field configuration array is valid.
 	 *
 	 * @since TBD
+	 * @since 0.11.0 A non-scalar type is invalid instead of an array-to-string warning.
 	 *
 	 * @param array $field The field configuration array.
 	 *
 	 * @return bool Whether the field configuration is valid.
 	 */
 	public function is_valid_field_config( array $field ): bool {
-		return (bool) $this->get_field_class_for_type( (string) get( $field, 'type' ) );
+		$type = get( $field, 'type' );
+
+		return is_scalar( $type ) && (bool) $this->get_field_class_for_type( (string) $type );
 	}
 }
