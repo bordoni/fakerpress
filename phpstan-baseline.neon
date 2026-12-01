@@ -103,12 +103,6 @@ parameters:
 			path: src/FakerPress/Module/Comment.php
 
 		-
-			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(bool\|int\|WP_Error\)\: bool\)\|null, ''absint'' given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/FakerPress/Module/Comment.php
-
-		-
 			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:set_meta_object\(\)\.$#'
 			identifier: method.notFound
 			count: 1
@@ -121,20 +115,8 @@ parameters:
 			path: src/FakerPress/Module/Post.php
 
 		-
-			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(bool\|int\|WP_Error\)\: bool\)\|null, ''absint'' given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/FakerPress/Module/Post.php
-
-		-
 			message: '#^Call to function is_numeric\(\) with int\<min, \-1\>\|int\<1, max\> will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/FakerPress/Module/Term.php
-
-		-
-			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(bool\|int\|WP_Error\)\: bool\)\|null, ''absint'' given\.$#'
-			identifier: argument.type
 			count: 1
 			path: src/FakerPress/Module/Term.php
 
@@ -147,12 +129,6 @@ parameters:
 		-
 			message: '#^Call to function is_numeric\(\) with int\<min, \-1\>\|int\<1, max\> will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/FakerPress/Module/User.php
-
-		-
-			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(bool\|int\|WP_Error\)\: bool\)\|null, ''absint'' given\.$#'
-			identifier: argument.type
 			count: 1
 			path: src/FakerPress/Module/User.php
 
