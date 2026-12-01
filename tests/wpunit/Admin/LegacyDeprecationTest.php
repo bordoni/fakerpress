@@ -2,7 +2,13 @@
 
 namespace FakerPress\Tests\Admin;
 
+use FakerPress\Admin\View\Attachment_View;
+use FakerPress\Admin\View\Comment_View;
+use FakerPress\Admin\View\Post_View;
+use FakerPress\Admin\View\Term_View;
+use FakerPress\Admin\View\User_View;
 use FakerPress\Ajax;
+use FakerPress\Field;
 use FakerPress\Fields;
 use FakerPress\Plugin;
 use function FakerPress\make;
@@ -13,6 +19,134 @@ use function FakerPress\make;
  * @since 0.11.0
  */
 class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
+
+	/**
+	 * Request globals saved before each test.
+	 *
+	 * @var array
+	 */
+	private $saved = [];
+
+	/**
+	 * @inheritDoc
+	 */
+	public function setUp(): void {
+		parent::setUp();
+
+		$this->saved = [
+			'post'    => $_POST,
+			'request' => $_REQUEST,
+			'method'  => $_SERVER['REQUEST_METHOD'] ?? null,
+		];
+
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+	}
+
+	/**
+	 * @inheritDoc
+	 */
+	public function tearDown(): void {
+		$_POST    = $this->saved['post'];
+		$_REQUEST = $this->saved['request'];
+
+		if ( $this->saved['method'] === null ) {
+			unset( $_SERVER['REQUEST_METHOD'] );
+		} else {
+			$_SERVER['REQUEST_METHOD'] = $this->saved['method'];
+		}
+
+		parent::tearDown();
+	}
+
+	/**
+	 * Legacy generator views and the REST resource that replaces each.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public function legacy_view_provider(): array {
+		return [
+			'posts'       => [ Post_View::class, 'posts' ],
+			'users'       => [ User_View::class, 'users' ],
+			'terms'       => [ Term_View::class, 'terms' ],
+			'comments'    => [ Comment_View::class, 'comments' ],
+			'attachments' => [ Attachment_View::class, 'attachments' ],
+		];
+	}
+
+	/**
+	 * Verify a nonce-valid legacy POST reports the handler's deprecation.
+	 *
+	 * @test
+	 * @dataProvider legacy_view_provider
+	 *
+	 * @param string $view     View class.
+	 * @param string $resource REST resource that replaces it.
+	 */
+	public function it_should_deprecate_the_legacy_view_request_handler( string $view, string $resource ): void {
+		$method   = $view . '::parse_request';
+		$captured = null;
+
+		$this->setExpectedDeprecated( $method );
+
+		// Stop right after the notice: generating content is not what this test covers.
+		$stop = static function ( $function, $replacement, $version ) use ( $method, &$captured ) {
+			if ( $function !== $method ) {
+				return;
+			}
+
+			$captured = [ $replacement, $version ];
+
+			throw new \RuntimeException( 'Stop after the deprecation notice.' );
+		};
+
+		add_action( 'deprecated_function_run', $stop, 20, 3 );
+
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST                     = [ '_wpnonce' => wp_create_nonce( $view::get_request_nonce_action() ) ];
+		$_REQUEST                  = $_POST;
+
+		try {
+			make( $view )->parse_request();
+		} catch ( \RuntimeException $e ) {
+			unset( $e );
+		} finally {
+			remove_action( 'deprecated_function_run', $stop, 20 );
+		}
+
+		$this->assertNotNull( $captured, 'The legacy handler should trigger a deprecation notice.' );
+		$this->assertSame( '0.11.0', $captured[1] );
+		$this->assertStringContainsString( "/fakerpress/v1/{$resource}/generate", $captured[0] );
+	}
+
+	/**
+	 * Verify a plain page load never reaches the legacy handler's notice.
+	 *
+	 * @test
+	 * @dataProvider legacy_view_provider
+	 *
+	 * @param string $view View class.
+	 */
+	public function it_should_not_notice_on_a_get_request( string $view ): void {
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+
+		// Any deprecation notice here fails the test.
+		$this->assertNull( make( $view )->parse_request() );
+	}
+
+	/**
+	 * Verify loading the legacy Field class reports the file's deprecation.
+	 *
+	 * @test
+	 */
+	public function it_should_deprecate_the_legacy_field_file(): void {
+		if ( class_exists( Field::class, false ) ) {
+			$this->markTestSkipped( 'Field.php was already loaded by an earlier test.' );
+		}
+
+		$this->setExpectedDeprecated( 'src/FakerPress/Field.php' );
+
+		$this->assertTrue( class_exists( Field::class ) );
+	}
 
 	/**
 	 * Verify the AJAX term search reports its deprecation.
@@ -58,7 +192,7 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 			array_filter(
 				$captured,
 				static function ( $notice ) {
-					return Ajax::class . '::search_terms' === $notice['function'];
+					return $notice['function'] === Ajax::class . '::search_terms';
 				}
 			)
 		);
