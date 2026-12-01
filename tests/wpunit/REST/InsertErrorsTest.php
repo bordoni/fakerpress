@@ -162,6 +162,40 @@ class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A failed comment does not report the error left over from an earlier query.
+	 *
+	 * @test
+	 */
+	public function it_should_not_report_a_stale_database_error_for_a_failed_comment(): void {
+		global $wpdb;
+
+		add_filter(
+			'query',
+			static function ( $query ) use ( $wpdb ) {
+				return str_starts_with( $query, "INSERT INTO `{$wpdb->comments}`" ) ? '' : $query;
+			}
+		);
+
+		$module  = \FakerPress\make( \FakerPress\Module\Comment::class );
+		$post_id = static::factory()->post->create();
+
+		$wpdb->last_error = 'Stale error from an earlier query.';
+		$result           = $module->filter_save_response(
+			false,
+			[
+				'comment_post_ID' => $post_id,
+				'comment_content' => 'Hello',
+			],
+			$module
+		);
+		$wpdb->last_error = '';
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'fakerpress_comment_insert_failed', $result->get_error_code() );
+		$this->assertNotSame( 'Stale error from an earlier query.', $result->get_error_message() );
+	}
+
+	/**
 	 * A download that fails is reported instead of skipped silently.
 	 *
 	 * @test
