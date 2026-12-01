@@ -45,14 +45,14 @@ class Ajax {
 	 * Handles term search AJAX requests.
 	 *
 	 * @since 0.1.0
-	 * @deprecated 0.10.6 Use the REST API endpoint /fakerpress/v1/terms/search instead.
+	 * @deprecated 0.11.0 Use the REST API endpoint /fakerpress/v1/terms/search instead.
 	 *
 	 * @param array|null $request Optional request data override.
 	 *
 	 * @return object|void Response object or void when sending JSON.
 	 */
 	public function search_terms( $request = null ) {
-		_deprecated_function( __METHOD__, '0.10.6', 'the REST API endpoint /fakerpress/v1/terms/search' );
+		_deprecated_function( __METHOD__, '0.11.0', 'the REST API endpoint /fakerpress/v1/terms/search' );
 
 		$response = (object) [
 			'status'  => false,

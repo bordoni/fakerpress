@@ -2,6 +2,7 @@
 
 namespace FakerPress\Tests\Admin;
 
+use FakerPress\Admin;
 use FakerPress\Assets;
 use FakerPress\Plugin;
 use FakerPress\Utils\Assets as UtilsAssets;
@@ -10,14 +11,14 @@ use function FakerPress\make;
 /**
  * Tests for the legacy admin asset gate.
  *
- * @since 0.10.6
+ * @since 0.11.0
  */
 class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Script handles that belong to the retired field and generator UI.
 	 *
-	 * @since 0.10.6
+	 * @since 0.11.0
 	 *
 	 * @return string[]
 	 */
@@ -33,7 +34,7 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Style handles that belong to the retired field UI.
 	 *
-	 * @since 0.10.6
+	 * @since 0.11.0
 	 *
 	 * @return string[]
 	 */
@@ -49,14 +50,14 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Clear the request state and any handles enqueued by a test.
 	 *
-	 * @since 0.10.6
+	 * @since 0.11.0
 	 *
 	 * @return void
 	 */
 	public function tearDown(): void {
 		unset( $_GET['page'] );
 
-		remove_filter( 'fakerpress_legacy_assets_enqueue', '__return_true' );
+		remove_filter( 'fakerpress.admin.enqueue_legacy_assets', '__return_true' );
 
 		foreach ( array_merge( $this->legacy_scripts(), [ 'fakerpress-admin-react' ] ) as $handle ) {
 			wp_dequeue_script( $handle );
@@ -72,7 +73,7 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Simulate the admin enqueue hook on a FakerPress page.
 	 *
-	 * @since 0.10.6
+	 * @since 0.11.0
 	 *
 	 * @return void
 	 */
@@ -144,12 +145,25 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_allow_filtering_legacy_assets_back_in(): void {
-		add_filter( 'fakerpress_legacy_assets_enqueue', '__return_true' );
+		add_filter( 'fakerpress.admin.enqueue_legacy_assets', '__return_true' );
 
 		$this->enqueue_on_admin_page();
 
 		$this->assertTrue( wp_script_is( 'fakerpress-fields', 'enqueued' ) );
 		$this->assertTrue( wp_style_is( 'fakerpress-select2-styles', 'enqueued' ) );
+	}
+
+	/**
+	 * Verify the opt-in filter only applies on FakerPress pages.
+	 *
+	 * @test
+	 */
+	public function it_should_not_enqueue_legacy_assets_outside_fakerpress_pages(): void {
+		add_filter( 'fakerpress.admin.enqueue_legacy_assets', '__return_true' );
+
+		$_GET['page'] = 'some-other-page';
+
+		$this->assertFalse( make( Admin::class )->should_enqueue_legacy_assets() );
 	}
 
 	/**

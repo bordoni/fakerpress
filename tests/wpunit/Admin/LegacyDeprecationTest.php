@@ -3,13 +3,14 @@
 namespace FakerPress\Tests\Admin;
 
 use FakerPress\Ajax;
+use FakerPress\Fields;
 use FakerPress\Plugin;
 use function FakerPress\make;
 
 /**
  * Tests for the legacy deprecation notices.
  *
- * @since 0.10.6
+ * @since 0.11.0
  */
 class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 
@@ -66,7 +67,45 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 
 		$notice = $notices[0];
 
-		$this->assertSame( '0.10.6', $notice['version'] );
+		$this->assertSame( '0.11.0', $notice['version'] );
 		$this->assertStringContainsString( '/fakerpress/v1/terms/search', $notice['replacement'] );
+	}
+
+	/**
+	 * Verify hooking the legacy field types filter reports its deprecation.
+	 *
+	 * @test
+	 */
+	public function it_should_deprecate_the_fields_filter(): void {
+		$this->setExpectedDeprecated( 'fakerpress.fields' );
+
+		// Each legacy field file reports itself once, the first time it loads.
+		$files = [
+			'src/FakerPress/Fields/Factory.php'         => Fields\Factory::class,
+			'src/FakerPress/Fields/Field_Interface.php' => Fields\Field_Interface::class,
+			'src/FakerPress/Fields/Field_Abstract.php'  => Fields\Field_Abstract::class,
+			'src/FakerPress/Fields/Raw_Field.php'       => Fields\Raw_Field::class,
+			'src/FakerPress/Fields/Fieldset_Field.php'  => Fields\Fieldset_Field::class,
+		];
+
+		foreach ( $files as $file => $class ) {
+			if ( ! class_exists( $class, false ) && ! interface_exists( $class, false ) ) {
+				$this->setExpectedDeprecated( $file );
+			}
+		}
+
+		$callback = static function ( $types ) {
+			return $types;
+		};
+
+		add_filter( 'fakerpress.fields', $callback );
+
+		try {
+			$types = make( Fields\Factory::class )->get_all_types();
+		} finally {
+			remove_filter( 'fakerpress.fields', $callback );
+		}
+
+		$this->assertArrayHasKey( Fields\Raw_Field::get_slug(), $types, 'The legacy types still resolve.' );
 	}
 }

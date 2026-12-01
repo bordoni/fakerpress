@@ -31,7 +31,7 @@ class Assets extends Service_Provider {
 
 		// Font icon CSS removed - now using SVG icon for admin menu.
 
-		// Legacy field UI assets. Deprecated in 0.10.6; they only load when filtered back in.
+		// Legacy field UI assets. Deprecated in 0.11.0; they only load when filtered back in.
 		// Register QS.js.
 		register_asset(
 			'fakerpress-qs',
@@ -113,7 +113,7 @@ class Assets extends Service_Provider {
 			]
 		);
 
-		// Register the legacy plugin JS files. Deprecated in 0.10.6.
+		// Register the legacy plugin JS files. Deprecated in 0.11.0.
 		register_asset(
 			'fakerpress-fields',
 			'fields.js',

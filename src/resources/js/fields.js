@@ -1,5 +1,5 @@
 /**
- * @deprecated 0.10.6 Use the React admin components instead.
+ * @deprecated 0.11.0 Use the React admin components instead.
  */
 /* global jQuery */
 ( function ( $, _ ) {

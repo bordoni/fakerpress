@@ -85,7 +85,7 @@ class User_View extends Abstract_View {
 
 	/**
 	 * @inheritDoc
-	 * @deprecated 0.10.6 Use the REST API endpoint /fakerpress/v1/users/generate instead.
+	 * @deprecated 0.11.0 Use the REST API endpoint /fakerpress/v1/users/generate instead.
 	 */
 	public function parse_request() {
 		// The Abstract just checks for a nonce actually super handy.
@@ -93,7 +93,7 @@ class User_View extends Abstract_View {
 			return;
 		}
 
-		_deprecated_function( __METHOD__, '0.10.6', 'the REST API endpoint /fakerpress/v1/users/generate' );
+		_deprecated_function( __METHOD__, '0.11.0', 'the REST API endpoint /fakerpress/v1/users/generate' );
 
 		// After this point we are safe to say that we have a good POST request.
 		$results = (array) make( User::class )->parse_request( null, get_request_var( Plugin::$slug, [] ) );
