@@ -233,7 +233,7 @@ class Meta extends Abstract_Module {
 	 *
 	 * @return array Always empty.
 	 */
-	public static function fetch( array $args = [] ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Required by Interface_Module.
+	public static function fetch( array $args = [] ): array {
 		return [];
 	}
 

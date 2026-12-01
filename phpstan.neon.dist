@@ -1,0 +1,23 @@
+includes:
+	- vendor/szepeviktor/phpstan-wordpress/extension.neon
+	- phpstan-baseline.neon
+
+parameters:
+	level: 5
+	phpVersion: 80100
+	paths:
+		- fakerpress.php
+		- src/
+	excludePaths:
+		# Deprecated legacy form fields, scheduled for removal.
+		- src/FakerPress/Field.php
+		- src/FakerPress/Fields/
+		- src/templates/fields/
+		# Generated from readme.txt.
+		- src/data/readme.php
+		- src/resources/
+	bootstrapFiles:
+		- vendor/prefixed/autoload.php
+	dynamicConstantNames:
+		- __FP_FILE__
+	treatPhpDocTypesAsCertain: false
