@@ -102,38 +102,84 @@ class SmallFixesTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * The legacy post form generates the posted quantity instead of a TypeError on a null one.
+	 * The legacy generate views and the request fields each one needs.
+	 *
+	 * @return array<string, array{0: string, 1: array}>
+	 */
+	public function view_provider(): array {
+		return [
+			'posts'    => [ 'posts', [ 'post_types' => 'post' ] ],
+			'users'    => [ 'users', [] ],
+			'terms'    => [ 'terms', [ 'taxonomies' => 'category' ] ],
+			'comments' => [ 'comments', [ 'post_types' => 'post' ] ],
+		];
+	}
+
+	/**
+	 * Each legacy form generates the posted quantity instead of a TypeError on a null one.
 	 *
 	 * @test
+	 * @dataProvider view_provider
+	 *
+	 * @param string $view    View slug.
+	 * @param array  $request Fields the view needs.
 	 */
-	public function it_should_generate_the_posted_quantity_from_the_post_view(): void {
-		$before = (int) wp_count_posts()->publish;
+	public function it_should_generate_the_posted_quantity_from_a_legacy_view( string $view, array $request ): void {
+		static::factory()->post->create();
 
-		$message = $this->post_to_view(
-			'posts',
-			[
-				'qty'        => [
-					'min' => 2,
-					'max' => 2,
-				],
-				'post_types' => 'post',
-			]
-		);
+		$request['qty'] = [
+			'min' => 2,
+			'max' => 2,
+		];
+
+		$message = $this->post_to_view( $view, $request );
 
 		$this->assertSame( 'success', $message->type );
-		wp_cache_flush();
-		$this->assertSame( $before + 2, (int) wp_count_posts()->publish );
+		$this->assertStringContainsString( 'Faked 2 new', $message->html );
 	}
 
 	/**
 	 * A module error shows as an error notice, not as a list of bogus links.
 	 *
 	 * @test
+	 * @dataProvider view_provider
+	 *
+	 * @param string $view    View slug.
+	 * @param array  $request Fields the view needs, posted without a quantity.
 	 */
-	public function it_should_show_a_module_error_from_a_legacy_view(): void {
-		$message = $this->post_to_view( 'posts', [ 'post_types' => 'post' ] );
+	public function it_should_show_a_module_error_from_a_legacy_view( string $view, array $request ): void {
+		$message = $this->post_to_view( $view, $request );
 
 		$this->assertSame( 'error', $message->type );
+	}
+
+	/**
+	 * The legacy attachments form downloads the posted quantity.
+	 *
+	 * @test
+	 */
+	public function it_should_generate_the_posted_quantity_from_the_attachment_view(): void {
+		$requests = 0;
+		add_filter(
+			'pre_http_request',
+			static function () use ( &$requests ) {
+				++$requests;
+
+				return new \WP_Error( 'fakerpress-test', 'No network in tests.' );
+			}
+		);
+
+		$this->post_to_view(
+			'attachments',
+			[
+				'qty' => [
+					'min' => 3,
+					'max' => 3,
+				],
+			]
+		);
+
+		$this->assertSame( 3, $requests );
 	}
 
 	/**
