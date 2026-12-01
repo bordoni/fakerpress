@@ -101,7 +101,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 			'posts post_parent'    => [ 'posts', 'post_parent', [ 3, 4 ] ],
 			'posts author'         => [ 'posts', 'author', [ 1, 2 ] ],
 			'posts comment_status' => [ 'posts', 'comment_status', [ 'open', 'closed' ] ],
-			'posts html_tags'      => [ 'posts', 'html_tags', [ 'p', 'h2' ] ],
+			'posts html_tags'      => [ 'posts', 'html_tags', [ 'p', '!--more--' ] ],
 			'posts images_origin'  => [ 'posts', 'images_origin', [ 'placeholder', 'lorempicsum' ] ],
 			'users roles'          => [ 'users', 'roles', [ 'editor', 'author' ] ],
 			'users html_tags'      => [ 'users', 'html_tags', [ 'p', 'b' ] ],
@@ -281,6 +281,109 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 		$this->assert_success_response( $response );
 		foreach ( $response->get_data()['data']['ids'] as $id ) {
 			$this->assertSame( 'post_tag', get_term( $id )->taxonomy );
+		}
+	}
+
+	/**
+	 * Role and taxonomy slugs are case-folded, as they were for arrays before 0.11.0, so the module finds them.
+	 *
+	 * @test
+	 */
+	public function it_should_fold_role_and_taxonomy_slugs_to_keys(): void {
+		foreach ( [ [ 'EDITOR' ], 'EDITOR' ] as $roles ) {
+			$response = $this->generate(
+				'users',
+				[
+					'quantity' => 1,
+					'roles'    => $roles,
+				]
+			);
+
+			$this->assert_success_response( $response );
+			$this->assertSame( [ 'editor' ], get_userdata( $response->get_data()['data']['ids'][0] )->roles, wp_json_encode( $roles ) );
+		}
+
+		foreach ( [ [ 'POST_TAG' ], 'POST_TAG' ] as $taxonomies ) {
+			$response = $this->generate(
+				'terms',
+				[
+					'quantity'   => 1,
+					'taxonomies' => $taxonomies,
+				]
+			);
+
+			$this->assert_success_response( $response );
+			$this->assertSame( 'post_tag', get_term( $response->get_data()['data']['ids'][0] )->taxonomy, wp_json_encode( $taxonomies ) );
+		}
+	}
+
+	/**
+	 * Called directly, validate_request() returns a 400 rest_invalid_param error naming every bad field.
+	 *
+	 * @test
+	 */
+	public function it_should_return_field_errors_from_validate_request(): void {
+		$request = new WP_REST_Request( 'POST', '/fakerpress/v1/posts/generate' );
+		$request->set_param( 'author', [ 'abc' ] );
+		$request->set_param( 'quantity', -5 );
+		$request->set_param( 'post_types', 'post' );
+
+		$error = make( Posts::class )->validate_request( $request );
+
+		$this->assertInstanceOf( WP_Error::class, $error );
+		$this->assertSame( 'rest_invalid_param', $error->get_error_code() );
+		$this->assertSame( 400, $error->get_error_data()['status'] );
+		$this->assertEqualsCanonicalizing( [ 'author', 'quantity' ], array_keys( $error->get_error_data()['params'] ) );
+	}
+
+	/**
+	 * A required arg that is missing is reported under its name.
+	 *
+	 * @test
+	 */
+	public function it_should_report_a_missing_required_param(): void {
+		$endpoint = new class() extends Posts {
+			/**
+			 * Posts args with post_types required.
+			 *
+			 * @return array
+			 */
+			protected function get_endpoint_args(): array {
+				$args                           = parent::get_endpoint_args();
+				$args['post_types']['required'] = true;
+
+				return $args;
+			}
+		};
+
+		$error = $endpoint->validate_request( new WP_REST_Request( 'POST', '/fakerpress/v1/posts/generate' ) );
+
+		$this->assertInstanceOf( WP_Error::class, $error );
+		$this->assertArrayHasKey( 'post_types', $error->get_error_data()['params'] );
+	}
+
+	/**
+	 * Each generate callback, called directly, answers invalid input with a 400 that carries the field errors.
+	 *
+	 * @test
+	 */
+	public function it_should_return_field_errors_from_each_generate_callback(): void {
+		$callbacks = [
+			'posts'       => 'generate_posts',
+			'users'       => 'generate_users',
+			'terms'       => 'generate_terms',
+			'comments'    => 'generate_comments',
+			'attachments' => 'generate_attachments',
+		];
+
+		foreach ( $callbacks as $module => $callback ) {
+			$request = new WP_REST_Request( 'POST', "/fakerpress/v1/{$module}/generate" );
+			$request->set_param( 'quantity', 'abc' );
+
+			$response = make( self::ENDPOINTS[ $module ] )->{$callback}( $request );
+
+			$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+			$this->assertArrayHasKey( 'quantity', $response->get_data()['data']['params'], $module );
 		}
 	}
 

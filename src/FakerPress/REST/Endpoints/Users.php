@@ -100,7 +100,7 @@ class Users extends Abstract_Endpoint {
 		// sanitize_request() already joined the plural list into the string the User module expects.
 		$roles_value = $params['roles'] ?? $params['role'] ?? null;
 		if ( null !== $roles_value ) {
-			$params['roles'] = sanitize_text_field( (string) $roles_value );
+			$params['roles'] = implode( ',', array_map( 'sanitize_key', explode( ',', (string) $roles_value ) ) );
 			unset( $params['role'] );
 		}
 

@@ -217,7 +217,7 @@ class Terms extends Abstract_Endpoint {
 		// `category`. See https://github.com/bordoni/fakerpress/issues/218.
 		$taxonomies_value = $params['taxonomies'] ?? $params['taxonomy'] ?? null;
 		if ( null !== $taxonomies_value ) {
-			$params['taxonomies'] = sanitize_text_field( (string) $taxonomies_value );
+			$params['taxonomies'] = implode( ',', array_map( 'sanitize_key', explode( ',', (string) $taxonomies_value ) ) );
 			unset( $params['taxonomy'] );
 		}
 
