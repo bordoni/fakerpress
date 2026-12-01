@@ -9,6 +9,7 @@
 
 namespace FakerPress\Tests\Admin;
 
+use FakerPress\Admin;
 use FakerPress\Admin\View\Scramble_View;
 use FakerPress\Module\User;
 use function FakerPress\make;
@@ -55,9 +56,9 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$_POST    = $this->saved['post'];
 		$_REQUEST = $this->saved['request'];
 
-		if ( null === $this->saved['method'] ) {
-			unset( $_SERVER['REQUEST_METHOD'] );
-		} else {
+		unset( $_SERVER['REQUEST_METHOD'] );
+
+		if ( $this->saved['method'] !== null ) {
 			$_SERVER['REQUEST_METHOD'] = $this->saved['method'];
 		}
 
@@ -208,7 +209,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$before_email = get_userdata( $user_id )->user_email;
 
 		$deny = static function ( $caps, $cap, $user, $args ) use ( $user_id ) {
-			if ( 'edit_user' === $cap && isset( $args[0] ) && (int) $args[0] === $user_id ) {
+			if ( $cap === 'edit_user' && isset( $args[0] ) && (int) $args[0] === $user_id ) {
 				return [ 'do_not_allow' ];
 			}
 
@@ -280,7 +281,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( 'aaa-denied-0001@example.org', $denied_email );
 
 		$deny_all_but_target = static function ( $caps, $cap, $user, $args ) use ( $target_id ) {
-			if ( 'edit_user' === $cap && isset( $args[0] ) && (int) $args[0] !== $target_id ) {
+			if ( $cap === 'edit_user' && isset( $args[0] ) && (int) $args[0] !== $target_id ) {
 				return [ 'do_not_allow' ];
 			}
 
@@ -332,7 +333,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( Scramble_View::SCAN_LIMIT, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->users} WHERE user_login LIKE 'aaa-denied-%'" ) );
 
 		$deny_all_but_target = static function ( $caps, $cap, $user, $args ) use ( $target_id ) {
-			if ( 'edit_user' === $cap && isset( $args[0] ) && (int) $args[0] !== $target_id ) {
+			if ( $cap === 'edit_user' && isset( $args[0] ) && (int) $args[0] !== $target_id ) {
 				return [ 'do_not_allow' ];
 			}
 
@@ -386,7 +387,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$before_email = get_userdata( $first_id )->user_email;
 
 		$deny_everyone = static function ( $caps, $cap ) {
-			if ( 'edit_user' === $cap ) {
+			if ( $cap === 'edit_user' ) {
 				return [ 'do_not_allow' ];
 			}
 
@@ -400,11 +401,138 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		remove_filter( 'map_meta_cap', $deny_everyone, 10 );
 
 		$this->assertSame( $before_email, get_userdata( $first_id )->user_email );
-		$this->assertSame( (int) Scramble_View::SCAN_LIMIT, (int) get_user_meta( get_current_user_id(), Scramble_View::OFFSET_META, true ), 'The first run must save a cursor at the end of the table.' );
+		$last_id = (int) $wpdb->get_var( "SELECT MAX(ID) FROM {$wpdb->users} WHERE user_login LIKE 'aaa-denied-%'" );
+		$this->assertSame( $last_id, (int) get_user_meta( get_current_user_id(), Scramble_View::CURSOR_META, true ), 'The first run must save a cursor at the last user it checked.' );
 
 		$this->run_scramble();
 
 		$this->assertNotSame( $before_email, get_userdata( $first_id )->user_email, 'The next run must wrap and process users from the start.' );
+	}
+
+	/**
+	 * Only accounts with the page capability can run the action.
+	 *
+	 * @test
+	 */
+	public function it_should_not_scramble_without_the_page_capability(): void {
+		$user_id      = $this->create_real_user();
+		$before_email = get_userdata( $user_id )->user_email;
+
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$this->run_scramble();
+
+		$this->assertSame( $before_email, get_userdata( $user_id )->user_email );
+		$this->assertSame( '', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+		$this->assertStringContainsString( 'You do not have the permissions', implode( ' ', $this->messages() ) );
+	}
+
+	/**
+	 * A user whose update keeps failing is retried, then left unflagged and eligible.
+	 *
+	 * @test
+	 */
+	public function it_should_retry_and_leave_failed_users_eligible(): void {
+		$user_id      = $this->create_real_user();
+		$before_email = get_userdata( $user_id )->user_email;
+		$taken_email  = get_userdata( get_current_user_id() )->user_email;
+
+		$attempts = 0;
+		$collide  = static function () use ( &$attempts, $taken_email ) {
+			++$attempts;
+
+			return $taken_email;
+		};
+
+		add_filter( 'pre_user_email', $collide );
+
+		$this->run_scramble();
+
+		remove_filter( 'pre_user_email', $collide );
+
+		$this->assertSame( Scramble_View::EMAIL_RETRIES, $attempts, 'Each colliding email must be retried up to the limit.' );
+		$this->assertSame( $before_email, get_userdata( $user_id )->user_email );
+		$this->assertSame( '', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'A failed user must stay eligible.' );
+		$this->assertStringContainsString( 'could not be scrambled', implode( ' ', $this->messages() ) );
+
+		$this->run_scramble();
+
+		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next run must scramble the user once the update works.' );
+	}
+
+	/**
+	 * With exactly one batch of candidates, a denied user is counted once and the run finishes.
+	 *
+	 * @test
+	 */
+	public function it_should_finish_a_table_of_exactly_one_batch(): void {
+		global $wpdb;
+
+		$now  = current_time( 'mysql', true );
+		$rows = [];
+
+		// The default admin plus these users make exactly BATCH_LIMIT candidates.
+		for ( $i = 1; $i <= Scramble_View::BATCH_LIMIT - 1; $i++ ) {
+			$login  = sprintf( 'aaa-batch-%04d', $i );
+			$rows[] = $wpdb->prepare(
+				'(%s, %s, %s, %s, %s, %s, %s)',
+				$login,
+				'hashed-password',
+				$login,
+				$login . '@example.org',
+				'',
+				$now,
+				$login
+			);
+		}
+
+		$wpdb->query(
+			"INSERT INTO {$wpdb->users} (user_login, user_pass, user_nicename, user_email, user_url, user_registered, display_name) VALUES " . implode( ',', $rows )
+		);
+
+		$denied_id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM {$wpdb->users} WHERE user_login = %s", 'aaa-batch-0001' ) );
+
+		$deny_one = static function ( $caps, $cap, $user, $args ) use ( $denied_id ) {
+			if ( $cap === 'edit_user' && isset( $args[0] ) && (int) $args[0] === $denied_id ) {
+				return [ 'do_not_allow' ];
+			}
+
+			return $caps;
+		};
+
+		add_filter( 'map_meta_cap', $deny_one, 10, 4 );
+
+		$this->run_scramble();
+
+		$messages = implode( ' ', $this->messages() );
+		$this->assertStringContainsString( 'Successfully scrambled 499 users.', $messages );
+		$this->assertStringContainsString( '1 user cannot be edited by your account', $messages, 'The denied user must be counted once.' );
+		$this->assertStringNotContainsString( 'run again', $messages );
+		$this->assertSame( '', get_user_meta( get_current_user_id(), Scramble_View::CURSOR_META, true ), 'A finished run must clear the cursor.' );
+
+		$this->run_scramble();
+
+		remove_filter( 'map_meta_cap', $deny_one, 10 );
+
+		$this->assertStringContainsString( 'No users could be scrambled', implode( ' ', $this->messages() ), 'The next run must report that it is done.' );
+		$this->assertSame( '', get_user_meta( get_current_user_id(), Scramble_View::CURSOR_META, true ) );
+	}
+
+	/**
+	 * The messages queued by the last run, as text.
+	 *
+	 * @return string[]
+	 */
+	private function messages(): array {
+		$property = new \ReflectionProperty( Admin::class, 'messages' );
+		$property->setAccessible( true );
+
+		return array_map(
+			static function ( $message ) {
+				return wp_strip_all_tags( $message->html );
+			},
+			$property->getValue()
+		);
 	}
 
 	/**
@@ -448,6 +576,10 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 			],
 		];
 		$_REQUEST                  = $_POST;
+
+		$property = new \ReflectionProperty( Admin::class, 'messages' );
+		$property->setAccessible( true );
+		$property->setValue( null, [] );
 
 		make( Scramble_View::class )->parse_request();
 	}

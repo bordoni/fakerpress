@@ -11,6 +11,7 @@ namespace FakerPress\Admin\View;
 use FakerPress\Admin;
 use FakerPress\Module\User;
 use FakerPress\ThirdParty\Faker\Factory as Faker_Factory;
+use FakerPress\ThirdParty\Faker\Generator;
 use WP_User_Query;
 use function FakerPress\get_request_var;
 
@@ -58,11 +59,11 @@ class Scramble_View extends Abstract_View {
 	const SCRAMBLED_FLAG = '_fakerpress_scrambled';
 
 	/**
-	 * User meta key on the acting admin holding the resume offset.
+	 * User meta key on the acting admin holding the user ID the last run stopped at.
 	 *
 	 * @since 0.11.0
 	 */
-	const OFFSET_META = '_fakerpress_scramble_offset';
+	const CURSOR_META = '_fakerpress_scramble_cursor';
 
 	/**
 	 * @inheritDoc
@@ -124,7 +125,7 @@ class Scramble_View extends Abstract_View {
 	 *
 	 * @since 0.11.0
 	 *
-	 * @return false|string
+	 * @return bool|object False when there is nothing to handle, the queued message when the request is refused, true after a run.
 	 */
 	public function parse_request() {
 		// The Abstract just checks for a nonce actually super handy.
@@ -132,36 +133,29 @@ class Scramble_View extends Abstract_View {
 			return false;
 		}
 
-		$scramble_intention = is_string( get_request_var( [ 'fakerpress', 'actions', 'scramble' ] ) );
-		$scramble_check     = in_array(
-			strtolower( (string) get_request_var( [ 'fakerpress', 'scramble_phrase' ] ) ),
-			[
-				'scramble',
-				'scramble!',
-			],
-			true
-		);
-
-		if ( ! $scramble_intention ) {
+		if ( ! is_string( get_request_var( [ 'fakerpress', 'actions', 'scramble' ] ) ) ) {
 			return false;
-		}
-
-		if ( ! $scramble_check ) {
-			return Admin::add_message( __( 'The verification to scramble the users has failed, you have to type it...', 'fakerpress' ), 'error' );
 		}
 
 		if ( ! current_user_can( $this->get_capability_required() ) ) {
 			return Admin::add_message( __( 'You do not have the permissions to scramble users!', 'fakerpress' ), 'error' );
 		}
 
-		$scrambled = 0;
-		$failed    = 0;
-		$skipped   = 0;
+		$phrase = get_request_var( [ 'fakerpress', 'scramble_phrase' ] );
 
-		// Never scramble the admin running the action, users FakerPress already
-		// generated, or users scrambled on a previous run. On multisite the query
-		// only returns members of this site; also exclude network super admins,
-		// whom a site admin cannot edit.
+		if ( ! is_string( $phrase ) || ! in_array( strtolower( trim( $phrase ) ), [ 'scramble', 'scramble!' ], true ) ) {
+			return Admin::add_message( __( 'The verification to scramble the users has failed, you have to type it...', 'fakerpress' ), 'error' );
+		}
+
+		$counts = [
+			'scrambled' => 0,
+			'failed'    => 0,
+			'skipped'   => 0,
+		];
+
+		// Never scramble the admin running the action. On multisite the query only
+		// returns members of this site; also exclude network super admins, whom a
+		// site admin cannot edit.
 		$exclude = [ get_current_user_id() ];
 		if ( is_multisite() ) {
 			foreach ( get_super_admins() as $super_admin_login ) {
@@ -182,146 +176,64 @@ class Scramble_View extends Abstract_View {
 		};
 		add_filter( 'send_email_change_email', $suppress_email_change );
 
-		// Page through candidates in ID order, resuming where the last run stopped.
-		// Users this run cannot edit or update stay eligible: the cursor wraps back
-		// to the start once the end of the table is reached. This keeps each request
-		// bounded while a prefix of unprocessable users cannot block the rest.
-		$offset      = max( 0, (int) get_user_meta( get_current_user_id(), static::OFFSET_META, true ) );
+		// Walk candidates in ID order from the user ID the last run stopped at, then
+		// wrap once to recheck the users before it (permissions may have changed).
+		// Scrambled users drop out of the query, so a finished table ends the run.
+		$start       = max( 0, (int) get_user_meta( get_current_user_id(), static::CURSOR_META, true ) );
+		$after       = $start;
+		$wrapped     = false;
 		$scanned     = 0;
 		$reached_end = false;
-		$wrapped     = false;
 
-		while ( $scrambled < static::BATCH_LIMIT && $scanned < static::SCAN_LIMIT ) {
-			$page_size = min( static::BATCH_LIMIT - $scrambled, static::SCAN_LIMIT - $scanned );
+		try {
+			while ( $counts['scrambled'] < static::BATCH_LIMIT && $scanned < static::SCAN_LIMIT ) {
+				$user_ids = $this->get_candidate_ids(
+					$exclude,
+					$after,
+					$wrapped ? $start : 0,
+					min( static::BATCH_LIMIT - $counts['scrambled'], static::SCAN_LIMIT - $scanned )
+				);
 
-			$query = new WP_User_Query(
-				[
-					'fields'     => 'ID',
-					'number'     => $page_size,
-					'offset'     => $offset,
-					'orderby'    => 'ID',
-					'order'      => 'ASC',
-					// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- WP_User_Query, not a post query.
-					'exclude'    => $exclude,
-					// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Only way to skip FakerPress users without direct SQL.
-					'meta_query' => [
-						[
-							'key'     => User::get_flag(),
-							'compare' => 'NOT EXISTS',
-						],
-					],
-				]
-			);
-
-			$user_ids = array_map( 'absint', $query->get_results() );
-
-			if ( empty( $user_ids ) ) {
-				// A saved cursor at the end can hide users whose permissions were
-				// fixed since the last run. Wrap once and check from the start.
-				if ( $offset > 0 && ! $wrapped ) {
-					$offset  = 0;
+				if ( empty( $user_ids ) && $start > 0 && ! $wrapped ) {
 					$wrapped = true;
+					$after   = 0;
 					continue;
 				}
 
-				$reached_end = true;
-				break;
+				if ( empty( $user_ids ) ) {
+					$reached_end = true;
+					break;
+				}
+
+				cache_users( $user_ids );
+
+				$scanned += count( $user_ids );
+				$after    = (int) end( $user_ids );
+
+				foreach ( $user_ids as $user_id ) {
+					++$counts[ $this->scramble_user( $user_id, $faker ) ];
+				}
+
+				if ( $wrapped && $after >= $start ) {
+					$reached_end = true;
+					break;
+				}
 			}
-
-			$scanned += count( $user_ids );
-			$offset  += count( $user_ids );
-
-			foreach ( $user_ids as $user_id ) {
-				if ( get_user_meta( $user_id, static::SCRAMBLED_FLAG, true ) ) {
-					continue;
-				}
-
-				if ( ! current_user_can( 'edit_user', $user_id ) ) {
-					++$skipped;
-					continue;
-				}
-
-				$first = $faker->firstName();
-				$last  = $faker->lastName();
-
-				$login = strtolower( "{$first}.{$last}" );
-
-				// The public author slug is derived from the real login unless it is
-				// replaced too, which would keep the real name in author URLs.
-				$nicename = sanitize_title( $login );
-				$nicename = '' !== $nicename ? $nicename : 'user-' . $user_id;
-
-				$update = [
-					'ID'            => $user_id,
-					'first_name'    => $first,
-					'last_name'     => $last,
-					'display_name'  => "$first $last",
-					'nickname'      => $login,
-					'user_nicename' => $nicename,
-					// user_login is left intact on purpose: changing it breaks logins
-					// and display_name is what shows publicly anyway.
-				];
-
-				// WordPress appends a suffix when the nicename must stay unique.
-				$previous      = get_userdata( $user_id );
-				$previous_slug = $previous ? $previous->user_nicename : '';
-
-				// Emails must be unique in wp_users, so retry on a collision.
-				$result = null;
-				for ( $attempt = 0; $attempt < static::EMAIL_RETRIES; $attempt++ ) {
-					$update['user_email'] = $faker->safeEmail();
-
-					$result = wp_update_user( $update );
-
-					if ( ! is_wp_error( $result ) ) {
-						break;
-					}
-				}
-
-				if ( is_wp_error( $result ) ) {
-					++$failed;
-					continue;
-				}
-
-				// wp_update_user() can return the user ID even when a write failed,
-				// so confirm the new values are stored before marking the user done.
-				$stored = get_userdata( $user_id );
-				if (
-					! $stored
-					|| $stored->user_email !== $update['user_email']
-					|| $stored->display_name !== "{$first} {$last}"
-					|| $stored->first_name !== $first
-					|| $stored->last_name !== $last
-					|| $stored->nickname !== $login
-					|| '' === $stored->user_nicename
-					|| $stored->user_nicename === $previous_slug
-					|| ! str_starts_with( $stored->user_nicename, $nicename )
-				) {
-					++$failed;
-					continue;
-				}
-
-				if ( ! update_user_meta( $user_id, static::SCRAMBLED_FLAG, 1 ) ) {
-					++$failed;
-					continue;
-				}
-
-				++$scrambled;
-			}
-
-			if ( count( $user_ids ) < $page_size ) {
-				$reached_end = true;
-				break;
-			}
+		} finally {
+			remove_filter( 'send_email_change_email', $suppress_email_change );
 		}
 
 		if ( $reached_end ) {
-			delete_user_meta( get_current_user_id(), static::OFFSET_META );
-		} elseif ( $offset > 0 ) {
-			update_user_meta( get_current_user_id(), static::OFFSET_META, $offset );
+			delete_user_meta( get_current_user_id(), static::CURSOR_META );
 		}
 
-		remove_filter( 'send_email_change_email', $suppress_email_change );
+		if ( ! $reached_end ) {
+			update_user_meta( get_current_user_id(), static::CURSOR_META, $after );
+		}
+
+		$scrambled = $counts['scrambled'];
+		$failed    = $counts['failed'];
+		$skipped   = $counts['skipped'];
 
 		if ( $scrambled ) {
 			Admin::add_message(
@@ -356,16 +268,16 @@ class Scramble_View extends Abstract_View {
 			);
 		}
 
-		if ( 0 === $scrambled && 0 === $failed && $reached_end ) {
-			if ( $skipped ) {
-				Admin::add_message( __( 'No users could be scrambled: the remaining users cannot be edited by your account.', 'fakerpress' ), 'error' );
-			} else {
-				Admin::add_message( __( 'No users were available to scramble. Users already scrambled or generated by FakerPress are skipped.', 'fakerpress' ), 'info' );
-			}
+		if ( $scrambled === 0 && $failed === 0 && $reached_end && $skipped ) {
+			Admin::add_message( __( 'No users could be scrambled: the remaining users cannot be edited by your account.', 'fakerpress' ), 'error' );
 		}
 
-		// Let the admin know if the batch limit was reached and more remain.
-		if ( $scrambled >= static::BATCH_LIMIT ) {
+		if ( $scrambled === 0 && $failed === 0 && $reached_end && ! $skipped ) {
+			Admin::add_message( __( 'No users were available to scramble. Users already scrambled or generated by FakerPress are skipped.', 'fakerpress' ), 'info' );
+		}
+
+		// Let the admin know if the batch limit was reached and more may remain.
+		if ( ! $reached_end && $scrambled >= static::BATCH_LIMIT ) {
 			Admin::add_message(
 				sprintf(
 					/* translators: %d: batch limit reached, more users remain. */
@@ -376,7 +288,7 @@ class Scramble_View extends Abstract_View {
 			);
 		}
 
-		if ( $scanned >= static::SCAN_LIMIT && $scrambled < static::BATCH_LIMIT ) {
+		if ( ! $reached_end && $scrambled < static::BATCH_LIMIT ) {
 			Admin::add_message(
 				sprintf(
 					/* translators: %d: number of users checked in this run. */
@@ -388,5 +300,144 @@ class Scramble_View extends Abstract_View {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Get the next page of users that can be scrambled, in ID order.
+	 *
+	 * Skips the excluded users, users generated by FakerPress and users already scrambled.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param int[] $exclude User IDs never to return.
+	 * @param int   $after   Only return users with an ID above this one.
+	 * @param int   $until   Only return users with an ID up to this one; 0 for no upper bound.
+	 * @param int   $limit   Maximum number of IDs to return.
+	 *
+	 * @return int[] The user IDs.
+	 */
+	protected function get_candidate_ids( array $exclude, int $after, int $until, int $limit ): array {
+		// WP_User_Query has no ID range argument, so add it to this one query only.
+		$id_range = static function ( WP_User_Query $query ) use ( $after, $until ) {
+			global $wpdb;
+
+			$query->query_where .= $wpdb->prepare( " AND {$wpdb->users}.ID > %d", $after );
+
+			if ( $until > 0 ) {
+				$query->query_where .= $wpdb->prepare( " AND {$wpdb->users}.ID <= %d", $until );
+			}
+		};
+
+		add_action( 'pre_user_query', $id_range );
+
+		try {
+			$query = new WP_User_Query(
+				[
+					'fields'      => 'ID',
+					'number'      => $limit,
+					'orderby'     => 'ID',
+					'order'       => 'ASC',
+					'count_total' => false,
+					// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- WP_User_Query, not a post query.
+					'exclude'     => $exclude,
+					// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Only way to skip flagged users without direct SQL.
+					'meta_query'  => [
+						'relation' => 'AND',
+						[
+							'key'     => User::get_flag(),
+							'compare' => 'NOT EXISTS',
+						],
+						[
+							'key'     => static::SCRAMBLED_FLAG,
+							'compare' => 'NOT EXISTS',
+						],
+					],
+				]
+			);
+		} finally {
+			remove_action( 'pre_user_query', $id_range );
+		}
+
+		return array_map( 'absint', $query->get_results() );
+	}
+
+	/**
+	 * Replace one user's names, email and author slug with fake ones.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param int       $user_id The user to scramble.
+	 * @param Generator $faker   The Faker generator to draw names and emails from.
+	 *
+	 * @return string `scrambled`, `failed` (stays eligible) or `skipped` (the current account cannot edit the user).
+	 */
+	protected function scramble_user( int $user_id, Generator $faker ): string {
+		if ( ! current_user_can( 'edit_user', $user_id ) ) {
+			return 'skipped';
+		}
+
+		$first = $faker->firstName();
+		$last  = $faker->lastName();
+
+		$login = strtolower( "{$first}.{$last}" );
+
+		// The public author slug is derived from the real login unless it is
+		// replaced too, which would keep the real name in author URLs.
+		$nicename = sanitize_title( $login );
+		$nicename = $nicename !== '' ? $nicename : 'user-' . $user_id;
+
+		$update = [
+			'ID'            => $user_id,
+			'first_name'    => $first,
+			'last_name'     => $last,
+			'display_name'  => "$first $last",
+			'nickname'      => $login,
+			'user_nicename' => $nicename,
+			// user_login is left intact on purpose: changing it breaks logins
+			// and display_name is what shows publicly anyway.
+		];
+
+		// WordPress appends a suffix when the nicename must stay unique.
+		$previous      = get_userdata( $user_id );
+		$previous_slug = $previous ? $previous->user_nicename : '';
+
+		// Emails must be unique in wp_users, so retry on a collision.
+		$result = null;
+		for ( $attempt = 0; $attempt < static::EMAIL_RETRIES; $attempt++ ) {
+			$update['user_email'] = $faker->safeEmail();
+
+			$result = wp_update_user( $update );
+
+			if ( ! is_wp_error( $result ) ) {
+				break;
+			}
+		}
+
+		if ( is_wp_error( $result ) ) {
+			return 'failed';
+		}
+
+		// wp_update_user() can return the user ID even when a write failed,
+		// so confirm the new values are stored before marking the user done.
+		$stored = get_userdata( $user_id );
+		if (
+			! $stored
+			|| $stored->user_email !== $update['user_email']
+			|| $stored->display_name !== "{$first} {$last}"
+			|| $stored->first_name !== $first
+			|| $stored->last_name !== $last
+			|| $stored->nickname !== $login
+			|| $stored->user_nicename === ''
+			|| $stored->user_nicename === $previous_slug
+			|| ! str_starts_with( $stored->user_nicename, $nicename )
+		) {
+			return 'failed';
+		}
+
+		if ( ! update_user_meta( $user_id, static::SCRAMBLED_FLAG, 1 ) ) {
+			return 'failed';
+		}
+
+		return 'scrambled';
 	}
 }
