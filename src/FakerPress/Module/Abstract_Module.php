@@ -57,6 +57,15 @@ abstract class Abstract_Module implements Interface_Module {
 	protected $data = [];
 
 	/**
+	 * Stores one error per item that failed to save during the last `parse_request()`.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @var \WP_Error[]
+	 */
+	protected $errors = [];
+
+	/**
 	 * @inheritDoc
 	 */
 	abstract public static function get_slug(): string;
@@ -85,7 +94,7 @@ abstract class Abstract_Module implements Interface_Module {
 		 * @param string $flag Value for the flag.
 		 * @param string $module_class Which module class we are using.
 		 */
-		$flag = apply_filters( 'fakerpress.module.flag', $flag, self::class );
+		$flag = apply_filters( 'fakerpress.module.flag', $flag, static::class );
 
 		/**
 		 * String holding the flag used to mark items from this module as FakerPress created.
@@ -95,7 +104,7 @@ abstract class Abstract_Module implements Interface_Module {
 		 * @param string $flag Value for the flag.
 		 * @param string $module_class Which module class we are using.
 		 */
-		$flag = apply_filters( "fakerpress.module.{$slug}.flag", $flag, self::class );
+		$flag = apply_filters( "fakerpress.module.{$slug}.flag", $flag, static::class );
 
 		return $flag;
 	}
@@ -490,6 +499,17 @@ abstract class Abstract_Module implements Interface_Module {
 		}
 
 		return $values;
+	}
+
+	/**
+	 * Gets the errors of the items that failed to save during the last `parse_request()`.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return \WP_Error[] One error per failed item.
+	 */
+	public function get_errors(): array {
+		return $this->errors;
 	}
 
 	/**

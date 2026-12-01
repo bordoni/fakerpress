@@ -142,8 +142,10 @@ interface Interface_View {
 	 * use if needed.
 	 *
 	 * @since 0.6.0
+	 * @since 0.11.0 Documents what the views return: the base check gives a bool, a view that acts on the request
+	 *               may return the admin notice it queued, or null.
 	 *
-	 * @return bool
+	 * @return bool|object|null Whether the request is a valid POST, or what a view returns after acting on it.
 	 */
 	public function parse_request();
 }

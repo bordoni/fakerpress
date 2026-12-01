@@ -97,7 +97,7 @@ class Settings_View extends Abstract_View {
 	public function parse_request() {
 		// The Abstract just checks for a nonce actually super handy.
 		if ( ! parent::parse_request() ) {
-			return;
+			return null;
 		}
 
 		// After this point we are safe to say that we have a good POST request.
@@ -169,11 +169,6 @@ class Settings_View extends Abstract_View {
 	public function erase(): array {
 		$slugs  = [ Comment::get_slug(), Post::get_slug(), Attachment::get_slug(), Term::get_slug(), User::get_slug() ];
 		$counts = [];
-
-		// `wp_delete_user()` is only loaded in wp-admin.
-		if ( ! function_exists( 'wp_delete_user' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/user.php';
-		}
 
 		foreach ( $slugs as $slug ) {
 			// Resolved through the factory so modules removed or replaced with the `fakerpress.modules` filter are respected.
