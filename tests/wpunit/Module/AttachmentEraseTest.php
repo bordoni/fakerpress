@@ -174,5 +174,13 @@ class AttachmentEraseTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertFalse( Attachment::delete( $kept_id ) );
 		$this->assertNotNull( get_post( $kept_id ) );
 		$this->assertNotNull( get_comment( $real_comment ), 'The comment a person wrote stays.' );
+
+		// A flag stored as 0 is not a FakerPress comment for Comment::delete(), so it is not one here either.
+		$zero_id      = $this->create_attachment( true );
+		$zero_comment = static::factory()->comment->create( [ 'comment_post_ID' => $zero_id ] );
+		update_comment_meta( $zero_comment, Comment::get_flag(), 0 );
+
+		$this->assertFalse( Attachment::delete( $zero_id ) );
+		$this->assertNotNull( get_comment( $zero_comment ) );
 	}
 }

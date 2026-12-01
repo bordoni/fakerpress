@@ -148,22 +148,19 @@ class Attachment extends Abstract_Module {
 			return false;
 		}
 
-		$real_comments = get_comments(
+		$comment_ids = get_comments(
 			[
-				'post_id'    => $item->ID,
-				'status'     => 'any',
-				'count'      => true,
-				'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- One attachment's comments, only on erase.
-					[
-						'key'     => Comment::get_flag(),
-						'compare' => 'NOT EXISTS',
-					],
-				],
+				'post_id' => $item->ID,
+				'status'  => 'any',
+				'fields'  => 'ids',
 			]
 		);
 
-		if ( $real_comments > 0 ) {
-			return false;
+		// Same flag check as Comment::delete(), so a comment it would keep is never lost with the attachment.
+		foreach ( $comment_ids as $comment_id ) {
+			if ( ! get_comment_meta( $comment_id, Comment::get_flag(), true ) ) {
+				return false;
+			}
 		}
 
 		return wp_delete_attachment( $item->ID, true );

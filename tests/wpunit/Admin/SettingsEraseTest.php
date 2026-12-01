@@ -178,8 +178,11 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 		$fake_attachment = static::factory()->attachment->create_object( 'fake.png', 0, [ 'post_mime_type' => 'image/png' ] );
 		update_post_meta( $fake_attachment, Attachment::get_flag(), 1 );
 		add_filter( 'pre_delete_attachment', '__return_false' );
-		// A flagged term in a taxonomy that is gone makes `wp_delete_term()` fail.
-		update_option( 'fakerpress.module_flag.' . Term::get_slug(), [ 'fp_gone_taxonomy' => [ 999999 ] ] );
+		// WordPress refuses to delete the default category; a term already deleted by hand is skipped, not failed.
+		$default_term = $this->create_flagged_term();
+		$gone_term    = $this->create_flagged_term();
+		update_option( 'default_category', $default_term );
+		wp_delete_term( $gone_term, 'category' );
 
 		$this->post_erase( wp_create_nonce( Settings_View::get_request_nonce_action() ) );
 		$message = make( Settings_View::class )->parse_request();
