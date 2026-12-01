@@ -201,9 +201,10 @@ class Attachments extends Abstract_Endpoint {
 					'enum'        => [ 'placeholder', 'lorempicsum' ],
 				],
 				'width'                => [
-					'description' => __( 'Image width range or specific value.', 'fakerpress' ),
-					'type'        => [ 'integer', 'object' ],
-					'properties'  => [
+					'description'          => __( 'Image width range or specific value.', 'fakerpress' ),
+					'type'                 => [ 'integer', 'object' ],
+					'additionalProperties' => false,
+					'properties'           => [
 						'min' => [
 							'type'    => 'integer',
 							'minimum' => 50,
@@ -215,9 +216,10 @@ class Attachments extends Abstract_Endpoint {
 					],
 				],
 				'height'               => [
-					'description' => __( 'Image height range or specific value.', 'fakerpress' ),
-					'type'        => [ 'integer', 'object' ],
-					'properties'  => [
+					'description'          => __( 'Image height range or specific value.', 'fakerpress' ),
+					'type'                 => [ 'integer', 'object' ],
+					'additionalProperties' => false,
+					'properties'           => [
 						'min' => [
 							'type'    => 'integer',
 							'minimum' => 50,

@@ -405,16 +405,16 @@ class Attachment extends Abstract_Module {
 		];
 		if ( isset( $request['width'] ) && is_array( $request['width'] ) ) {
 			$width = [
-				'min' => absint( $request['width']['min'] ),
-				'max' => absint( $request['width']['max'] ),
+				'min' => absint( $request['width']['min'] ?? 200 ),
+				'max' => absint( $request['width']['max'] ?? 1200 ),
 			];
 		}
 
 		// Process height range.
 		$height = null;
 		if ( isset( $request['height'] ) && is_array( $request['height'] ) ) {
-			$min_height = absint( $request['height']['min'] );
-			$max_height = absint( $request['height']['max'] );
+			$min_height = absint( $request['height']['min'] ?? 0 );
+			$max_height = absint( $request['height']['max'] ?? 0 );
 			
 			// Only set height if at least one value is non-zero.
 			if ( $min_height > 0 || $max_height > 0 ) {

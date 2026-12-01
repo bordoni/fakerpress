@@ -103,6 +103,7 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 		$documentation = $controller->get_openapi_documentation();
 
 		$this->assertArrayHasKey( 'openapi', $documentation );
+		$this->assertSame( '3.1.0', $documentation['openapi'], 'Array-valued types need OpenAPI 3.1.' );
 		$this->assertArrayHasKey( 'info', $documentation );
 		$this->assertArrayHasKey( 'paths', $documentation );
 	}

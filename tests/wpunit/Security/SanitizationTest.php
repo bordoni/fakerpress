@@ -9,6 +9,7 @@
 
 namespace FakerPress\Tests\Security;
 
+use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Endpoints\Posts;
 
 /**
@@ -31,14 +32,34 @@ class SanitizationTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Get a deprecated legacy helper, expecting its deprecation notice and those of the helpers it calls.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param string $name       The helper name.
+	 * @param string ...$also_runs Other deprecated helpers the call runs.
+	 *
+	 * @return \ReflectionMethod
+	 */
+	private function legacy_method( string $name, string ...$also_runs ): \ReflectionMethod {
+		foreach ( [ $name, ...$also_runs ] as $deprecated ) {
+			$this->setExpectedDeprecated( Abstract_Endpoint::class . '::' . $deprecated );
+		}
+
+		$method = new \ReflectionMethod( Posts::class, $name );
+		$method->setAccessible( true );
+
+		return $method;
+	}
+
+	/**
 	 * Verify that sanitize_array_parameter strips HTML tags from strings.
 	 *
 	 * @test
 	 */
 	public function it_should_sanitize_strings_in_arrays(): void {
 		$endpoint = $this->get_endpoint();
-		$method   = new \ReflectionMethod( $endpoint, 'sanitize_array_parameter' );
-		$method->setAccessible( true );
+		$method   = $this->legacy_method( 'sanitize_array_parameter' );
 
 		$input  = [ '<script>alert("xss")</script>', 'clean value', '<b>bold</b>' ];
 		$result = $method->invoke( $endpoint, $input, 'test_param' );
@@ -56,8 +77,7 @@ class SanitizationTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_preserve_numeric_types_in_arrays(): void {
 		$endpoint = $this->get_endpoint();
-		$method   = new \ReflectionMethod( $endpoint, 'sanitize_array_parameter' );
-		$method->setAccessible( true );
+		$method   = $this->legacy_method( 'sanitize_array_parameter' );
 
 		$input  = [ 42, 3.14, '100', 0 ];
 		$result = $method->invoke( $endpoint, $input, 'test_param' );
@@ -75,8 +95,7 @@ class SanitizationTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_preserve_booleans_in_arrays(): void {
 		$endpoint = $this->get_endpoint();
-		$method   = new \ReflectionMethod( $endpoint, 'sanitize_array_parameter' );
-		$method->setAccessible( true );
+		$method   = $this->legacy_method( 'sanitize_array_parameter' );
 
 		$input  = [ true, false ];
 		$result = $method->invoke( $endpoint, $input, 'test_param' );
@@ -92,8 +111,7 @@ class SanitizationTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_sanitize_nested_arrays(): void {
 		$endpoint = $this->get_endpoint();
-		$method   = new \ReflectionMethod( $endpoint, 'sanitize_array_parameter' );
-		$method->setAccessible( true );
+		$method   = $this->legacy_method( 'sanitize_array_parameter' );
 
 		$input  = [ [ '<em>emphasis</em>', 42 ], 'clean' ];
 		$result = $method->invoke( $endpoint, $input, 'test_param' );
@@ -110,8 +128,7 @@ class SanitizationTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_return_empty_array_for_non_array_input(): void {
 		$endpoint = $this->get_endpoint();
-		$method   = new \ReflectionMethod( $endpoint, 'sanitize_array_parameter' );
-		$method->setAccessible( true );
+		$method   = $this->legacy_method( 'sanitize_array_parameter' );
 
 		$this->assertSame( [], $method->invoke( $endpoint, 'string', 'test_param' ) );
 		$this->assertSame( [], $method->invoke( $endpoint, 42, 'test_param' ) );
@@ -125,8 +142,7 @@ class SanitizationTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_sanitize_strings_in_objects(): void {
 		$endpoint = $this->get_endpoint();
-		$method   = new \ReflectionMethod( $endpoint, 'sanitize_object_parameter' );
-		$method->setAccessible( true );
+		$method   = $this->legacy_method( 'sanitize_object_parameter', 'sanitize_array_parameter' );
 
 		$input  = [ 'name' => '<b>bold</b> text', 'value' => 'clean' ];
 		$result = $method->invoke( $endpoint, $input, 'test_param' );
@@ -143,11 +159,24 @@ class SanitizationTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_return_empty_object_for_invalid_input(): void {
 		$endpoint = $this->get_endpoint();
-		$method   = new \ReflectionMethod( $endpoint, 'sanitize_object_parameter' );
-		$method->setAccessible( true );
+		$method   = $this->legacy_method( 'sanitize_object_parameter' );
 
 		$result = $method->invoke( $endpoint, 'string', 'test_param' );
 		$this->assertIsObject( $result );
 		$this->assertEmpty( (array) $result );
+	}
+
+	/**
+	 * The other legacy helpers are deprecated too and keep working until 0.12.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_keep_the_deprecated_type_helpers_working(): void {
+		$endpoint = $this->get_endpoint();
+
+		$this->assertTrue( $this->legacy_method( 'validate_parameter_type' )->invoke( $endpoint, '42', 'integer' ) );
+		$this->assertSame( 'bold', $this->legacy_method( 'sanitize_parameter' )->invoke( $endpoint, '<b>bold</b>', 'string' ) );
 	}
 }

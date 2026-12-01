@@ -219,7 +219,33 @@ class Posts extends Abstract_Endpoint {
 					'description' => __( 'Taxonomy rules: each one names taxonomies, terms, a rate and a qty range.', 'fakerpress' ),
 					'type'        => 'array',
 					'items'       => [
-						'type' => 'object',
+						'type'       => 'object',
+						'properties' => [
+							'taxonomies' => $this->get_list_arg( __( 'Taxonomy slugs the rule applies to.', 'fakerpress' ) ),
+							'terms'      => [
+								'description' => __( 'Term IDs to pick from; all terms of the taxonomy when empty.', 'fakerpress' ),
+								'type'        => [ 'array', 'string' ],
+								'items'       => [
+									'type' => [ 'integer', 'string' ],
+								],
+							],
+							'rate'       => [
+								'description' => __( 'Percentage of posts that get terms.', 'fakerpress' ),
+								'type'        => 'number',
+								'minimum'     => 0,
+								'maximum'     => 100,
+							],
+							'qty'        => [
+								'description' => __( 'Number of terms per post: an exact number or a [ min, max ] range.', 'fakerpress' ),
+								'type'        => [ 'array', 'integer' ],
+								'minimum'     => 0,
+								'items'       => [
+									'type'    => 'integer',
+									'minimum' => 0,
+								],
+								'maxItems'    => 2,
+							],
+						],
 					],
 				],
 				'post_type'      => [

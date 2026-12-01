@@ -27,12 +27,13 @@ class OpenAPI {
 	 * Get the base OpenAPI specification structure.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.0 Declares OpenAPI 3.1, whose JSON Schema allows the array-valued `type` the args use.
 	 *
 	 * @return array
 	 */
 	public static function get_base_spec() {
 		return [
-			'openapi'    => '3.0.0',
+			'openapi'    => '3.1.0',
 			'info'       => [
 				'title'       => __( 'FakerPress REST API', 'fakerpress' ),
 				'description' => __( 'REST API endpoints for FakerPress fake data generation plugin.', 'fakerpress' ),

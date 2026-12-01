@@ -406,6 +406,132 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Invalid taxonomy rules, as [ rule ].
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return array<string, array{0: array}>
+	 */
+	public function invalid_taxonomy_rules_provider(): array {
+		return [
+			'nested taxonomy list' => [
+				[
+					'taxonomies' => [ [ 'category' ] ],
+					'terms'      => [ 1 ],
+				],
+			],
+			'rate above 100'       => [
+				[
+					'taxonomies' => 'category',
+					'rate'       => 150,
+				],
+			],
+			'qty item not integer' => [
+				[
+					'taxonomies' => 'category',
+					'qty'        => [ 'a' ],
+				],
+			],
+			'qty with three items' => [
+				[
+					'taxonomies' => 'category',
+					'qty'        => [ 1, 2, 3 ],
+				],
+			],
+		];
+	}
+
+	/**
+	 * A taxonomy rule with a malformed field is a 400 naming `taxonomy`, not a 500 from the provider.
+	 *
+	 * @test
+	 * @dataProvider invalid_taxonomy_rules_provider
+	 *
+	 * @param array $rule The taxonomy rule.
+	 */
+	public function it_should_reject_a_malformed_taxonomy_rule( array $rule ): void {
+		$response = $this->generate(
+			'posts',
+			[
+				'quantity' => 1,
+				'taxonomy' => [ $rule ],
+			]
+		);
+
+		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+		$this->assertArrayHasKey( 'taxonomy', $response->get_data()['data']['params'] );
+	}
+
+	/**
+	 * A taxonomy rule in the shape the admin sends, or with comma strings, assigns its terms.
+	 *
+	 * @test
+	 */
+	public function it_should_apply_a_valid_taxonomy_rule(): void {
+		$term_id = static::factory()->term->create( [ 'taxonomy' => 'post_tag' ] );
+
+		foreach ( [ [ [ 'post_tag' ], [ $term_id ], [ 1, 1 ] ], [ 'post_tag', (string) $term_id, 1 ] ] as [ $taxonomies, $terms, $qty ] ) {
+			$response = $this->generate(
+				'posts',
+				[
+					'quantity' => 1,
+					'taxonomy' => [
+						[
+							'taxonomies' => $taxonomies,
+							'terms'      => $terms,
+							'rate'       => 100,
+							'qty'        => $qty,
+						],
+					],
+				]
+			);
+
+			$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+			$post_id = $response->get_data()['data']['ids'][0];
+			$this->assertSame( [ $term_id ], wp_get_post_terms( $post_id, 'post_tag', [ 'fields' => 'ids' ] ), wp_json_encode( $taxonomies ) );
+		}
+	}
+
+	/**
+	 * Attachment width and height take a { min, max } object or an integer; a list is a field error.
+	 *
+	 * @test
+	 */
+	public function it_should_reject_a_list_as_an_attachment_dimension(): void {
+		foreach ( [ 'width', 'height' ] as $dimension ) {
+			$response = $this->generate(
+				'attachments',
+				[
+					'quantity' => 1,
+					$dimension => [ 'a' ],
+				]
+			);
+
+			$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+			$this->assertArrayHasKey( $dimension, $response->get_data()['data']['params'] );
+		}
+	}
+
+	/**
+	 * An attachment dimension with only one bound generates without a PHP warning.
+	 *
+	 * @test
+	 */
+	public function it_should_accept_an_attachment_dimension_with_one_bound(): void {
+		foreach ( [ 'width', 'height' ] as $dimension ) {
+			$response = $this->generate(
+				'attachments',
+				[
+					'quantity' => 1,
+					$dimension => [ 'min' => 300 ],
+				]
+			);
+
+			$this->assertSame( 200, $response->get_status(), $dimension );
+		}
+	}
+
+	/**
 	 * A quantity that absint() would coerce into a valid count is a field error, not a generation.
 	 *
 	 * @test

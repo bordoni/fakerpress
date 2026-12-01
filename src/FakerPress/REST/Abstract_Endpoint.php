@@ -189,6 +189,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Validate a parameter type.
 	 *
 	 * @since 0.9.0
+	 * @deprecated 0.11.0 Use rest_validate_value_from_schema(). Will be removed in 0.12.
 	 *
 	 * @param mixed  $value The parameter value.
 	 * @param string $type  The expected type.
@@ -196,6 +197,8 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @return bool
 	 */
 	protected function validate_parameter_type( $value, $type ) {
+		_deprecated_function( __METHOD__, '0.11.0', 'rest_validate_value_from_schema()' );
+
 		switch ( $type ) {
 			case 'integer':
 				return is_numeric( $value );
@@ -292,6 +295,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * - string: Sanitizes using sanitize_text_field()
 	 *
 	 * @since 0.9.0
+	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.12.
 	 *
 	 * @param mixed   $value      The parameter value to sanitize.
 	 * @param string  $type       The parameter type (integer, boolean, array, object, string).
@@ -300,6 +304,8 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @return mixed The sanitized value.
 	 */
 	protected function sanitize_parameter( $value, string $type, ?string $param_name = null ) {
+		_deprecated_function( __METHOD__, '0.11.0', 'rest_sanitize_value_from_schema()' );
+
 		switch ( $type ) {
 			case 'integer':
 				return (int) $value;
@@ -321,6 +327,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Sanitize an array parameter with proper chaining.
 	 *
 	 * @since 0.9.0
+	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.12.
 	 *
 	 * @param mixed  $value      The array value to sanitize.
 	 * @param string $param_name The parameter name for context.
@@ -328,6 +335,8 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @return array
 	 */
 	protected function sanitize_array_parameter( $value, $param_name ) {
+		_deprecated_function( __METHOD__, '0.11.0', 'rest_sanitize_value_from_schema()' );
+
 		if ( ! is_array( $value ) ) {
 			return [];
 		}
@@ -355,6 +364,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Sanitize an object parameter with proper chaining.
 	 *
 	 * @since 0.9.0
+	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.12.
 	 *
 	 * @param mixed  $value      The object value to sanitize.
 	 * @param string $param_name The parameter name for context.
@@ -362,6 +372,8 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @return array|object
 	 */
 	protected function sanitize_object_parameter( $value, $param_name ) {
+		_deprecated_function( __METHOD__, '0.11.0', 'rest_sanitize_value_from_schema()' );
+
 		if ( ! is_array( $value ) && ! is_object( $value ) ) {
 			return (object) [];
 		}
