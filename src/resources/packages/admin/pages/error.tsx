@@ -1,12 +1,5 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { usePageConfig } from '../hooks/use-page-config';
-import { Button } from '../components/ui/button';
-
-interface ErrorPageLink {
-	slug: string;
-	label: string;
-	url: string;
-}
 
 /**
  * The FakerPress figure in its dashed circle, drawn in the current text color.
@@ -44,8 +37,6 @@ function FakerPressMark( { className }: { className?: string } ) {
 export default function ErrorPage() {
 	const { data } = usePageConfig();
 	const requested = ( data.requested as string ) || '';
-	const settingsUrl = ( data.settingsUrl as string ) || '';
-	const pages = ( data.pages as ErrorPageLink[] ) || [];
 
 	const message = requested
 		? sprintf(
@@ -76,44 +67,10 @@ export default function ErrorPage() {
 						<p className="fp:mt-2 fp:max-w-[52ch] fp:text-base fp:text-brand-cream/85">
 							{ message }
 						</p>
-						{ settingsUrl && (
-							<Button
-								asChild
-								className="fp:mt-6 fp:bg-brand-lime fp:text-brand-charcoal fp:hover:bg-brand-cream fp:focus-visible:ring-brand-cream/60"
-							>
-								<a href={ settingsUrl }>
-									{ __( 'Go to FakerPress', 'fakerpress' ) }
-								</a>
-							</Button>
-						) }
 					</div>
 				</div>
 				<div className="fp:h-1.5 fp:bg-brand-lime" />
 			</section>
-
-			{ pages.length > 0 && (
-				<nav
-					className="fp:mt-6"
-					aria-label={ __( 'FakerPress pages', 'fakerpress' ) }
-				>
-					<h2 className="fp:text-sm fp:font-medium fp:text-muted-foreground">
-						{ __( 'Or generate something real:', 'fakerpress' ) }
-					</h2>
-					<ul className="fp:mt-3 fp:grid fp:grid-cols-2 fp:gap-3 fp:sm:grid-cols-3">
-						{ pages.map( ( page ) => (
-							<li key={ page.slug }>
-								<a
-									href={ page.url }
-									className="fp:flex fp:items-center fp:justify-between fp:rounded-lg fp:border fp:border-l-4 fp:border-l-brand-lime fp:bg-card fp:px-4 fp:py-3 fp:font-medium fp:text-foreground fp:no-underline fp:shadow-xs fp:transition-colors fp:hover:bg-brand-cream fp:focus-visible:outline-none fp:focus-visible:ring-[3px] fp:focus-visible:ring-ring/50"
-								>
-									{ page.label }
-									<span aria-hidden="true">→</span>
-								</a>
-							</li>
-						) ) }
-					</ul>
-				</nav>
-			) }
 		</div>
 	);
 }

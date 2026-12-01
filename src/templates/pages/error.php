@@ -16,10 +16,5 @@ namespace FakerPress;
 	<div id="fakerpress-react-root" data-fp-root data-page="error"></div>
 	<noscript>
 		<h1><?php esc_html_e( 'Page not found', 'fakerpress' ); ?></h1>
-		<p>
-			<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . Plugin::$slug ) ); ?>">
-				<?php esc_html_e( 'Go to FakerPress', 'fakerpress' ); ?>
-			</a>
-		</p>
 	</noscript>
 </div>

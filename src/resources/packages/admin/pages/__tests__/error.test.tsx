@@ -15,18 +15,8 @@ function setConfig( data: Record< string, unknown > ) {
 }
 
 describe( 'ErrorPage', () => {
-	it( 'names the missing page and links back to FakerPress', () => {
-		setConfig( {
-			requested: 'nope',
-			settingsUrl: 'http://localhost/wp-admin/admin.php?page=fakerpress',
-			pages: [
-				{
-					slug: 'posts',
-					label: 'Posts',
-					url: 'http://localhost/wp-admin/admin.php?page=fakerpress&view=posts',
-				},
-			],
-		} );
+	it( 'names the missing page, with no links', () => {
+		setConfig( { requested: 'nope' } );
 
 		render( <ErrorPage /> );
 
@@ -34,25 +24,14 @@ describe( 'ErrorPage', () => {
 			screen.getByRole( 'heading', { name: 'Page not found' } )
 		).toBeInTheDocument();
 		expect( screen.getByText( /called “nope”/ ) ).toBeInTheDocument();
-		expect(
-			screen.getByRole( 'link', { name: 'Go to FakerPress' } )
-		).toHaveAttribute(
-			'href',
-			'http://localhost/wp-admin/admin.php?page=fakerpress'
-		);
-		expect( screen.getByRole( 'link', { name: /Posts/ } ) ).toHaveAttribute(
-			'href',
-			'http://localhost/wp-admin/admin.php?page=fakerpress&view=posts'
-		);
+		expect( screen.queryByRole( 'link' ) ).not.toBeInTheDocument();
 	} );
 
-	it( 'skips the page list when there is nothing to link to', () => {
-		setConfig( { requested: '', settingsUrl: '', pages: [] } );
+	it( 'falls back to a generic message without a requested slug', () => {
+		setConfig( {} );
 
 		render( <ErrorPage /> );
 
 		expect( screen.getByText( /does not exist/ ) ).toBeInTheDocument();
-		expect( screen.queryByRole( 'navigation' ) ).not.toBeInTheDocument();
-		expect( screen.queryByRole( 'link' ) ).not.toBeInTheDocument();
 	} );
 } );

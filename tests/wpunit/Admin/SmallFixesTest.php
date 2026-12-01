@@ -224,7 +224,7 @@ class SmallFixesTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * An unknown view renders the 404 page, with a 404 status and links to the pages that exist.
+	 * An unknown view renders the 404 page with a 404 status and the requested slug.
 	 *
 	 * @test
 	 */
@@ -254,18 +254,10 @@ class SmallFixesTest extends \Codeception\TestCase\WPTestCase {
 		ob_end_clean();
 		$this->assertStringContainsString( 'data-page="error"', $html );
 
-		// Menu items register on admin_menu, which the suite does not run.
-		make( View_Factory::class )->get( 'posts' )->register_menu();
-		Menu::add( 'fp-test-260-label', 'Test', 'Posts & "Pages"', 'manage_options', 10, null, 'fakerpress' );
-
 		$data = ( new \ReflectionMethod( $error, 'get_page_data' ) );
 		$data->setAccessible( true );
-		$data = $data->invoke( $error );
 
-		$this->assertSame( 'not-a-view', $data['requested'] );
-		$this->assertContains( 'posts', wp_list_pluck( $data['pages'], 'slug' ) );
-		// Labels reach React unescaped, since React escapes text itself.
-		$this->assertContains( 'Posts & "Pages"', wp_list_pluck( $data['pages'], 'label' ) );
+		$this->assertSame( [ 'requested' => 'not-a-view' ], $data->invoke( $error ) );
 	}
 
 	/**

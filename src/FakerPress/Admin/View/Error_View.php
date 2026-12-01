@@ -7,7 +7,6 @@
 
 namespace FakerPress\Admin\View;
 
-use FakerPress\Admin\Menu;
 use FakerPress\Plugin;
 use function FakerPress\get_request_var;
 use function FakerPress\make;
@@ -93,46 +92,17 @@ class Error_View extends Abstract_View {
 	}
 
 	/**
-	 * Gives the 404 page the view that was asked for and links to the pages that exist.
+	 * Gives the 404 page the view that was asked for.
 	 *
 	 * @since 0.11.0
 	 *
-	 * @return array<string, mixed> The requested view slug, the settings URL, and the FakerPress submenu pages the user can open.
+	 * @return array<string, string> The requested view slug.
 	 */
 	protected function get_page_data(): array {
-		$pages = [];
-
-		// The same items, order and capabilities as the FakerPress admin menu.
-		foreach ( make( Menu::class )->get_all() as $menu ) {
-			if ( empty( $menu->parent ) || ! current_user_can( $menu->capability ) ) {
-				continue;
-			}
-
-			// Menu::add() stores escaped labels, and React escapes text on its own.
-			$pages[] = [
-				'slug'  => $menu->slug,
-				'label' => html_entity_decode( $menu->label, ENT_QUOTES, get_bloginfo( 'charset' ) ),
-				'url'   => add_query_arg( 'view', $menu->slug, $this->get_settings_url() ),
-			];
-		}
-
 		$requested = get_request_var( 'view', '' );
 
 		return [
-			'requested'   => is_string( $requested ) ? sanitize_key( $requested ) : '',
-			'settingsUrl' => $this->get_settings_url(),
-			'pages'       => $pages,
+			'requested' => is_string( $requested ) ? sanitize_key( $requested ) : '',
 		];
-	}
-
-	/**
-	 * The URL of the main FakerPress page.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @return string
-	 */
-	protected function get_settings_url(): string {
-		return admin_url( 'admin.php?page=' . Plugin::$slug );
 	}
 }

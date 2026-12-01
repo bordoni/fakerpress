@@ -170,7 +170,7 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 = 0.11.0 &mdash; TBD =
 
 * Security - The legacy generate forms require the same capabilities as the REST API, such as `create_users` to generate users. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
-* Fix - A FakerPress admin URL with an unknown view loads instead of showing a critical error. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - A FakerPress admin URL with an unknown view shows a 404 page instead of a critical error. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - Generated comment author emails and URLs keep their last character. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - The legacy generate forms use the posted quantity again. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - Deleting FakerPress users works outside wp-admin, such as over REST or WP-CLI. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
