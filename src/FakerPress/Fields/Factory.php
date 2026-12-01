@@ -75,9 +75,9 @@ class Factory extends Service_Provider {
 			return $field->init( $fields );
 		}
 
-		// A single config with an unknown type, not a list of configs.
-		if ( isset( $fields['type'] ) ) {
-			return new \WP_Error( 'fakerpress-fields-factory-invalid-type', null, [ 'fields' => $fields ] );
+		// A single config with an unknown type, not a list of configs keyed by name.
+		if ( array_key_exists( 'type', $fields ) && ( null === $fields['type'] || is_scalar( $fields['type'] ) ) ) {
+			return new \WP_Error( 'fakerpress-fields-factory-invalid-type', __( 'Unknown field type.', 'fakerpress' ), [ 'fields' => $fields ] );
 		}
 
 		return array_map( [ $this, 'make' ], $fields );

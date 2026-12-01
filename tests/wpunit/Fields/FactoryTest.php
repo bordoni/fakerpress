@@ -55,4 +55,20 @@ class FactoryTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertInstanceOf( Raw_Field::class, $field );
 	}
+
+	/**
+	 * A null type is still one bad config, and a list may key a field as `type`.
+	 *
+	 * @test
+	 */
+	public function it_should_tell_a_bad_config_from_a_list_keyed_by_type(): void {
+		$factory = make( Factory::class );
+
+		$this->assertWPError( $factory->make( [ 'type' => null ] ) );
+
+		$list = $factory->make( [ 'type' => [ 'type' => Raw_Field::get_slug() ] ] );
+
+		$this->assertIsArray( $list );
+		$this->assertInstanceOf( Raw_Field::class, $list['type'] );
+	}
 }
