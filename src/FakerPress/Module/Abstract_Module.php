@@ -125,7 +125,14 @@ abstract class Abstract_Module implements Interface_Module {
 	 */
 	public function get_faker(): Generator {
 		if ( ! $this->faker ) {
-			$this->faker = Factory::create( $this->locale ?? Factory::DEFAULT_LOCALE );
+			$this->faker = Factory::create( Factory::DEFAULT_LOCALE );
+
+			// The locale's providers go on top; en_US stays underneath for formatters a locale lacks (suffix(), state(), bs()).
+			if ( $this->locale !== null && $this->locale !== Factory::DEFAULT_LOCALE ) {
+				foreach ( array_reverse( Factory::create( $this->locale )->getProviders() ) as $provider ) {
+					$this->faker->addProvider( $provider );
+				}
+			}
 
 			// We need to merge the Provider to the Dependencies, so everything is loaded.
 			$providers = array_merge( $this->get_dependencies(), (array) $this->get_provider_class() );

@@ -253,6 +253,135 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify meta tags that only en_US defines (suffix, bs, state...) still work in every locale.
+	 *
+	 * @test
+	 */
+	public function it_should_fall_back_to_en_us_formatters_a_locale_lacks(): void {
+		$rules = [
+			[
+				'type'     => 'person',
+				'name'     => 'fp_person',
+				'template' => '{% title %}|{% first_name %}|{% last_name %}|{% suffix %}',
+				'gender'   => 'female',
+				'weight'   => 100,
+			],
+			[
+				'type'     => 'company',
+				'name'     => 'fp_company',
+				'template' => '{% company %}|{% suffix %}|{% catch_phrase %}|{% bs %}',
+				'weight'   => 100,
+			],
+			[
+				'type'     => 'geo',
+				'name'     => 'fp_geo',
+				'template' => '{% city_prefix %}|{% state %}|{% state_abbr %}|{% secondary_address %}',
+				'weight'   => 100,
+			],
+		];
+
+		foreach ( array_keys( get_available_locales() ) as $locale ) {
+			$response = $this->dispatch_rest_request(
+				'POST',
+				'/fakerpress/v1/posts/generate',
+				[
+					'qty'        => [
+						'min' => 1,
+						'max' => 1,
+					],
+					'post_types' => 'post',
+					'locale'     => $locale,
+					'meta'       => $rules,
+				]
+			);
+
+			$this->assertSame( 200, $response->get_status(), $locale . ' should generate.' );
+
+			$id = $response->get_data()['data']['ids'][0];
+			foreach ( [ 'fp_person', 'fp_company', 'fp_geo' ] as $key ) {
+				$this->assertNotSame( '', get_post_meta( $id, $key, true ), "{$locale} {$key} should have a value." );
+			}
+		}
+	}
+
+	/**
+	 * Verify changing the locale rebuilds a generator that was already built.
+	 *
+	 * @test
+	 */
+	public function it_should_rebuild_the_cached_faker_when_the_locale_changes(): void {
+		$module  = make( User::class )->set_locale( null );
+		$english = $module->get_faker();
+
+		$this->assertSame( $english, $module->get_faker() );
+
+		$module->set_locale( 'ja_JP' );
+		$japanese = $module->get_faker();
+
+		$this->assertNotSame( $english, $japanese );
+		$this->assertMatchesRegularExpression( '/[\x{3040}-\x{30FF}\x{4E00}-\x{9FFF}]/u', $japanese->lastName() );
+
+		$module->set_locale( null );
+		$this->assertNotSame( $japanese, $module->get_faker() );
+	}
+
+	/**
+	 * Verify user meta follows the locale and a quantity range keeps it.
+	 *
+	 * @test
+	 */
+	public function it_should_localize_users_and_their_meta_with_a_quantity_range(): void {
+		$response = $this->dispatch_rest_request(
+			'POST',
+			'/fakerpress/v1/users/generate',
+			[
+				'qty'    => [
+					'min' => 2,
+					'max' => 3,
+				],
+				'locale' => 'ja_JP',
+				'meta'   => [
+					[
+						'type'     => 'person',
+						'name'     => 'fp_locale_person',
+						'template' => '{% first_name %}|{% last_name %}',
+						'gender'   => 'female',
+						'weight'   => 100,
+					],
+				],
+			]
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+
+		$cjk = '/[\x{3040}-\x{30FF}\x{4E00}-\x{9FFF}]/u';
+		foreach ( $response->get_data()['data']['ids'] as $id ) {
+			$this->assertMatchesRegularExpression( $cjk, get_userdata( $id )->first_name );
+			$this->assertMatchesRegularExpression( $cjk, get_user_meta( $id, 'fp_locale_person', true ) );
+		}
+	}
+
+	/**
+	 * Verify generated names become clean, lowercase, unique logins.
+	 *
+	 * @test
+	 */
+	public function it_should_build_clean_unique_logins(): void {
+		$build = new \ReflectionMethod( User::class, 'build_unique_user_login' );
+		$build->setAccessible( true );
+		$user = make( User::class );
+
+		$this->assertSame( 'ana.da.silva', $build->invoke( $user, 'Ana.da Silva' ) );
+		$this->assertSame( 'elodie.dupont', $build->invoke( $user, 'Élodie.Dupont' ) );
+		$this->assertMatchesRegularExpression( '/^user\.[a-z0-9]{8}$/', $build->invoke( $user, 'Анна-Мария.Иванова' ) );
+
+		self::factory()->user->create( [ 'user_login' => 'john.doe' ] );
+		self::factory()->user->create( [ 'user_login' => 'john.doe-1' ] );
+
+		$this->assertSame( 'john.doe-2', $build->invoke( $user, 'John.Doe' ) );
+	}
+
+	/**
 	 * Dispatch a single-item generate request with a locale.
 	 *
 	 * @since 0.11.0

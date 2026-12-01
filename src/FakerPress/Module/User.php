@@ -163,10 +163,12 @@ class User extends Abstract_Module {
 	 * @return string Unique login that survives `sanitize_user()` in strict mode.
 	 */
 	protected function build_unique_user_login( string $name ): string {
-		$login = trim( sanitize_user( strtolower( $name ), true ) );
+		// Strict sanitizing keeps spaces and transliterates accents to uppercase ASCII, so lowercase after it and turn spaces into dots.
+		$login = strtolower( sanitize_user( $name, true ) );
+		$login = trim( preg_replace( [ '/\s+/', '/\.{2,}/' ], '.', $login ), '.-_ ' );
 
 		// A random base keeps the uniqueness loop short; a shared fixed base costs one query per earlier user.
-		if ( '' === $login || '' === trim( $login, '.' ) ) {
+		if ( preg_replace( '/[^a-z0-9]/', '', $login ) === '' ) {
 			$login = 'user.' . strtolower( wp_generate_password( 8, false ) );
 		}
 
@@ -272,7 +274,7 @@ class User extends Abstract_Module {
 						$meta['weight'] = 100;
 					}
 
-					make( Meta::class )->object( $user_id, 'user' )->with( $type, $name, $meta )->generate()->save();
+					make( Meta::class )->set_locale( $this->get_locale() )->object( $user_id, 'user' )->with( $type, $name, $meta )->generate()->save();
 				}
 			}
 			$results[] = $user_id;
