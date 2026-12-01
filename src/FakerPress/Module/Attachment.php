@@ -110,13 +110,14 @@ class Attachment extends Abstract_Module {
 	/**
 	 * Permanently deletes an attachment, or a list of attachments, created by FakerPress, files included.
 	 *
-	 * Attachments without the FakerPress flag are left alone.
+	 * Attachments without the FakerPress flag are left alone, and so are flagged ones that have comments
+	 * FakerPress did not create, because deleting an attachment deletes all of its comments.
 	 *
 	 * @since 0.11.0
 	 *
 	 * @param int|\WP_Post|array $item Attachment ID, attachment post, or a list of either.
 	 *
-	 * @return array|\WP_Post|false|null Results keyed by attachment ID for a list, otherwise the `wp_delete_attachment()` result, or false when the attachment is missing or not flagged.
+	 * @return array|\WP_Post|false|null Results keyed by attachment ID for a list, otherwise the `wp_delete_attachment()` result, or false when the attachment is missing, not flagged, or has comments FakerPress did not create.
 	 */
 	public static function delete( $item ) {
 		if ( is_array( $item ) ) {
@@ -144,6 +145,24 @@ class Attachment extends Abstract_Module {
 		}
 
 		if ( ! get_post_meta( $item->ID, static::get_flag(), true ) ) {
+			return false;
+		}
+
+		$real_comments = get_comments(
+			[
+				'post_id'    => $item->ID,
+				'status'     => 'any',
+				'count'      => true,
+				'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- One attachment's comments, only on erase.
+					[
+						'key'     => Comment::get_flag(),
+						'compare' => 'NOT EXISTS',
+					],
+				],
+			]
+		);
+
+		if ( $real_comments > 0 ) {
 			return false;
 		}
 

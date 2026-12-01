@@ -10,6 +10,7 @@
 namespace FakerPress\Tests\Module;
 
 use FakerPress\Module\Attachment;
+use FakerPress\Module\Comment;
 use FakerPress\Module\Post;
 
 /**
@@ -151,5 +152,27 @@ class AttachmentEraseTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertNull( get_post( $fake_id ) );
 		$this->assertFileDoesNotExist( $fake_file );
+	}
+
+	/**
+	 * A generated attachment that people commented on is kept, so their comments are not deleted with it.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_keep_generated_attachments_with_comments_people_wrote(): void {
+		$fake_id      = $this->create_attachment( true );
+		$fake_comment = static::factory()->comment->create( [ 'comment_post_ID' => $fake_id ] );
+		update_comment_meta( $fake_comment, Comment::get_flag(), 1 );
+
+		$this->assertInstanceOf( \WP_Post::class, Attachment::delete( $fake_id ), 'Only generated comments: the attachment goes.' );
+
+		$kept_id      = $this->create_attachment( true );
+		$real_comment = static::factory()->comment->create( [ 'comment_post_ID' => $kept_id ] );
+
+		$this->assertFalse( Attachment::delete( $kept_id ) );
+		$this->assertNotNull( get_post( $kept_id ) );
+		$this->assertNotNull( get_comment( $real_comment ), 'The comment a person wrote stays.' );
 	}
 }

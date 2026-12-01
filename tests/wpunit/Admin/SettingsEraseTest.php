@@ -49,6 +49,9 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 		];
 
 		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		// Queued notices are static; start each test without the earlier ones.
+		( new \ReflectionProperty( Admin::class, 'messages' ) )->setValue( null, [] );
 	}
 
 	/**
@@ -191,7 +194,8 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 				return $queued->type === 'error';
 			}
 		);
-		$this->assertStringContainsString( 'Could not erase 1 attachment and 1 term.', end( $errors )->html );
+		$this->assertCount( 1, $errors );
+		$this->assertStringContainsString( 'Could not erase 1 attachment and 1 term.', reset( $errors )->html );
 		$this->assertSame(
 			[
 				'deleted' => 0,
