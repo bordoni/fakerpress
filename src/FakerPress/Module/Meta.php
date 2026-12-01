@@ -225,14 +225,16 @@ class Meta extends Abstract_Module {
 	}
 
 	/**
-	 * Not implemented for meta values.
+	 * Not implemented for meta values, so it fetches nothing.
 	 *
-	 * The body is empty, so calling it raises a TypeError for the missing array return.
+	 * @since 0.11.0 Returns an empty array instead of raising a TypeError.
 	 *
 	 * @param array $args Unused.
+	 *
+	 * @return array Always empty.
 	 */
-	public static function fetch( array $args = [] ): array {
-		// TODO: Implement fetch() method.
+	public static function fetch( array $args = [] ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Required by Interface_Module.
+		return [];
 	}
 
 	/**

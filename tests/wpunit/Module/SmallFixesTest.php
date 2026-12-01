@@ -9,6 +9,7 @@
 
 namespace FakerPress\Tests\Module;
 
+use FakerPress\Module\Meta;
 use FakerPress\Module\Post;
 
 /**
@@ -37,5 +38,14 @@ class SmallFixesTest extends \Codeception\TestCase\WPTestCase {
 		Post::get_flag();
 
 		$this->assertSame( [ Post::class, Post::class ], $seen );
+	}
+
+	/**
+	 * Meta::fetch() returns an empty array instead of raising a TypeError.
+	 *
+	 * @test
+	 */
+	public function it_should_fetch_an_empty_array_for_meta(): void {
+		$this->assertSame( [], Meta::fetch() );
 	}
 }
