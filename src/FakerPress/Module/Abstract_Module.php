@@ -56,7 +56,7 @@ abstract class Abstract_Module implements Interface_Module {
 	 *
 	 * @var ?string
 	 */
-	protected ?string $locale = null;
+	protected $locale = null; // Untyped so subclasses that already declare $locale keep loading.
 
 	/**
 	 * Stores the generated data.
@@ -129,8 +129,10 @@ abstract class Abstract_Module implements Interface_Module {
 
 			// The locale's providers go on top; en_US stays underneath for formatters a locale lacks (suffix(), state(), bs()).
 			if ( $this->locale !== null && $this->locale !== Factory::DEFAULT_LOCALE ) {
+				// Rebuilt on this generator, so nested formatters ({{firstName}} inside name()) see every provider added here.
 				foreach ( array_reverse( Factory::create( $this->locale )->getProviders() ) as $provider ) {
-					$this->faker->addProvider( $provider );
+					$class = get_class( $provider );
+					$this->faker->addProvider( new $class( $this->faker ) );
 				}
 			}
 
@@ -180,7 +182,7 @@ abstract class Abstract_Module implements Interface_Module {
 	 *
 	 * @since 0.11.0
 	 *
-	 * @return ?string Locale code, or null when the default locale is used.
+	 * @return ?string Locale code, or null when none was set or the value was not an available locale.
 	 */
 	public function get_locale(): ?string {
 		return $this->locale;

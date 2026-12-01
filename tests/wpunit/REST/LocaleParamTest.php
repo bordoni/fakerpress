@@ -258,27 +258,27 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_fall_back_to_en_us_formatters_a_locale_lacks(): void {
-		$rules = [
-			[
-				'type'     => 'person',
-				'name'     => 'fp_person',
-				'template' => '{% title %}|{% first_name %}|{% last_name %}|{% suffix %}',
-				'gender'   => 'female',
-				'weight'   => 100,
-			],
-			[
-				'type'     => 'company',
-				'name'     => 'fp_company',
-				'template' => '{% company %}|{% suffix %}|{% catch_phrase %}|{% bs %}',
-				'weight'   => 100,
-			],
-			[
-				'type'     => 'geo',
-				'name'     => 'fp_geo',
-				'template' => '{% city_prefix %}|{% state %}|{% state_abbr %}|{% secondary_address %}',
-				'weight'   => 100,
-			],
+		// One rule per tag, so a formatter that throws for any single tag fails the request.
+		$tags  = [
+			'person'  => [ 'suffix' ],
+			'company' => [ 'suffix', 'catch_phrase', 'bs' ],
+			'geo'     => [ 'city_prefix', 'state', 'state_abbr', 'secondary_address' ],
 		];
+		$rules = [];
+		foreach ( $tags as $type => $names ) {
+			foreach ( $names as $tag ) {
+				// Rule args reach the formatter positionally, so only the person rule carries a gender.
+				$rules[] = array_merge(
+					[
+						'type'     => $type,
+						'name'     => "fp_{$type}_{$tag}",
+						'template' => "{% {$tag} %}",
+					],
+					$type === 'person' ? [ 'gender' => 'female' ] : [],
+					[ 'weight' => 100 ]
+				);
+			}
+		}
 
 		foreach ( array_keys( get_available_locales() ) as $locale ) {
 			$response = $this->dispatch_rest_request(
@@ -298,8 +298,9 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertSame( 200, $response->get_status(), $locale . ' should generate.' );
 
 			$id = $response->get_data()['data']['ids'][0];
-			foreach ( [ 'fp_person', 'fp_company', 'fp_geo' ] as $key ) {
-				$this->assertNotSame( '', get_post_meta( $id, $key, true ), "{$locale} {$key} should have a value." );
+			foreach ( $rules as $rule ) {
+				// Written, not necessarily non-empty: it_IT defines its own suffix() over an empty list.
+				$this->assertTrue( metadata_exists( 'post', $id, $rule['name'] ), "{$locale} {$rule['name']} should be written." );
 			}
 		}
 	}
@@ -379,6 +380,101 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 		self::factory()->user->create( [ 'user_login' => 'john.doe-1' ] );
 
 		$this->assertSame( 'john.doe-2', $build->invoke( $user, 'John.Doe' ) );
+	}
+
+	/**
+	 * Verify email and domain meta stay valid in locales whose names are not Latin.
+	 *
+	 * @test
+	 */
+	public function it_should_build_valid_emails_and_domains_in_non_latin_locales(): void {
+		foreach ( [ 'ja_JP', 'zh_CN', 'ru_RU' ] as $locale ) {
+			$faker = make( User::class )->set_locale( $locale )->get_faker();
+
+			for ( $i = 0; $i < 20; $i++ ) {
+				$this->assertNotFalse( is_email( $faker->email() ), $locale . ' email should be valid.' );
+				$this->assertMatchesRegularExpression( '/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i', $faker->domainName(), $locale . ' domain should be valid.' );
+			}
+		}
+
+		make( User::class )->set_locale( null );
+	}
+
+	/**
+	 * Verify locale providers resolve nested formatters on the module's generator.
+	 *
+	 * @test
+	 */
+	public function it_should_resolve_nested_formatters_on_the_module_generator(): void {
+		$faker = make( User::class )->set_locale( 'fr_FR' )->get_faker();
+		$faker->addProvider(
+			new class( $faker ) extends \FakerPress\ThirdParty\Faker\Provider\Base {
+				/**
+				 * Overrides the locale's last names.
+				 *
+				 * @return string
+				 */
+				public function lastName() {
+					return 'Zebulon';
+				}
+			}
+		);
+
+		$this->assertStringContainsString( 'Zebulon', $faker->name() );
+
+		// Drop the patched generator so later tests get a clean one.
+		make( User::class )->set_locale( null );
+	}
+
+	/**
+	 * Verify comments and terms follow the locale in their meta.
+	 *
+	 * @test
+	 */
+	public function it_should_localize_comment_and_term_meta(): void {
+		self::factory()->post->create();
+
+		$cases = [
+			'comments' => [
+				'body' => [ 'post_types' => 'post' ],
+				'get'  => 'get_comment_meta',
+			],
+			'terms'    => [
+				'body' => [ 'taxonomies' => 'category' ],
+				'get'  => 'get_term_meta',
+			],
+		];
+
+		foreach ( $cases as $module => $case ) {
+			$response = $this->dispatch_rest_request(
+				'POST',
+				"/fakerpress/v1/{$module}/generate",
+				array_merge(
+					$case['body'],
+					[
+						'qty'    => [
+							'min' => 1,
+							'max' => 1,
+						],
+						'locale' => 'ja_JP',
+						'meta'   => [
+							[
+						'type'     => 'person',
+						'name'     => 'fp_locale_person',
+						'template' => '{% first_name %}|{% last_name %}',
+						'gender'   => 'female',
+						'weight'   => 100,
+					],
+						],
+					]
+				)
+			);
+
+			$this->assertSame( 200, $response->get_status(), $module . ' should generate.' );
+
+			$id = $response->get_data()['data']['ids'][0];
+			$this->assertMatchesRegularExpression( '/[\x{3040}-\x{30FF}\x{4E00}-\x{9FFF}]/u', call_user_func( $case['get'], $id, 'fp_locale_person', true ), $module . ' meta should be Japanese.' );
+		}
 	}
 
 	/**

@@ -28,8 +28,6 @@ class Meta extends Abstract_Module {
 		FakerPress\ThirdParty\Faker\Provider\Lorem::class,
 		FakerPress\ThirdParty\Faker\Provider\DateTime::class,
 		FakerPress\Provider\HTML::class,
-		FakerPress\ThirdParty\Faker\Provider\Internet::class,
-		FakerPress\ThirdParty\Faker\Provider\UserAgent::class,
 	];
 
 
