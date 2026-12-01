@@ -132,6 +132,7 @@ class Post extends Abstract_Module {
 	 * @return int|WP_Error The new post ID, or the error when the insert failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
+		$data    = $this->default_product_type( $data );
 		$post_id = wp_insert_post( $data, true );
 
 		if ( is_wp_error( $post_id ) ) {
@@ -142,6 +143,39 @@ class Post extends Abstract_Module {
 		update_post_meta( $post_id, static::get_flag(), 1 );
 
 		return $post_id;
+	}
+
+	/**
+	 * Gives a generated WooCommerce product a product type when none was configured.
+	 *
+	 * WooCommerce reads its product types from the `product_type` taxonomy, which is
+	 * not public, so it is absent from the taxonomy rules offered by FakerPress.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param array $data Generated post fields for `wp_insert_post()`.
+	 *
+	 * @return array Post fields, keeping any explicitly configured product type.
+	 */
+	private function default_product_type( array $data ): array {
+		if ( 'product' !== ( $data['post_type'] ?? '' ) ) {
+			return $data;
+		}
+
+		if ( ! is_object_in_taxonomy( 'product', 'product_type' ) ) {
+			return $data;
+		}
+
+		$tax_input = is_array( $data['tax_input'] ?? null ) ? $data['tax_input'] : [];
+
+		if ( ! empty( $tax_input['product_type'] ) ) {
+			return $data;
+		}
+
+		$tax_input['product_type'] = [ 'simple' ];
+		$data['tax_input']         = $tax_input;
+
+		return $data;
 	}
 
 	/**
