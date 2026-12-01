@@ -402,7 +402,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( $before_email, get_userdata( $first_id )->user_email );
 		$last_id = (int) $wpdb->get_var( "SELECT MAX(ID) FROM {$wpdb->users} WHERE user_login LIKE 'aaa-denied-%'" );
-		$this->assertSame( $last_id, (int) get_user_meta( get_current_user_id(), Scramble_View::CURSOR_META, true ), 'The first run must save a cursor at the last user it checked.' );
+		$this->assertSame( $last_id, (int) get_user_option( Scramble_View::CURSOR_META ), 'The first run must save a cursor at the last user it checked.' );
 
 		$this->run_scramble();
 
@@ -511,14 +511,14 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertStringContainsString( 'Successfully scrambled 499 users.', $messages );
 		$this->assertStringContainsString( '1 user cannot be edited by your account', $messages, 'The denied user must be counted once.' );
 		$this->assertStringNotContainsString( 'run again', $messages );
-		$this->assertSame( '', get_user_meta( get_current_user_id(), Scramble_View::CURSOR_META, true ), 'A finished run must clear the cursor.' );
+		$this->assertFalse( get_user_option( Scramble_View::CURSOR_META ), 'A finished run must clear the cursor.' );
 
 		$this->run_scramble();
 
 		remove_filter( 'map_meta_cap', $deny_one, 10 );
 
 		$this->assertStringContainsString( 'No users could be scrambled', implode( ' ', $this->messages() ), 'The next run must report that it is done.' );
-		$this->assertSame( '', get_user_meta( get_current_user_id(), Scramble_View::CURSOR_META, true ) );
+		$this->assertFalse( get_user_option( Scramble_View::CURSOR_META ) );
 	}
 
 	/**
@@ -542,7 +542,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( $before_email, get_userdata( $user_id )->user_email );
 		$this->assertStringContainsString( 'cannot edit other users', implode( ' ', $this->messages() ) );
-		$this->assertSame( '', get_user_meta( get_current_user_id(), Scramble_View::CURSOR_META, true ) );
+		$this->assertFalse( get_user_option( Scramble_View::CURSOR_META ) );
 	}
 
 	/**
@@ -592,7 +592,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$messages = implode( ' ', $this->messages() );
 		$this->assertStringContainsString( '1 user cannot be edited by your account', $messages, 'The second run must check only the user left.' );
 		$this->assertStringContainsString( 'No users could be scrambled', $messages );
-		$this->assertSame( '', get_user_meta( get_current_user_id(), Scramble_View::CURSOR_META, true ), 'The run that reaches the end must clear the cursor.' );
+		$this->assertFalse( get_user_option( Scramble_View::CURSOR_META ), 'The run that reaches the end must clear the cursor.' );
 	}
 
 	/**

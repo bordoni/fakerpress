@@ -59,7 +59,7 @@ class Scramble_View extends Abstract_View {
 	const SCRAMBLED_FLAG = '_fakerpress_scrambled';
 
 	/**
-	 * User meta key on the acting admin holding the user ID the last run stopped at.
+	 * Per-site user option on the acting admin holding the user ID the last run stopped at.
 	 *
 	 * @since 0.11.0
 	 */
@@ -184,7 +184,7 @@ class Scramble_View extends Abstract_View {
 		// Walk candidates in ID order from the user ID the last run stopped at. A run
 		// that reaches the end clears the cursor, so the next one starts from the top
 		// and rechecks users skipped before. Scrambled users drop out of the query.
-		$after       = max( 0, (int) get_user_meta( get_current_user_id(), static::CURSOR_META, true ) );
+		$after       = max( 0, (int) get_user_option( static::CURSOR_META ) );
 		$scanned     = 0;
 		$reached_end = false;
 
@@ -221,11 +221,11 @@ class Scramble_View extends Abstract_View {
 		}
 
 		if ( $reached_end ) {
-			delete_user_meta( get_current_user_id(), static::CURSOR_META );
+			delete_user_option( get_current_user_id(), static::CURSOR_META );
 		}
 
 		if ( ! $reached_end ) {
-			update_user_meta( get_current_user_id(), static::CURSOR_META, $after );
+			update_user_option( get_current_user_id(), static::CURSOR_META, $after );
 		}
 
 		$scrambled = $counts['scrambled'];
