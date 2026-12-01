@@ -108,9 +108,10 @@ class Error_View extends Abstract_View {
 				continue;
 			}
 
+			// Menu::add() stores escaped labels, and React escapes text on its own.
 			$pages[] = [
 				'slug'  => $menu->slug,
-				'label' => $menu->label,
+				'label' => html_entity_decode( $menu->label, ENT_QUOTES, get_bloginfo( 'charset' ) ),
 				'url'   => add_query_arg( 'view', $menu->slug, $this->get_settings_url() ),
 			];
 		}

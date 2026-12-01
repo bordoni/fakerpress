@@ -256,6 +256,7 @@ class SmallFixesTest extends \Codeception\TestCase\WPTestCase {
 
 		// Menu items register on admin_menu, which the suite does not run.
 		make( View_Factory::class )->get( 'posts' )->register_menu();
+		Menu::add( 'fp-test-260-label', 'Test', 'Posts & "Pages"', 'manage_options', 10, null, 'fakerpress' );
 
 		$data = ( new \ReflectionMethod( $error, 'get_page_data' ) );
 		$data->setAccessible( true );
@@ -263,6 +264,8 @@ class SmallFixesTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( 'not-a-view', $data['requested'] );
 		$this->assertContains( 'posts', wp_list_pluck( $data['pages'], 'slug' ) );
+		// Labels reach React unescaped, since React escapes text itself.
+		$this->assertContains( 'Posts & "Pages"', wp_list_pluck( $data['pages'], 'label' ) );
 	}
 
 	/**
