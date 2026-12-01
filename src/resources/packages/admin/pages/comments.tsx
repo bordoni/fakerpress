@@ -26,6 +26,7 @@ interface CommentsFormData {
 	content_size: { min: number | undefined; max: number | undefined };
 	use_html: boolean;
 	html_tags: string[];
+	use_existing_users: boolean;
 	meta: MetaRule[];
 }
 
@@ -71,6 +72,7 @@ export default function CommentsPage() {
 			content_size: { min: 1, max: 5 },
 			use_html: true,
 			html_tags: ( data.html_tags || [] ) as string[],
+			use_existing_users: false,
 			meta: [],
 		},
 	} );
@@ -227,6 +229,37 @@ export default function CommentsPage() {
 								>
 									{ __(
 										'Enable HTML in content',
+										'fakerpress'
+									) }
+								</Label>
+							</div>
+						</FormField>
+					) }
+				/>
+
+				<Controller
+					name="use_existing_users"
+					control={ control }
+					render={ ( { field } ) => (
+						<FormField
+							label={ __( 'Existing Users', 'fakerpress' ) }
+							description={ __(
+								'When enabled, each comment is authored by a random user registered on this site.',
+								'fakerpress'
+							) }
+						>
+							<div className="fp:flex fp:items-center fp:gap-2">
+								<Switch
+									id="use_existing_users"
+									checked={ field.value }
+									onCheckedChange={ field.onChange }
+								/>
+								<Label
+									htmlFor="use_existing_users"
+									className="fp:text-sm"
+								>
+									{ __(
+										'Use existing users as authors',
 										'fakerpress'
 									) }
 								</Label>

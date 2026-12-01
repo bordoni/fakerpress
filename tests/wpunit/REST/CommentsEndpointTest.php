@@ -159,4 +159,57 @@ class CommentsEndpointTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertNotNull( $comment, "Comment ID {$comment_id} should exist in the database." );
 		}
 	}
+
+	/**
+	 * Verify that comments are authored by registered users when requested.
+	 *
+	 * @test
+	 */
+	public function it_should_use_existing_users_when_requested(): void {
+		$this->set_admin_user();
+
+		static::factory()->post->create();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'           => 3,
+				'use_existing_users' => true,
+			]
+		);
+
+		$this->assert_success_response( $response );
+
+		$data = $response->get_data();
+
+		foreach ( $data['data']['ids'] as $comment_id ) {
+			$comment = get_comment( $comment_id );
+			$user    = get_userdata( (int) $comment->user_id );
+
+			$this->assertInstanceOf( \WP_User::class, $user );
+			$this->assertSame( $user->display_name, $comment->comment_author );
+			$this->assertSame( $user->user_email, $comment->comment_author_email );
+			$this->assertSame( $user->user_url, $comment->comment_author_url );
+		}
+	}
+
+	/**
+	 * Verify that comments stay anonymous unless existing users are requested.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_anonymous_authors_by_default(): void {
+		$this->set_admin_user();
+
+		static::factory()->post->create();
+
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'quantity' => 2 ] );
+		$data     = $response->get_data();
+
+		foreach ( $data['data']['ids'] as $comment_id ) {
+			$comment = get_comment( $comment_id );
+			$this->assertSame( 0, (int) $comment->user_id );
+		}
+	}
 }

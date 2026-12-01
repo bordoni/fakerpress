@@ -186,7 +186,7 @@ class Comments extends Abstract_Endpoint {
 	protected function get_endpoint_args(): array {
 		return array_merge(
 			[
-				'quantity'       => [
+				'quantity'           => [
 					'description'       => __( 'Number of comments to generate.', 'fakerpress' ),
 					'type'              => 'integer',
 					'minimum'           => 1,
@@ -196,7 +196,7 @@ class Comments extends Abstract_Endpoint {
 						return null === $value ? null : absint( $value );
 					},
 				],
-				'qty'            => [
+				'qty'                => [
 					'description' => __( 'Quantity range with min/max values.', 'fakerpress' ),
 					'type'        => 'object',
 					'properties'  => [
@@ -210,20 +210,25 @@ class Comments extends Abstract_Endpoint {
 						],
 					],
 				],
-				'post_ids'       => [
+				'post_ids'           => [
 					'description' => __( 'Array of post IDs to assign comments to.', 'fakerpress' ),
 					'type'        => 'array',
 					'items'       => [
 						'type' => 'integer',
 					],
 				],
-				'comment_status' => [
+				'comment_status'     => [
 					'description' => __( 'Comment status for generated comments.', 'fakerpress' ),
 					'type'        => 'string',
 					'default'     => 'approve',
 					'enum'        => [ 'approve', 'hold', 'spam', 'trash' ],
 				],
-				'meta'           => [
+				'use_existing_users' => [
+					'description' => __( 'Author generated comments as a random existing user of this site.', 'fakerpress' ),
+					'type'        => 'boolean',
+					'default'     => false,
+				],
+				'meta'               => [
 					'description' => __( 'Meta data to assign to generated comments.', 'fakerpress' ),
 					'type'        => 'object',
 				],

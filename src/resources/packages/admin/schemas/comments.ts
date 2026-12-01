@@ -19,6 +19,7 @@ export const commentsSchema = z.object( {
 	} ),
 	use_html: z.boolean().default( true ),
 	html_tags: z.array( z.string() ).default( [] ),
+	use_existing_users: z.boolean().default( false ),
 	meta: z.array( metaRuleSchema ).default( [] ),
 } );
 

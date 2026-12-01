@@ -52,7 +52,7 @@ class WP_Comment extends Base {
 		if ( is_array( $users ) && empty( $users ) ) {
 			$users = get_users(
 				[
-					'blog_id'     => $GLOBALS['blog_id'],
+					'blog_id'     => get_current_blog_id(),
 					'count_total' => false,
 					'fields'      => 'ID', // When you pass only one field it returns an array of the values.
 				]
@@ -64,15 +64,20 @@ class WP_Comment extends Base {
 	}
 
 	/**
-	 * Generates a random author name.
+	 * Returns the author name, generating a random one when none is given.
 	 *
-	 * @param string|null $comment_author Not used; a random name is always generated.
+	 * @since 0.11.0 Uses the author name passed to it instead of always generating one.
+	 *
+	 * @param string|null $comment_author Author name to use as is; null generates one.
 	 *
 	 * @return string The author name.
 	 */
 	public function comment_author( $comment_author = null ) {
-		// Lacks the method to random a bunch of elements.
-		return $this->generator->name();
+		if ( is_null( $comment_author ) ) {
+			$comment_author = $this->generator->name();
+		}
+
+		return $comment_author;
 	}
 
 	/**

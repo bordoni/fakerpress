@@ -50,4 +50,14 @@ describe( 'CommentsPage', () => {
 
 		expect( screen.getByText( 'Use HTML' ) ).toBeInTheDocument();
 	} );
+
+	it( 'renders the existing users toggle off by default', () => {
+		render( <CommentsPage /> );
+
+		const toggle = screen.getByRole( 'switch', {
+			name: /use existing users as authors/i,
+		} );
+
+		expect( toggle ).not.toBeChecked();
+	} );
 } );

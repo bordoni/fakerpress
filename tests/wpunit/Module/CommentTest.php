@@ -92,4 +92,97 @@ class CommentTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertTrue( $result );
 		$this->assertNull( get_comment( $comment_id ) );
 	}
+
+	/**
+	 * Verify that generated comments use a registered user and their details as the author.
+	 *
+	 * @test
+	 */
+	public function it_should_author_comments_with_existing_users_when_requested(): void {
+		static::factory()->post->create();
+		static::factory()->user->create_many( 2 );
+
+		// The pool the module picks from: the users created here plus the site administrator.
+		$user_ids = array_map( 'intval', get_users( [ 'fields' => 'ID' ] ) );
+
+		$module   = new Comment();
+		$comments = $module->parse_request( 3, $this->request( [ 'use_existing_users' => 'on' ] ) );
+
+		$this->assertCount( 3, $comments );
+
+		foreach ( $comments as $comment_id ) {
+			$comment = get_comment( $comment_id );
+			$user    = get_userdata( (int) $comment->user_id );
+
+			$this->assertContains( (int) $comment->user_id, $user_ids );
+			$this->assertInstanceOf( \WP_User::class, $user );
+			$this->assertSame( $user->display_name, $comment->comment_author );
+			$this->assertSame( $user->user_email, $comment->comment_author_email );
+			$this->assertSame( $user->user_url, $comment->comment_author_url );
+		}
+	}
+
+	/**
+	 * Verify that comments stay anonymous unless existing users are requested.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_anonymous_authors_by_default(): void {
+		static::factory()->post->create();
+
+		$module   = new Comment();
+		$comments = $module->parse_request( 1, $this->request() );
+
+		$comment = get_comment( $comments[0] );
+
+		$this->assertSame( 0, (int) $comment->user_id );
+		$this->assertNotSame( '', $comment->comment_author );
+		$this->assertNotSame( '', $comment->comment_author_email );
+		$this->assertNotSame( '', $comment->comment_author_url );
+	}
+
+	/**
+	 * Verify that a site without users falls back to anonymous authors.
+	 *
+	 * @test
+	 */
+	public function it_should_fall_back_to_anonymous_authors_when_the_site_has_no_users(): void {
+		static::factory()->post->create();
+
+		// An empty users query makes the module's user pool empty.
+		add_filter( 'users_pre_query', '__return_empty_array' );
+
+		$module   = new Comment();
+		$comments = $module->parse_request( 1, $this->request( [ 'use_existing_users' => 'on' ] ) );
+
+		remove_filter( 'users_pre_query', '__return_empty_array' );
+
+		$comment = get_comment( $comments[0] );
+
+		$this->assertSame( 0, (int) $comment->user_id );
+		$this->assertNotSame( '', $comment->comment_author );
+	}
+
+	/**
+	 * Request parameters shared by the generation tests.
+	 *
+	 * @param array $overrides Parameters to replace or add.
+	 *
+	 * @return array The request data.
+	 */
+	private function request( array $overrides = [] ): array {
+		return array_merge(
+			[
+				'type'          => 'default',
+				'post_types'    => 'post',
+				'use_html'      => 'off',
+				'html_tags'     => 'p',
+				'interval_date' => [
+					'min' => '2026-01-01 00:00:00',
+					'max' => '2026-01-02 00:00:00',
+				],
+			],
+			$overrides
+		);
+	}
 }
