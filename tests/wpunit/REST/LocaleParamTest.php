@@ -9,6 +9,7 @@
 
 namespace FakerPress\Tests\REST;
 
+use FakerPress\Module\Meta;
 use FakerPress\Module\User;
 use FakerPress\Tests\Traits\REST_Test_Case;
 use WP_REST_Response;
@@ -258,11 +259,12 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_fall_back_to_en_us_formatters_a_locale_lacks(): void {
+
 		// One rule per tag, so a formatter that throws for any single tag fails the request.
 		$tags  = [
 			'person'  => [ 'suffix' ],
 			'company' => [ 'suffix', 'catch_phrase', 'bs' ],
-			'geo'     => [ 'city_prefix', 'state', 'state_abbr', 'secondary_address' ],
+			'geo'     => [ 'city_prefix', 'state', 'state_abbr', 'secondary_address', 'country_code', 'country_abbr' ],
 		];
 		$rules = [];
 		foreach ( $tags as $type => $names ) {
@@ -303,6 +305,30 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 				$this->assertTrue( metadata_exists( 'post', $id, $rule['name'] ), "{$locale} {$rule['name']} should be written." );
 			}
 		}
+	}
+
+	/**
+	 * Verify the country code tags still find codes when the locale names countries in its own language.
+	 *
+	 * @test
+	 */
+	public function it_should_build_country_codes_in_every_locale(): void {
+		foreach ( array_keys( get_available_locales() ) as $locale ) {
+			$faker = make( Meta::class )->set_locale( $locale )->get_faker();
+			$codes = [];
+
+			// Some English names have no entry in the code table and come back empty, so sample.
+			for ( $i = 0; $i < 50; $i++ ) {
+				$codes[] = $faker->meta_type_geo( '{% country_code %}', 100 );
+			}
+
+			foreach ( $codes as $code ) {
+				$this->assertMatchesRegularExpression( '/^([A-Z]{2})?$/', $code, $locale . ' should only build country codes.' );
+			}
+			$this->assertNotEmpty( array_filter( $codes ), $locale . ' should find country codes.' );
+		}
+
+		make( Meta::class )->set_locale( null );
 	}
 
 	/**
@@ -459,12 +485,12 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 						'locale' => 'ja_JP',
 						'meta'   => [
 							[
-						'type'     => 'person',
-						'name'     => 'fp_locale_person',
-						'template' => '{% first_name %}|{% last_name %}',
-						'gender'   => 'female',
-						'weight'   => 100,
-					],
+								'type'     => 'person',
+								'name'     => 'fp_locale_person',
+								'template' => '{% first_name %}|{% last_name %}',
+								'gender'   => 'female',
+								'weight'   => 100,
+							],
 						],
 					]
 				)

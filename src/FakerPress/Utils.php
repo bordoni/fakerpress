@@ -1403,6 +1403,8 @@ class Utils {
 			],
 		];
 
+		$code = '';
+
 		foreach ( $countries as $index => $country ) {
 			if ( $country['name'] === $country_name && ! empty( $country[ 'alpha' . $type . 'code' ] ) ) {
 				$code = $country[ 'alpha' . $type . 'code' ];
