@@ -116,7 +116,13 @@ class User extends Abstract_Module {
 			return false;
 		}
 
-		return wp_delete_user( $user->ID, get_current_user_id() );
+		$deleted = wp_delete_user( $user->ID, get_current_user_id() );
+
+		if ( $deleted ) {
+			static::fire_item_deleted( $user->ID, $deleted );
+		}
+
+		return $deleted;
 	}
 
 	/**

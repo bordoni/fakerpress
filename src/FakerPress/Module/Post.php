@@ -117,7 +117,26 @@ class Post extends Abstract_Module {
 			return false;
 		}
 
-		return wp_delete_post( $item->ID, true );
+		$post_id     = $item->ID;
+		$was_deleted = false;
+		$collector   = static function ( $deleted_post_id ) use ( $post_id, &$was_deleted ) {
+			if ( (int) $deleted_post_id === $post_id ) {
+				$was_deleted = true;
+			}
+		};
+
+		add_action( 'deleted_post', $collector );
+
+		$deleted = wp_delete_post( $post_id, true );
+
+		remove_action( 'deleted_post', $collector );
+
+		// The pre_delete_post filter can short circuit the delete, so wait for the deleted_post action.
+		if ( $deleted && $was_deleted ) {
+			static::fire_item_deleted( $post_id, $deleted );
+		}
+
+		return $deleted;
 	}
 
 	/**

@@ -371,6 +371,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Get common batching arguments for generation endpoints.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.2 Adds the run_id argument.
 	 *
 	 * @return array
 	 */
@@ -389,6 +390,11 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 				'minimum'           => 0,
 				'default'           => 0,
 				'sanitize_callback' => 'absint',
+			],
+			'run_id' => [
+				'description'       => __( 'Identifier shared by the batches of one generation run (used internally).', 'fakerpress' ),
+				'type'              => 'string',
+				'sanitize_callback' => 'sanitize_text_field',
 			],
 		];
 	}

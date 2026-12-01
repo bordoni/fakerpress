@@ -72,16 +72,23 @@ class Term extends Abstract_Module {
 	 * @return array `wp_delete_term()` results grouped by taxonomy and keyed by term ID.
 	 */
 	public static function delete( $items ) {
+		// Clear the registry before the hooks run, so a callback that creates a term registers it again.
+		delete_option( 'fakerpress.module_flag.' . static::get_slug() );
+
 		$deleted = [];
 		foreach ( $items as $taxonomy => $terms ) {
 			$deleted[ $taxonomy ] = [];
 
 			foreach ( $terms as $term ) {
-				$deleted[ $taxonomy ][ $term ] = wp_delete_term( $term, $taxonomy );
+				$result = wp_delete_term( $term, $taxonomy );
+
+				$deleted[ $taxonomy ][ $term ] = $result;
+
+				if ( true === $result ) {
+					static::fire_item_deleted( (int) $term, $result );
+				}
 			}
 		}
-
-		delete_option( 'fakerpress.module_flag.' . static::get_slug() );
 
 		return $deleted;
 	}

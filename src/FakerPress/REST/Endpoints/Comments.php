@@ -133,7 +133,7 @@ class Comments extends Abstract_Endpoint {
 		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the comments.
-		$results = $module->parse_request( $batch_info['quantity'], $params );
+		$results = $this->generate_batch( $module, $batch_info, $params );
 
 		$end_time = microtime( true );
 

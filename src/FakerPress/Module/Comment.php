@@ -120,7 +120,13 @@ class Comment extends Abstract_Module {
 			return false;
 		}
 
-		return wp_delete_comment( $comment->comment_ID, true );
+		$deleted = wp_delete_comment( $comment->comment_ID, true );
+
+		if ( $deleted ) {
+			static::fire_item_deleted( (int) $comment->comment_ID, $deleted );
+		}
+
+		return $deleted;
 	}
 
 	/**
