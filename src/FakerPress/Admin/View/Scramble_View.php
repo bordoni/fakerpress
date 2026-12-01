@@ -147,6 +147,11 @@ class Scramble_View extends Abstract_View {
 			return Admin::add_message( __( 'The verification to scramble the users has failed, you have to type it...', 'fakerpress' ), 'error' );
 		}
 
+		// On multisite only network admins can edit other users; say so instead of checking each one.
+		if ( ! current_user_can( 'edit_users' ) ) {
+			return Admin::add_message( __( 'Your account cannot edit other users, so it cannot scramble them.', 'fakerpress' ), 'error' );
+		}
+
 		$counts = [
 			'scrambled' => 0,
 			'failed'    => 0,
@@ -176,12 +181,10 @@ class Scramble_View extends Abstract_View {
 		};
 		add_filter( 'send_email_change_email', $suppress_email_change );
 
-		// Walk candidates in ID order from the user ID the last run stopped at, then
-		// wrap once to recheck the users before it (permissions may have changed).
-		// Scrambled users drop out of the query, so a finished table ends the run.
-		$start       = max( 0, (int) get_user_meta( get_current_user_id(), static::CURSOR_META, true ) );
-		$after       = $start;
-		$wrapped     = false;
+		// Walk candidates in ID order from the user ID the last run stopped at. A run
+		// that reaches the end clears the cursor, so the next one starts from the top
+		// and rechecks users skipped before. Scrambled users drop out of the query.
+		$after       = max( 0, (int) get_user_meta( get_current_user_id(), static::CURSOR_META, true ) );
 		$scanned     = 0;
 		$reached_end = false;
 
@@ -190,13 +193,12 @@ class Scramble_View extends Abstract_View {
 				$user_ids = $this->get_candidate_ids(
 					$exclude,
 					$after,
-					$wrapped ? $start : 0,
 					min( static::BATCH_LIMIT - $counts['scrambled'], static::SCAN_LIMIT - $scanned )
 				);
 
-				if ( empty( $user_ids ) && $start > 0 && ! $wrapped ) {
-					$wrapped = true;
-					$after   = 0;
+				// The last run stopped exactly at the end: start this one from the top.
+				if ( empty( $user_ids ) && $scanned === 0 && $after > 0 ) {
+					$after = 0;
 					continue;
 				}
 
@@ -212,11 +214,6 @@ class Scramble_View extends Abstract_View {
 
 				foreach ( $user_ids as $user_id ) {
 					++$counts[ $this->scramble_user( $user_id, $faker ) ];
-				}
-
-				if ( $wrapped && $after >= $start ) {
-					$reached_end = true;
-					break;
 				}
 			}
 		} finally {
@@ -311,22 +308,17 @@ class Scramble_View extends Abstract_View {
 	 *
 	 * @param int[] $exclude User IDs never to return.
 	 * @param int   $after   Only return users with an ID above this one.
-	 * @param int   $until   Only return users with an ID up to this one; 0 for no upper bound.
 	 * @param int   $limit   Maximum number of IDs to return.
 	 *
 	 * @return int[] The user IDs.
 	 */
-	protected function get_candidate_ids( array $exclude, int $after, int $until, int $limit ): array {
+	protected function get_candidate_ids( array $exclude, int $after, int $limit ): array {
 		// WP_User_Query has no ID range argument, so add it to this one query only.
 		// Only the users table has an ID column, so it needs no table prefix.
-		$id_range = static function ( WP_User_Query $query ) use ( $after, $until ) {
+		$id_range = static function ( WP_User_Query $query ) use ( $after ) {
 			global $wpdb;
 
 			$query->query_where .= $wpdb->prepare( ' AND ID > %d', $after );
-
-			if ( $until > 0 ) {
-				$query->query_where .= $wpdb->prepare( ' AND ID <= %d', $until );
-			}
 		};
 
 		add_action( 'pre_user_query', $id_range );

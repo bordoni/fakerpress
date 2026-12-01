@@ -522,6 +522,122 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * An account that cannot edit users is told so before anything is checked.
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_accounts_that_cannot_edit_users(): void {
+		$user_id      = $this->create_real_user();
+		$before_email = get_userdata( $user_id )->user_email;
+
+		$deny = static function ( $caps, $cap ) {
+			return $cap === 'edit_users' ? [ 'do_not_allow' ] : $caps;
+		};
+
+		add_filter( 'map_meta_cap', $deny, 10, 2 );
+
+		$this->run_scramble();
+
+		remove_filter( 'map_meta_cap', $deny, 10 );
+
+		$this->assertSame( $before_email, get_userdata( $user_id )->user_email );
+		$this->assertStringContainsString( 'cannot edit other users', implode( ' ', $this->messages() ) );
+		$this->assertSame( '', get_user_meta( get_current_user_id(), Scramble_View::CURSOR_META, true ) );
+	}
+
+	/**
+	 * More uneditable users than one run checks still ends, and clears the cursor.
+	 *
+	 * @test
+	 */
+	public function it_should_finish_when_more_users_than_the_scan_limit_cannot_be_edited(): void {
+		global $wpdb;
+
+		$now  = current_time( 'mysql', true );
+		$rows = [];
+
+		// The default admin plus these users make SCAN_LIMIT + 1 candidates.
+		for ( $i = 1; $i <= Scramble_View::SCAN_LIMIT; $i++ ) {
+			$login  = sprintf( 'aaa-denied-%04d', $i );
+			$rows[] = $wpdb->prepare(
+				'(%s, %s, %s, %s, %s, %s, %s)',
+				$login,
+				'hashed-password',
+				$login,
+				$login . '@example.org',
+				'',
+				$now,
+				$login
+			);
+		}
+
+		$wpdb->query(
+			"INSERT INTO {$wpdb->users} (user_login, user_pass, user_nicename, user_email, user_url, user_registered, display_name) VALUES " . implode( ',', $rows )
+		);
+
+		$deny_everyone = static function ( $caps, $cap ) {
+			return $cap === 'edit_user' ? [ 'do_not_allow' ] : $caps;
+		};
+
+		add_filter( 'map_meta_cap', $deny_everyone, 10, 2 );
+
+		$this->run_scramble();
+
+		$this->assertStringContainsString( 'run again', implode( ' ', $this->messages() ) );
+
+		$this->run_scramble();
+
+		remove_filter( 'map_meta_cap', $deny_everyone, 10 );
+
+		$messages = implode( ' ', $this->messages() );
+		$this->assertStringContainsString( '1 user cannot be edited by your account', $messages, 'The second run must check only the user left.' );
+		$this->assertStringContainsString( 'No users could be scrambled', $messages );
+		$this->assertSame( '', get_user_meta( get_current_user_id(), Scramble_View::CURSOR_META, true ), 'The run that reaches the end must clear the cursor.' );
+	}
+
+	/**
+	 * A write that does not store the fake values, or a flag that does not save, leaves the user eligible.
+	 *
+	 * @test
+	 */
+	public function it_should_not_flag_users_whose_values_or_flag_did_not_save(): void {
+		$user_id = $this->create_real_user();
+
+		// Leave the target as the only candidate.
+		update_user_meta( 1, Scramble_View::SCRAMBLED_FLAG, 1 );
+
+		$rename = static function () {
+			return 'Someone Else';
+		};
+
+		add_filter( 'pre_user_display_name', $rename );
+
+		$this->run_scramble();
+
+		remove_filter( 'pre_user_display_name', $rename );
+
+		$this->assertSame( '', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'A display name that did not store must not flag the user.' );
+		$this->assertStringContainsString( '1 user could not be scrambled', implode( ' ', $this->messages() ) );
+
+		$block_flag = static function ( $check, $object_id, $meta_key ) {
+			return $meta_key === Scramble_View::SCRAMBLED_FLAG ? false : $check;
+		};
+
+		add_filter( 'update_user_metadata', $block_flag, 10, 3 );
+
+		$this->run_scramble();
+
+		remove_filter( 'update_user_metadata', $block_flag, 10 );
+
+		$this->assertSame( '', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'A flag that did not save must leave the user eligible.' );
+		$this->assertStringContainsString( '1 user could not be scrambled', implode( ' ', $this->messages() ) );
+
+		$this->run_scramble();
+
+		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next working run must scramble the user.' );
+	}
+
+	/**
 	 * The messages queued by the last run, as text.
 	 *
 	 * @return string[]
