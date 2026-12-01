@@ -381,4 +381,84 @@ class PostsEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$this->assert_success_response( $response );
 		$this->assertSame( [], $deprecations, 'No explode()/null deprecation should be emitted for a sparse request.' );
 	}
+
+	/**
+	 * Verify that the Wikipedia content source can be enabled through the endpoint.
+	 *
+	 * @test
+	 */
+	public function it_should_generate_posts_from_wikipedia_summaries(): void {
+		$this->set_admin_user();
+
+		add_filter(
+			'pre_http_request',
+			static function () {
+				return [
+					'headers'  => [],
+					'body'     => wp_json_encode(
+						[
+							'type'         => 'standard',
+							'title'        => 'Helium',
+							'extract'      => 'Helium is a chemical element with the symbol He.',
+							'content_urls' => [
+								'desktop' => [
+									'page' => 'https://en.wikipedia.org/wiki/Helium',
+								],
+							],
+						]
+					),
+					'response' => [
+						'code'    => 200,
+						'message' => 'OK',
+					],
+					'cookies'  => [],
+				];
+			}
+		);
+
+		try {
+			$response = $this->dispatch_rest_request(
+				'POST',
+				$this->route,
+				[
+					'quantity'         => 1,
+					'use_html'         => true,
+					'use_wikipedia'    => true,
+					'wikipedia_topics' => [ 'Helium' ],
+				]
+			);
+		} finally {
+			remove_all_filters( 'pre_http_request' );
+		}
+
+		$this->assert_success_response( $response );
+
+		$data    = $response->get_data();
+		$post_id = $data['data']['ids'][0];
+		$post    = get_post( $post_id );
+
+		$this->assertSame( 'Helium', $post->post_title );
+		$this->assertStringContainsString( 'Helium is a chemical element', $post->post_content );
+		$this->assertStringContainsString( 'fakerpress-wikipedia-source', $post->post_content );
+	}
+
+	/**
+	 * Verify that the Wikipedia language argument only accepts language codes.
+	 *
+	 * @test
+	 */
+	public function it_should_reject_an_invalid_wikipedia_language(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'           => 1,
+				'wikipedia_language' => 'Not Valid!',
+			]
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+	}
 }
