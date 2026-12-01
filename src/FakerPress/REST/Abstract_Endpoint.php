@@ -471,6 +471,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * to OpenAPI/JSON Schema format for request body validation.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.0 Keeps every JSON Schema keyword of the arg, not only a fixed list.
 	 *
 	 * @return array
 	 */
@@ -486,49 +487,11 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 		$properties    = [];
 
 		foreach ( $endpoint_args as $param => $config ) {
-			$property = [];
+			// Every JSON Schema keyword the arg declares (additionalProperties, maxItems...) carries over; only WordPress's own keys are dropped.
+			$property = array_diff_key( $config, array_flip( [ 'validate_callback', 'sanitize_callback', 'arg_options' ] ) );
 
-			// Map type.
-			if ( isset( $config['type'] ) ) {
-				$property['type'] = $config['type'];
-			}
-
-			// Map description.
-			if ( isset( $config['description'] ) ) {
-				$property['description'] = $config['description'];
-			}
-
-			// Map default value.
-			if ( isset( $config['default'] ) ) {
-				$property['default'] = $config['default'];
-			}
-
-			// Map enum values.
-			if ( isset( $config['enum'] ) ) {
-				$property['enum'] = $config['enum'];
-			}
-
-			// Map minimum/maximum for numbers.
-			if ( isset( $config['minimum'] ) ) {
-				$property['minimum'] = $config['minimum'];
-			}
-			if ( isset( $config['maximum'] ) ) {
-				$property['maximum'] = $config['maximum'];
-			}
-
-			// Map array items.
-			if ( isset( $config['items'] ) ) {
-				$property['items'] = $config['items'];
-			}
-
-			// Map object properties.
-			if ( isset( $config['properties'] ) ) {
-				$property['properties'] = $config['properties'];
-			}
-
-			// Map required status.
-			if ( isset( $config['required'] ) && $config['required'] ) {
-				$property['required'] = true;
+			if ( empty( $property['required'] ) ) {
+				unset( $property['required'] );
 			}
 
 			// Add example if not present but default is available.

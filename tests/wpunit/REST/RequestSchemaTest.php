@@ -510,14 +510,20 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Attachment width and height take a { min, max } object or an integer; a list is a field error.
+	 * Attachment width and height take a { min, max } object or an integer; a list is a field error,
+	 * over REST, called directly, and in the published schema.
 	 *
 	 * @since 0.11.0
 	 *
 	 * @test
 	 */
 	public function it_should_reject_a_list_as_an_attachment_dimension(): void {
+		$endpoint   = make( Attachments::class );
+		$properties = $endpoint->get_openapi_schema()['/attachments/generate']['post']['requestBody']['content']['application/json']['schema']['properties'];
+
 		foreach ( [ 'width', 'height' ] as $dimension ) {
+			$this->assertFalse( $properties[ $dimension ]['additionalProperties'], $dimension );
+
 			$response = $this->generate(
 				'attachments',
 				[
@@ -528,7 +534,30 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 
 			$this->assert_error_response( $response, 'rest_invalid_param', 400 );
 			$this->assertArrayHasKey( $dimension, $response->get_data()['data']['params'] );
+
+			$request = new WP_REST_Request( 'POST', '/fakerpress/v1/attachments/generate' );
+			$request->set_param( 'quantity', 1 );
+			$request->set_param( $dimension, [ 'a' ] );
+			$response = $endpoint->generate_attachments( $request );
+
+			$this->assertSame( 400, $response->get_status(), $dimension );
+			$this->assertArrayHasKey( $dimension, $response->get_data()['data']['params'] );
 		}
+	}
+
+	/**
+	 * The request schema keeps the JSON Schema keywords of an arg, without WordPress's callbacks or a false required.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_keep_every_schema_keyword_of_an_arg(): void {
+		$quantity = make( Posts::class )->get_request_schema()['properties']['quantity'];
+
+		$this->assertArrayNotHasKey( 'validate_callback', $quantity );
+		$this->assertArrayNotHasKey( 'sanitize_callback', $quantity );
+		$this->assertArrayNotHasKey( 'required', $quantity, 'An optional arg is not marked required.' );
 	}
 
 	/**
@@ -584,7 +613,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertNotEmpty( $urls );
 		$this->assertMatchesRegularExpression( '/\/(\d+)x(\d+)\.png$/', $urls[0] );
 		preg_match( '/\/(\d+)x(\d+)\.png$/', $urls[0], $size );
-		$this->assertSame( $expected, (int) $size[ 'width' === $dimension ? 1 : 2 ], $urls[0] );
+		$this->assertSame( $expected, (int) $size[ $dimension === 'width' ? 1 : 2 ], $urls[0] );
 	}
 
 	/**
