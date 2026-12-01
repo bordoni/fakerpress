@@ -167,6 +167,16 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 == Changelog ==
 
+= 0.11.0 &mdash; TBD =
+
+* Fix - A FakerPress admin URL with an unknown view loads instead of showing a critical error. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - Generated comment author emails and URLs keep their last character. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - The legacy generate forms use the posted quantity again, and require the same capabilities as the REST API. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - Deleting FakerPress users works outside wp-admin, such as over REST or WP-CLI. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - Translations load from the plugin's own `languages` folder. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - REST routes are registered once, and the module flag filters receive the module class that asked. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Deprecated - `FakerPress\REST\Controller::ensure_rest_routes()` does nothing and will be removed in 0.12. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+
 = 0.10.3 &mdash; 29 of November 2026 =
 
 * Security - Admin search endpoints now require the FakerPress admin capability and return only the fields the pickers use. [[#270](https://github.com/bordoni/fakerpress/pull/270)]
