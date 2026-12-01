@@ -114,11 +114,12 @@ class Hooks extends Service_Provider {
 	 * loaded in a 5.2 way, no Fatal Errors, only a message to the user.
 	 *
 	 * @since 0.6.0
+	 * @since 0.11.0 Passes the languages folder relative to `WP_PLUGIN_DIR`, as WordPress expects.
 	 *
 	 * @return bool
 	 */
 	public function load_text_domain() {
-		return load_plugin_textdomain( Plugin::$slug, false, Plugin::path( 'languages/' ) );
+		return load_plugin_textdomain( Plugin::$slug, false, dirname( plugin_basename( Plugin::$_file ) ) . '/languages/' );
 	}
 
 	/**
