@@ -332,7 +332,7 @@ class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
 			 *
 			 * @return array|WP_Error
 			 */
-			public function run( $module ) {
+			public function run( \FakerPress\Module\Abstract_Module $module ): array|WP_Error {
 				return $this->run_batched_generation( $module, 1, [] );
 			}
 		};
