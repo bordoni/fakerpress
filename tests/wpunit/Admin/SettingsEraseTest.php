@@ -184,6 +184,12 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 		update_option( 'default_category', $default_term );
 		wp_delete_term( $gone_term, 'category' );
 
+		// A term in a taxonomy that is no longer registered can't be deleted, and is reported.
+		$flagged = get_option( 'fakerpress.module_flag.' . Term::get_slug() );
+
+		$flagged['fp_gone_taxonomy'] = [ 999999 ];
+		update_option( 'fakerpress.module_flag.' . Term::get_slug(), $flagged );
+
 		$this->post_erase( wp_create_nonce( Settings_View::get_request_nonce_action() ) );
 		$message = make( Settings_View::class )->parse_request();
 
@@ -198,7 +204,7 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 			}
 		);
 		$this->assertCount( 1, $errors );
-		$this->assertStringContainsString( 'Could not erase 1 attachment and 1 term.', reset( $errors )->html );
+		$this->assertStringContainsString( 'Could not erase 1 attachment and 2 terms.', reset( $errors )->html );
 		$this->assertSame(
 			[
 				'deleted' => 0,

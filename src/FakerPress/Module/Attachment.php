@@ -156,6 +156,8 @@ class Attachment extends Abstract_Module {
 			]
 		);
 
+		update_meta_cache( 'comment', $comment_ids );
+
 		// Same flag check as Comment::delete(), so a comment it would keep is never lost with the attachment.
 		foreach ( $comment_ids as $comment_id ) {
 			if ( ! get_comment_meta( $comment_id, Comment::get_flag(), true ) ) {

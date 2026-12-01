@@ -67,7 +67,7 @@ class Term extends Abstract_Module {
 	/**
 	 * Deletes the given terms and then clears the option that lists the FakerPress terms.
 	 *
-	 * Terms that no longer exist (deleted by hand) are skipped.
+	 * Terms that no longer exist in a registered taxonomy (deleted by hand) are skipped.
 	 *
 	 * @since 0.11.0 Skips terms that no longer exist instead of reporting them as failed.
 	 *
@@ -81,7 +81,8 @@ class Term extends Abstract_Module {
 			$deleted[ $taxonomy ] = [];
 
 			foreach ( $terms as $term ) {
-				if ( ! term_exists( (int) $term, $taxonomy ) ) {
+				// An unregistered taxonomy is not proof the term is gone, so it still reports as failed.
+				if ( taxonomy_exists( $taxonomy ) && ! term_exists( (int) $term, $taxonomy ) ) {
 					continue;
 				}
 
