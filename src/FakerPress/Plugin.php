@@ -211,6 +211,7 @@ class Plugin {
 		register( REST\Controller::class );
 
 		register( Module\Factory::class );
+		register( Module\Term_Migration::class );
 		register( Admin\View\Factory::class );
 		register( Fields\Factory::class );
 	}
