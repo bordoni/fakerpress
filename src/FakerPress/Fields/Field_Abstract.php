@@ -12,10 +12,13 @@ use FakerPress\Plugin;
 use function FakerPress\get;
 use function FakerPress\make;
 
+_deprecated_file( 'src/FakerPress/Fields/Field_Abstract.php', '0.11.0', '', 'Use the React admin components instead.' );
+
 /**
  * Abstract for Fields.
  *
  * @since 0.5.1
+ * @deprecated 0.11.0 Use the React admin components instead.
  */
 abstract class Field_Abstract implements Field_Interface {
 

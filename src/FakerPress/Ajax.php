@@ -45,6 +45,7 @@ class Ajax {
 	 * Handles term search AJAX requests.
 	 *
 	 * @since 0.1.0
+	 * @deprecated 0.11.0 Use the REST API endpoint /fakerpress/v1/terms/search instead.
 	 *
 	 * @param array|null $request Optional request data override.
 	 *
@@ -86,6 +87,9 @@ class Ajax {
 
 			return ( is_ajax() ? wp_send_json( $response ) : $response );
 		}
+
+		// After the nonce and capability checks, so rejected requests stay quiet.
+		_deprecated_function( __METHOD__, '0.11.0', 'the REST API endpoint /fakerpress/v1/terms/search' );
 
 		if ( empty( $request->post_type ) ) {
 			$request->post_type = get_post_types( [ 'public' => true ] );

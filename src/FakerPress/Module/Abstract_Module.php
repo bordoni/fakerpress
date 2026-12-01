@@ -94,7 +94,7 @@ abstract class Abstract_Module implements Interface_Module {
 		 * @param string $flag Value for the flag.
 		 * @param string $module_class Which module class we are using.
 		 */
-		$flag = apply_filters( 'fakerpress.module.flag', $flag, self::class );
+		$flag = apply_filters( 'fakerpress.module.flag', $flag, static::class );
 
 		/**
 		 * String holding the flag used to mark items from this module as FakerPress created.
@@ -104,7 +104,7 @@ abstract class Abstract_Module implements Interface_Module {
 		 * @param string $flag Value for the flag.
 		 * @param string $module_class Which module class we are using.
 		 */
-		$flag = apply_filters( "fakerpress.module.{$slug}.flag", $flag, self::class );
+		$flag = apply_filters( "fakerpress.module.{$slug}.flag", $flag, static::class );
 
 		return $flag;
 	}

@@ -7,11 +7,13 @@ const PAGE_COMPONENTS: Record<
 	React.LazyExoticComponent< React.ComponentType >
 > = {
 	settings: lazy( () => import( './pages/settings' ) ),
+	scramble: lazy( () => import( './pages/scramble' ) ),
 	terms: lazy( () => import( './pages/terms' ) ),
 	users: lazy( () => import( './pages/users' ) ),
 	comments: lazy( () => import( './pages/comments' ) ),
 	attachments: lazy( () => import( './pages/attachments' ) ),
 	posts: lazy( () => import( './pages/posts' ) ),
+	error: lazy( () => import( './pages/error' ) ),
 };
 
 function App( { page }: { page: string } ) {

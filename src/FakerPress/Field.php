@@ -10,6 +10,8 @@ namespace FakerPress;
 use FakerPress\Provider\HTML;
 use FakerPress\Utils;
 
+_deprecated_file( 'src/FakerPress/Field.php', '0.9.0', '', 'Use the React admin components instead.' );
+
 /**
  * Builds the HTML for the legacy admin form fields (inputs, dropdowns, ranges, meta and taxonomy rules).
  *

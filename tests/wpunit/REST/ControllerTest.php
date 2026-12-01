@@ -130,4 +130,21 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 		// Clean up the filter.
 		remove_all_filters( 'fakerpress_rest_endpoint_classes' );
 	}
+
+	/**
+	 * Routes register once: nothing runs them a second time after rest_api_init.
+	 *
+	 * @test
+	 */
+	public function it_should_register_each_route_once(): void {
+		$controller = make( Controller::class );
+		$before     = count( $this->server->get_routes()['/fakerpress/v1/posts/generate'] );
+
+		$this->assertFalse( has_action( 'init', [ $controller, 'ensure_rest_routes' ] ) );
+
+		$this->setExpectedDeprecated( Controller::class . '::ensure_rest_routes' );
+		$controller->ensure_rest_routes();
+
+		$this->assertCount( $before, $this->server->get_routes()['/fakerpress/v1/posts/generate'] );
+	}
 }

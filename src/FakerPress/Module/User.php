@@ -116,6 +116,11 @@ class User extends Abstract_Module {
 			return false;
 		}
 
+		// Outside wp-admin (REST, cron, WP-CLI) wp_delete_user() is not loaded yet.
+		if ( ! function_exists( 'wp_delete_user' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+		}
+
 		return wp_delete_user( $user->ID, get_current_user_id() );
 	}
 
