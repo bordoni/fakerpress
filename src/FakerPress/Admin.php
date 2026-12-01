@@ -52,6 +52,31 @@ class Admin extends Template {
 	}
 
 	/**
+	 * Whether the legacy field and generator assets should load on the current page.
+	 *
+	 * The React admin replaced the legacy field UI. Those assets stay registered so
+	 * third parties can enqueue them, but they are off by default.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return bool
+	 */
+	public function should_enqueue_legacy_assets(): bool {
+		if ( ! $this->is_active() ) {
+			return false;
+		}
+
+		/**
+		 * Filters whether the legacy field and generator assets load on FakerPress pages.
+		 *
+		 * @since 0.11.0
+		 *
+		 * @param bool $enqueue Whether to enqueue the legacy assets. Default false.
+		 */
+		return (bool) apply_filters( 'fakerpress.admin.enqueue_legacy_assets', false );
+	}
+
+	/**
 	 * Points the template loader at the plugin's `src/templates/pages` folder.
 	 *
 	 * @since 0.1.0

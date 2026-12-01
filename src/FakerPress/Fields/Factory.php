@@ -13,12 +13,15 @@ use function FakerPress\get;
 use function FakerPress\make;
 use function FakerPress\singleton;
 
+_deprecated_file( 'src/FakerPress/Fields/Factory.php', '0.11.0', '', 'Use the React admin components instead.' );
+
 /**
  * Class Factory
  *
  * Factory class responsible for creating and managing field instances.
  *
  * @since 0.6.4
+ * @deprecated 0.11.0 Use the React admin components instead.
  *
  * @package FakerPress\Fields
  */
@@ -97,13 +100,14 @@ class Factory extends Service_Provider {
 		];
 
 		/**
-		 * Allows the filtering of the FakerPress available modules.
+		 * Allows the filtering of the FakerPress available field types.
 		 *
 		 * @since 0.6.0
+		 * @deprecated 0.11.0 Use the React admin components instead.
 		 *
-		 * @param string[] $views Which modules are available.
+		 * @param string[] $types Which field types are available.
 		 */
-		$types = apply_filters( 'fakerpress.fields', $default_types );
+		$types = apply_filters_deprecated( 'fakerpress.fields', [ $default_types ], '0.11.0', '', 'Use the React admin components instead.' );
 
 		foreach ( $types as $field_type ) {
 			// Skips all non Field Abstract items.

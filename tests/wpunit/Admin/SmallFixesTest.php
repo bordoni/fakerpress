@@ -101,6 +101,11 @@ class SmallFixesTest extends \Codeception\TestCase\WPTestCase {
 		];
 		$_REQUEST                  = array_merge( $_GET, $_POST );
 
+		// The legacy handlers are deprecated; the notice fires once the nonce and capability checks pass.
+		if ( $role === 'administrator' ) {
+			$this->setExpectedDeprecated( get_class( $view_object ) . '::parse_request' );
+		}
+
 		return $view_object->parse_request();
 	}
 

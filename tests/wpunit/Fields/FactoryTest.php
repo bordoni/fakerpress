@@ -22,6 +22,32 @@ use function FakerPress\make;
 class FactoryTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
+	 * Expects the deprecation notice of each legacy field file that hasn't loaded yet.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @inheritDoc
+	 */
+	public function setUp(): void {
+		parent::setUp();
+
+		// Each legacy field file reports itself once, the first time it loads, so the first test here may load them.
+		$files = [
+			'src/FakerPress/Fields/Factory.php'         => \FakerPress\Fields\Factory::class,
+			'src/FakerPress/Fields/Field_Interface.php' => \FakerPress\Fields\Field_Interface::class,
+			'src/FakerPress/Fields/Field_Abstract.php'  => \FakerPress\Fields\Field_Abstract::class,
+			'src/FakerPress/Fields/Raw_Field.php'       => \FakerPress\Fields\Raw_Field::class,
+			'src/FakerPress/Fields/Fieldset_Field.php'  => \FakerPress\Fields\Fieldset_Field::class,
+		];
+
+		foreach ( $files as $file => $class ) {
+			if ( ! class_exists( $class, false ) && ! interface_exists( $class, false ) ) {
+				$this->setExpectedDeprecated( $file );
+			}
+		}
+	}
+
+	/**
 	 * An unknown type gives an empty class name, not a TypeError.
 	 *
 	 * @test
