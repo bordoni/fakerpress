@@ -86,7 +86,8 @@ class Comments extends Abstract_Endpoint {
 			return $this->error_response(
 				$validation->get_error_message(),
 				$validation->get_error_code(),
-				400
+				400,
+				$validation->get_error_data()
 			);
 		}
 
@@ -190,7 +191,6 @@ class Comments extends Abstract_Endpoint {
 					'description'       => __( 'Number of comments to generate.', 'fakerpress' ),
 					'type'              => 'integer',
 					'minimum'           => 1,
-					'maximum'           => 1000,
 					'default'           => null,
 					'sanitize_callback' => function ( $value ) {
 						return null === $value ? null : absint( $value );
@@ -217,6 +217,9 @@ class Comments extends Abstract_Endpoint {
 						'type' => 'integer',
 					],
 				],
+				'type'           => $this->get_list_arg( __( 'Comment types to sample from. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'post_types'     => $this->get_list_arg( __( 'Post types whose posts receive the comments. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
+				'html_tags'      => $this->get_list_arg( __( 'HTML tags to use in the content when use_html is on. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
 				'comment_status' => [
 					'description' => __( 'Comment status for generated comments.', 'fakerpress' ),
 					'type'        => 'string',
@@ -232,16 +235,6 @@ class Comments extends Abstract_Endpoint {
 		);
 	}
 
-	/**
-	 * Get the schema for request parameters.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @return array
-	 */
-	public function get_request_schema() {
-		return [];
-	}
 
 	/**
 	 * Get the schema for response data.

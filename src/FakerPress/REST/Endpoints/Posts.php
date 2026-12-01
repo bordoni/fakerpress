@@ -49,15 +49,6 @@ class Posts extends Abstract_Endpoint {
 	protected ?string $permission_required = 'publish_posts';
 
 	/**
-	 * Whether to automatically convert endpoint args to request schema.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @var bool
-	 */
-	protected bool $use_endpoint_args_for_schema = true;
-
-	/**
 	 * Get the routes configuration for this endpoint.
 	 *
 	 * @since 0.9.0
@@ -95,7 +86,8 @@ class Posts extends Abstract_Endpoint {
 			return $this->error_response(
 				$validation->get_error_message(),
 				$validation->get_error_code(),
-				400
+				400,
+				$validation->get_error_data()
 			);
 		}
 
@@ -104,13 +96,10 @@ class Posts extends Abstract_Endpoint {
 
 		// Translate REST params to module format.
 		// The admin form posts `post_types` (plural, the same key the module reads); the public
-		// REST schema also exposes a singular `post_type` alias. Accept whichever arrived and
-		// normalise to the comma-joined string the Post module expects.
+		// REST schema also exposes a singular `post_type` alias. Accept whichever arrived;
+		// sanitize_request() already joined the plural list into the string the Post module expects.
 		$post_types_value = $params['post_types'] ?? $params['post_type'] ?? null;
 		if ( null !== $post_types_value ) {
-			if ( is_array( $post_types_value ) ) {
-				$post_types_value = implode( ',', array_map( 'strval', $post_types_value ) );
-			}
 			$params['post_types'] = (string) $post_types_value;
 			unset( $params['post_type'] );
 		}
@@ -193,17 +182,16 @@ class Posts extends Abstract_Endpoint {
 	protected function get_endpoint_args(): array {
 		return array_merge(
 			[
-				'quantity'    => [
+				'quantity'       => [
 					'description'       => __( 'Number of posts to generate.', 'fakerpress' ),
 					'type'              => 'integer',
 					'minimum'           => 1,
-					'maximum'           => 1000,
 					'default'           => null,
 					'sanitize_callback' => function ( $value ) {
 						return null === $value ? null : absint( $value );
 					},
 				],
-				'qty'         => [
+				'qty'            => [
 					'description' => __( 'Quantity range with min/max values.', 'fakerpress' ),
 					'type'        => 'object',
 					'properties'  => [
@@ -217,32 +205,38 @@ class Posts extends Abstract_Endpoint {
 						],
 					],
 				],
-				'post_types'  => [
-					'description' => __( 'Post types to sample from. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ),
-					'type'        => [ 'array', 'string' ],
+				'post_types'     => $this->get_list_arg( __( 'Post types to sample from. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
+				'post_parent'    => $this->get_list_arg( __( 'Parent post IDs to sample from. Accepts an array of IDs or a comma-separated string.', 'fakerpress' ), 'integer' ),
+				'author'         => $this->get_list_arg( __( 'Author user IDs to sample from. Accepts an array of IDs or a comma-separated string.', 'fakerpress' ), 'integer' ),
+				'comment_status' => $this->get_list_arg( __( 'Comment statuses to sample from. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'html_tags'      => $this->get_list_arg( __( 'HTML tags to use in the content when use_html is on. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'images_origin'  => $this->get_list_arg( __( 'Image providers for images in the content. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'taxonomy'       => [
+					'description' => __( 'Taxonomy rules: each one names taxonomies, terms, a rate and a qty range.', 'fakerpress' ),
+					'type'        => 'array',
 					'items'       => [
-						'type' => 'string',
+						'type' => 'object',
 					],
 				],
-				'post_type'   => [
+				'post_type'      => [
 					'description' => __( 'Deprecated singular alias for post_types — accepts a single post type slug.', 'fakerpress' ),
 					'type'        => 'string',
 					'default'     => 'post',
 				],
-				'post_status' => [
+				'post_status'    => [
 					'description' => __( 'Post status for generated posts.', 'fakerpress' ),
 					'type'        => 'string',
 					'default'     => 'publish',
 					'enum'        => array_keys( get_post_stati( [], 'names' ) ),
 				],
-				'author_ids'  => [
+				'author_ids'     => [
 					'description' => __( 'Array of author IDs to assign to posts.', 'fakerpress' ),
 					'type'        => 'array',
 					'items'       => [
 						'type' => 'integer',
 					],
 				],
-				'meta'        => [
+				'meta'           => [
 					'description' => __( 'Meta data to assign to generated posts.', 'fakerpress' ),
 					'type'        => 'object',
 				],
@@ -282,16 +276,6 @@ class Posts extends Abstract_Endpoint {
 		];
 	}
 
-	/**
-	 * Get the request schema for this endpoint.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @return array
-	 */
-	public function get_request_schema() {
-		return [];
-	}
 
 	/**
 	 * Get the meta type for this endpoint.
