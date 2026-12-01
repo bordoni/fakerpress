@@ -160,7 +160,7 @@ class Settings_View extends Abstract_View {
 	 * Permanently deletes everything FakerPress flagged as generated, and counts the results per module.
 	 *
 	 * Comments go first so the ones on generated posts are counted as comments, not lost with their post.
-	 * Items FakerPress did not flag are never touched.
+	 * Items FakerPress did not flag are never touched. Callers check the nonce and the capability first.
 	 *
 	 * @since 0.11.0
 	 *
@@ -169,6 +169,11 @@ class Settings_View extends Abstract_View {
 	public function erase(): array {
 		$slugs  = [ Comment::get_slug(), Post::get_slug(), Attachment::get_slug(), Term::get_slug(), User::get_slug() ];
 		$counts = [];
+
+		// `wp_delete_user()` is only loaded in wp-admin.
+		if ( ! function_exists( 'wp_delete_user' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+		}
 
 		foreach ( $slugs as $slug ) {
 			// Resolved through the factory so modules removed or replaced with the `fakerpress.modules` filter are respected.

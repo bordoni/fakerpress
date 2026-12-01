@@ -109,16 +109,16 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_erase_attachments_and_report_counts_per_type(): void {
-		require_once ABSPATH . 'wp-admin/includes/user.php';
-
 		$fake_post       = static::factory()->post->create();
 		$fake_attachment = static::factory()->attachment->create_object( 'fake.png', 0, [ 'post_mime_type' => 'image/png' ] );
 		$fake_comment    = static::factory()->comment->create( [ 'comment_post_ID' => $fake_post ] );
+		$spam_comment    = static::factory()->comment->create( [ 'comment_approved' => 'spam' ] );
 		$fake_user       = static::factory()->user->create();
 		$fake_term       = $this->create_flagged_term();
 		update_post_meta( $fake_post, Post::get_flag(), 1 );
 		update_post_meta( $fake_attachment, Attachment::get_flag(), 1 );
 		update_comment_meta( $fake_comment, Comment::get_flag(), 1 );
+		update_comment_meta( $spam_comment, Comment::get_flag(), 1 );
 		update_user_meta( $fake_user, User::get_flag(), 1 );
 		$real_post       = static::factory()->post->create();
 		$real_attachment = static::factory()->attachment->create_object( 'real.png', 0, [ 'post_mime_type' => 'image/png' ] );
@@ -130,7 +130,7 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame(
 			[
 				'comments'    => [
-					'deleted' => 1,
+					'deleted' => 2,
 					'failed'  => 0,
 				],
 				'posts'       => [
@@ -152,6 +152,9 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 			],
 			$counts
 		);
+		$this->assertNull( get_post( $fake_post ) );
+		$this->assertNull( get_comment( $fake_comment ) );
+		$this->assertNull( get_comment( $spam_comment ), 'Generated comments marked as spam are erased too.' );
 		$this->assertNull( get_post( $fake_attachment ) );
 		$this->assertNull( get_term( $fake_term ) );
 		$this->assertFalse( get_userdata( $fake_user ) );
@@ -172,7 +175,7 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 		$fake_attachment = static::factory()->attachment->create_object( 'fake.png', 0, [ 'post_mime_type' => 'image/png' ] );
 		update_post_meta( $fake_attachment, Attachment::get_flag(), 1 );
 		add_filter( 'pre_delete_attachment', '__return_false' );
-		// A flagged term in a taxonomy that is gone makes `wp_delete_term()` return a WP_Error.
+		// A flagged term in a taxonomy that is gone makes `wp_delete_term()` fail.
 		update_option( 'fakerpress.module_flag.' . Term::get_slug(), [ 'fp_gone_taxonomy' => [ 999999 ] ] );
 
 		$this->post_erase( wp_create_nonce( Settings_View::get_request_nonce_action() ) );
