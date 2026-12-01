@@ -93,11 +93,17 @@ class Attachment_View extends Abstract_View {
 	public function parse_request() {
 		// The Abstract just checks for a nonce actually super handy.
 		if ( ! parent::parse_request() ) {
-			return;
+			return null;
 		}
 
 		// After this point we are safe to say that we have a good POST request.
-		$results = (array) make( Attachment::class )->parse_request( null, get_request_var( Plugin::$slug, [] ) );
+		$results = make( Attachment::class )->parse_request( $this->get_request_qty(), get_request_var( Plugin::$slug, [] ) );
+
+		if ( is_wp_error( $results ) ) {
+			return Admin::add_message( $results->get_error_message(), 'error' );
+		}
+
+		$results = (array) $results;
 
 		if ( ! empty( $results ) ) {
 			return Admin::add_message(
@@ -110,5 +116,7 @@ class Attachment_View extends Abstract_View {
 				)
 			);
 		}
+
+		return null;
 	}
 }
