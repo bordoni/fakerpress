@@ -46,6 +46,8 @@ tests/
 codeception.dist.yml
 codeception.slic.yml
 phpcs.xml
+phpstan.neon.dist
+phpstan-baseline.neon
 .env.testing
 
 # JS unit tests, their mocks, and dev-only tool configs (TypeScript, shadcn/ui, slic).
