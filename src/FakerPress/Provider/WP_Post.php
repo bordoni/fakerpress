@@ -34,17 +34,56 @@ class WP_Post extends Base {
 	];
 
 	/**
-	 * Generates a title: a random sentence without its final full stop.
+	 * Generates a title out of Lorem Ipsum or out of readable English words.
 	 *
-	 * @param int $qty_words Approximate number of words.
+	 * Lorem Ipsum titles keep Faker's sentence length variation, so their word count is approximate.
+	 * Readable titles have exactly the requested number of words.
+	 *
+	 * @since 0.11.0 Added the readable text option.
+	 *
+	 * @param int  $qty_words    Approximate number of words for Lorem Ipsum, exact for readable text.
+	 * @param bool $use_readable Whether to build the title from readable English text.
 	 *
 	 * @return string The title.
 	 */
-	public function post_title( $qty_words = 5 ) {
-		$title = $this->generator->sentence( $qty_words );
-		$title = substr( $title, 0, strlen( $title ) - 1 );
+	public function post_title( int $qty_words = 5, bool $use_readable = false ): string {
+		if ( ! $use_readable ) {
+			$title = $this->generator->sentence( $qty_words );
 
-		return $title;
+			return substr( $title, 0, strlen( $title ) - 1 );
+		}
+
+		return $this->readable_post_title( $qty_words );
+	}
+
+	/**
+	 * Builds a title of exactly `$qty_words` words from Faker's English text provider.
+	 *
+	 * The en_US provider recombines a public domain English corpus, so the result reads like prose
+	 * instead of Lorem Ipsum, without any request to an external service. It is used directly so a
+	 * non-English Faker locale cannot leave the title without spaces between its words.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param int $qty_words Number of words the title should have.
+	 *
+	 * @return string The title, capitalized and without its closing punctuation.
+	 */
+	private function readable_post_title( int $qty_words ): string {
+		$qty_words = max( 1, $qty_words );
+
+		// Ask for more characters than the words need, so short words still fill the title.
+		$text_provider = new \FakerPress\ThirdParty\Faker\Provider\en_US\Text( $this->generator );
+		$text          = $text_provider->realText( $qty_words * 30 );
+		$words         = preg_split( '/\s+/u', $text, -1, PREG_SPLIT_NO_EMPTY );
+
+		if ( ! is_array( $words ) || empty( $words ) ) {
+			return '';
+		}
+
+		$title = implode( ' ', array_slice( $words, 0, $qty_words ) );
+
+		return ucfirst( rtrim( $title, ".,;:!?\"'" ) );
 	}
 
 	/**

@@ -30,6 +30,8 @@ interface PostsFormData {
 	date: { preset: string; start: string; end: string };
 	locale: string;
 	post_type: string[];
+	title_size: { min: number | undefined; max: number | undefined };
+	use_readable_title: boolean;
 	parents: number[];
 	comment_status: string[];
 	authors: number[];
@@ -200,6 +202,8 @@ export default function PostsPage() {
 				},
 				locale: 'en_US',
 				post_type: defaultPostTypes,
+				title_size: { min: 3, max: 8 },
+				use_readable_title: false,
 				parents: [],
 				comment_status: [ 'open' ],
 				authors: [],
@@ -320,6 +324,63 @@ export default function PostsPage() {
 									'fakerpress'
 								) }
 							/>
+						</FormField>
+					) }
+				/>
+
+				<Controller
+					name="title_size"
+					control={ control }
+					render={ ( { field } ) => (
+						<FormField
+							label={ __( 'Title Size', 'fakerpress' ) }
+							description={ __(
+								'Number of words in each post title. Use both fields to randomize the length. Lorem Ipsum titles are approximate; readable titles use the exact count.',
+								'fakerpress'
+							) }
+						>
+							<RangeInput
+								minValue={ field.value.min }
+								maxValue={ field.value.max }
+								onMinChange={ ( min ) =>
+									field.onChange( { ...field.value, min } )
+								}
+								onMaxChange={ ( max ) =>
+									field.onChange( { ...field.value, max } )
+								}
+								min={ 1 }
+							/>
+						</FormField>
+					) }
+				/>
+
+				<Controller
+					name="use_readable_title"
+					control={ control }
+					render={ ( { field } ) => (
+						<FormField
+							label={ __( 'Readable Titles', 'fakerpress' ) }
+							description={ __(
+								'When enabled, titles use words that read like English prose instead of Lorem Ipsum.',
+								'fakerpress'
+							) }
+						>
+							<div className="fp:flex fp:items-center fp:gap-2">
+								<Switch
+									id="use_readable_title"
+									checked={ field.value }
+									onCheckedChange={ field.onChange }
+								/>
+								<Label
+									htmlFor="use_readable_title"
+									className="fp:text-sm"
+								>
+									{ __(
+										'Use readable English text for post titles',
+										'fakerpress'
+									) }
+								</Label>
+							</div>
 						</FormField>
 					) }
 				/>

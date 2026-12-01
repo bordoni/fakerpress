@@ -381,4 +381,265 @@ class PostsEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$this->assert_success_response( $response );
 		$this->assertSame( [], $deprecations, 'No explode()/null deprecation should be emitted for a sparse request.' );
 	}
+
+	/**
+	 * Verify that titles follow the `title_size` range when readable titles are requested.
+	 *
+	 * @test
+	 */
+	public function it_should_generate_readable_titles_with_the_requested_word_count(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'           => 3,
+				'title_size'         => [ 6, 6 ],
+				'use_readable_title' => true,
+			]
+		);
+
+		$this->assert_success_response( $response );
+
+		$data = $response->get_data();
+		$this->assertCount( 3, $data['data']['ids'] );
+
+		foreach ( $data['data']['ids'] as $post_id ) {
+			$post  = get_post( $post_id );
+			$title = $post->post_title;
+			$words = preg_split( '/\s+/u', $title, -1, PREG_SPLIT_NO_EMPTY );
+
+			$this->assertCount( 6, $words, "The title should have 6 words: {$title}" );
+			$this->assertDoesNotMatchRegularExpression( '/[.,;:!?]$/', $title );
+			$this->assertDoesNotMatchRegularExpression( '/\b(lorem|ipsum|dolor)\b/i', $title );
+		}
+	}
+
+	/**
+	 * A { min, max } object range is sanitized to an object, which the module still has to read.
+	 *
+	 * @test
+	 */
+	public function it_should_accept_title_size_as_an_object_range(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'           => 1,
+				'title_size'         => [
+					'min' => 4,
+					'max' => 4,
+				],
+				'use_readable_title' => true,
+			]
+		);
+
+		$this->assert_success_response( $response );
+
+		$data  = $response->get_data();
+		$title = get_post( $data['data']['ids'][0] )->post_title;
+		$words = preg_split( '/\s+/u', $title, -1, PREG_SPLIT_NO_EMPTY );
+
+		$this->assertCount( 4, $words, "The title should have 4 words: {$title}" );
+	}
+
+	/**
+	 * Form-style string values are sanitized, like any other boolean or integer argument.
+	 *
+	 * @test
+	 */
+	public function it_should_sanitize_string_title_options(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'           => 1,
+				'title_size'         => '5',
+				'use_readable_title' => 'true',
+			]
+		);
+
+		$this->assert_success_response( $response );
+
+		$data  = $response->get_data();
+		$title = get_post( $data['data']['ids'][0] )->post_title;
+		$words = preg_split( '/\s+/u', $title, -1, PREG_SPLIT_NO_EMPTY );
+
+		$this->assertCount( 5, $words, "The title should have 5 words: {$title}" );
+		$this->assertDoesNotMatchRegularExpression( '/\b(lorem|ipsum|dolor)\b/i', $title );
+	}
+
+	/**
+	 * A word count below one is invalid input and gets a 400 naming the field.
+	 *
+	 * @test
+	 */
+	public function it_should_reject_a_title_size_below_one(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'   => 1,
+				'title_size' => 0,
+			]
+		);
+
+		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+	}
+
+	/**
+	 * Without title parameters the request keeps the behavior it had before: Lorem Ipsum
+	 * titles of roughly five words, without a trailing period.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_legacy_titles_without_title_parameters(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'quantity' => 3 ] );
+
+		$this->assert_success_response( $response );
+
+		$data = $response->get_data();
+		foreach ( $data['data']['ids'] as $post_id ) {
+			$title = get_post( $post_id )->post_title;
+
+			$this->assertNotSame( '', trim( $title ) );
+			$this->assertDoesNotMatchRegularExpression( '/\.$/', $title );
+			$this->assertMatchesRegularExpression( '/^\p{Lu}/u', $title );
+		}
+	}
+
+	/**
+	 * `title_size` on its own controls the Lorem Ipsum sentence length too.
+	 *
+	 * @test
+	 */
+	public function it_should_apply_title_size_to_lorem_titles(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'   => 1,
+				'title_size' => 1,
+			]
+		);
+
+		$this->assert_success_response( $response );
+
+		$data  = $response->get_data();
+		$title = get_post( $data['data']['ids'][0] )->post_title;
+
+		// Faker varies a one word sentence down to a single word; it must never be empty.
+		$this->assertNotSame( '', trim( $title ) );
+		$this->assertLessThanOrEqual( 2, count( (array) preg_split( '/\s+/', $title ) ), "The title should stay short: {$title}" );
+	}
+
+	/**
+	 * An empty range is invalid instead of producing an empty title.
+	 *
+	 * @test
+	 */
+	public function it_should_reject_an_empty_title_size_range(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'   => 1,
+				'title_size' => [],
+			]
+		);
+
+		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+	}
+
+	/**
+	 * A title size has a sanity ceiling, like every other bounded generation argument.
+	 *
+	 * @test
+	 */
+	public function it_should_reject_an_excessive_title_size(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'   => 1,
+				'title_size' => 20000,
+			]
+		);
+
+		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+	}
+
+	/**
+	 * An empty object range, like an empty pair, is invalid rather than producing an empty title.
+	 *
+	 * @test
+	 */
+	public function it_should_reject_an_empty_object_range(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'           => 1,
+				'title_size'         => (object) [],
+				'use_readable_title' => true,
+			]
+		);
+
+		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+	}
+
+	/**
+	 * A range is sampled for every post, not once for the whole batch.
+	 *
+	 * @test
+	 */
+	public function it_should_sample_the_title_range_for_each_post(): void {
+		$this->set_admin_user();
+
+		// Faker's numberBetween() uses PHP's RNG, so the whole batch is reproducible.
+		mt_srand( 131 );
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'           => 12,
+				'title_size'         => [ 2, 4 ],
+				'use_readable_title' => true,
+			]
+		);
+
+		$this->assert_success_response( $response );
+
+		$data    = $response->get_data();
+		$lengths = [];
+
+		foreach ( $data['data']['ids'] as $post_id ) {
+			$title = get_post( $post_id )->post_title;
+			$words = preg_split( '/\s+/u', $title, -1, PREG_SPLIT_NO_EMPTY );
+			$count = count( (array) $words );
+
+			$this->assertContains( $count, [ 2, 3, 4 ], sprintf( 'Title of %d words is outside the range: %s', $count, $title ) );
+			$lengths[] = $count;
+		}
+
+		$this->assertGreaterThan( 1, count( array_unique( $lengths ) ), 'Different posts should get different title lengths.' );
+	}
 }
