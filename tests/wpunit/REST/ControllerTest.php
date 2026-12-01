@@ -12,6 +12,8 @@ namespace FakerPress\Tests\REST;
 use FakerPress\Contracts\Container;
 use FakerPress\REST\Controller;
 use FakerPress\REST\Abstract_Endpoint;
+use FakerPress\Registry;
+use FakerPress\Tests\Fixtures\Test_Endpoint;
 use FakerPress\Tests\Traits\REST_Test_Case;
 
 use function FakerPress\make;
@@ -129,5 +131,44 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 
 		// Clean up the filter.
 		remove_all_filters( 'fakerpress_rest_endpoint_classes' );
+	}
+
+	/**
+	 * Endpoints registered on the Registry are built by the controller.
+	 *
+	 * @test
+	 */
+	public function it_should_load_endpoints_from_the_registry(): void {
+		$registry = new Registry();
+		$registry->register_endpoint( Test_Endpoint::class );
+
+		$controller = new Controller( Container::init(), $registry );
+		$endpoints  = $controller->get_endpoints();
+
+		$this->assertCount( 1, $endpoints );
+		$this->assertInstanceOf( Test_Endpoint::class, $endpoints[0] );
+	}
+
+	/**
+	 * Filter entries that are not endpoint classes are skipped.
+	 *
+	 * @test
+	 */
+	public function it_should_skip_filter_entries_that_are_not_endpoints(): void {
+		$controller = new Controller( Container::init(), new Registry() );
+
+		add_filter(
+			'fakerpress_rest_endpoint_classes',
+			static function () {
+				return [ Test_Endpoint::class, 'Not_An_Endpoint_Class', new \stdClass() ];
+			}
+		);
+
+		$endpoints = $controller->get_endpoints();
+
+		remove_all_filters( 'fakerpress_rest_endpoint_classes' );
+
+		$this->assertCount( 1, $endpoints );
+		$this->assertInstanceOf( Test_Endpoint::class, $endpoints[0] );
 	}
 }

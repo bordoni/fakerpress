@@ -114,9 +114,13 @@ interface Interface_Module {
 	/**
 	 * Use this method to delete a given item from this Module.
 	 *
-	 * @since 0.6.0
+	 * Erase targets registered on the Registry receive the whole array returned by
+	 * `fetch()` in a single call, the same way the built-in modules are erased.
 	 *
-	 * @param int|\WP_Post|string $item What are we deleting.
+	 * @since 0.6.0
+	 * @since TBD Documents the array the erase flow passes to registered targets.
+	 *
+	 * @param int|\WP_Post|string|array $item What are we deleting.
 	 *
 	 * @return bool|\WP_Error
 	 */

@@ -8,11 +8,9 @@
 namespace FakerPress\Admin\View;
 
 use FakerPress\Admin;
-use FakerPress\Module\Comment;
-use FakerPress\Module\Post;
-use FakerPress\Module\Term;
-use FakerPress\Module\User;
+use FakerPress\Module\Factory as Module_Factory;
 use FakerPress\Plugin;
+use FakerPress\Registry;
 use function FakerPress\get_request_var;
 use function FakerPress\make;
 
@@ -120,11 +118,11 @@ class Settings_View extends Abstract_View {
 			return Admin::add_message( __( 'You do not have the permissions to let it go!', 'fakerpress' ), 'error' );
 		}
 
-		$modules = [ Post::get_slug(), Term::get_slug(), Comment::get_slug(), User::get_slug() ];
+		$modules = make( Registry::class )->get_erase_targets();
 
 
 		foreach ( $modules as $module_slug ) {
-			$module = make( \FakerPress\Module\Factory::class )->get( $module_slug );
+			$module = make( Module_Factory::class )->get( $module_slug );
 
 			if ( ! $module ) {
 				continue;
