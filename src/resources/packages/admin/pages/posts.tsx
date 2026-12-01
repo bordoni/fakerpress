@@ -20,13 +20,7 @@ import {
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { TaxonomyFieldRules } from '../components/form/taxonomy-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from '../components/ui/select';
+import { LocaleField } from '../components/form/locale-field';
 import { Switch } from '../components/ui/switch';
 import { Label } from '../components/ui/label';
 import type { MetaRule, TaxonomyRule } from '../lib/types';
@@ -130,14 +124,6 @@ export default function PostsPage() {
 			label: string;
 		}[];
 	}, [ data.image_providers ] );
-
-	const localeOptions: ComboboxOption[] = useMemo( () => {
-		const locales = ( data.locales || {} ) as Record< string, string >;
-		return Object.entries( locales ).map( ( [ value, label ] ) => ( {
-			value,
-			label,
-		} ) );
-	}, [ data.locales ] );
 
 	const defaultMetaByType = useMemo< Record< string, MetaRule[] > >( () => {
 		const postTypes = ( data.post_types || {} ) as Record<
@@ -307,33 +293,10 @@ export default function PostsPage() {
 					name="locale"
 					control={ control }
 					render={ ( { field } ) => (
-						<FormField
-							label={ __( 'Locale', 'fakerpress' ) }
-							htmlFor="locale"
-							description={ __(
-								'Language for generated content. Falls back to English when the locale data is unavailable.',
-								'fakerpress'
-							) }
-						>
-							<Select
-								value={ field.value }
-								onValueChange={ field.onChange }
-							>
-								<SelectTrigger id="locale" className="fp:w-64">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{ localeOptions.map( ( option ) => (
-										<SelectItem
-											key={ option.value }
-											value={ option.value }
-										>
-											{ option.label }
-										</SelectItem>
-									) ) }
-								</SelectContent>
-							</Select>
-						</FormField>
+						<LocaleField
+							value={ field.value }
+							onChange={ field.onChange }
+						/>
 					) }
 				/>
 

@@ -18,6 +18,7 @@ import {
 } from '../components/form/date-range-field';
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
+import { LocaleField } from '../components/form/locale-field';
 import {
 	Select,
 	SelectContent,
@@ -87,14 +88,6 @@ export default function AttachmentsPage() {
 			label: r.name || String( r.id ),
 		} ) );
 	}, [ authorSearch.results ] );
-
-	const localeOptions: ComboboxOption[] = useMemo( () => {
-		const locales = ( data.locales || {} ) as Record< string, string >;
-		return Object.entries( locales ).map( ( [ value, label ] ) => ( {
-			value,
-			label,
-		} ) );
-	}, [ data.locales ] );
 
 	const defaultPreset = 'yesterday';
 	const defaultDateRange = getPresetRange( defaultPreset );
@@ -186,33 +179,10 @@ export default function AttachmentsPage() {
 					name="locale"
 					control={ control }
 					render={ ( { field } ) => (
-						<FormField
-							label={ __( 'Locale', 'fakerpress' ) }
-							htmlFor="locale"
-							description={ __(
-								'Language for generated content. Falls back to English when the locale data is unavailable.',
-								'fakerpress'
-							) }
-						>
-							<Select
-								value={ field.value }
-								onValueChange={ field.onChange }
-							>
-								<SelectTrigger id="locale" className="fp:w-64">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{ localeOptions.map( ( option ) => (
-										<SelectItem
-											key={ option.value }
-											value={ option.value }
-										>
-											{ option.label }
-										</SelectItem>
-									) ) }
-								</SelectContent>
-							</Select>
-						</FormField>
+						<LocaleField
+							value={ field.value }
+							onChange={ field.onChange }
+						/>
 					) }
 				/>
 
