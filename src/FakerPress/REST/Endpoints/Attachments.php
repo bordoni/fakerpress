@@ -14,6 +14,7 @@ use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Traits\Handles_Batching;
 use FakerPress\Module\Factory;
 use FakerPress\Admin\View\Factory as View_Factory;
+use FakerPress\Provider\Image\Pixabay;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -198,7 +199,14 @@ class Attachments extends Abstract_Endpoint {
 					'description' => __( 'Image provider to use for generating images.', 'fakerpress' ),
 					'type'        => 'string',
 					'default'     => 'placeholder',
-					'enum'        => [ 'placeholder', 'lorempicsum' ],
+					'enum'        => [ 'placeholder', 'lorempicsum', Pixabay::ID ],
+				],
+				'pixabay_query'        => [
+					'description'       => __( 'Optional search term used when the Pixabay provider is selected.', 'fakerpress' ),
+					'type'              => 'string',
+					'default'           => '',
+					'maxLength'         => 100,
+					'sanitize_callback' => 'sanitize_text_field',
 				],
 				'width'                => [
 					'description'          => __( 'Image width range or specific value.', 'fakerpress' ),

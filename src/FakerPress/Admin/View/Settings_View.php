@@ -13,6 +13,7 @@ use FakerPress\Module\Post;
 use FakerPress\Module\Term;
 use FakerPress\Module\User;
 use FakerPress\Plugin;
+use FakerPress\Provider\Image\Pixabay_Client;
 use function FakerPress\get_request_var;
 use function FakerPress\make;
 
@@ -84,8 +85,11 @@ class Settings_View extends Abstract_View {
 	 * @inheritDoc
 	 */
 	protected function get_page_data(): array {
+		$pixabay_key = Plugin::get( Pixabay_Client::OPTION_KEY, '' );
+
 		return [
-			'erase_phrase' => 'Let it Go!',
+			'erase_phrase'    => 'Let it Go!',
+			'has_pixabay_key' => is_string( $pixabay_key ) && trim( $pixabay_key ) !== '',
 		];
 	}
 
@@ -99,6 +103,32 @@ class Settings_View extends Abstract_View {
 		}
 
 		// After this point we are safe to say that we have a good POST request.
+		if ( get_request_var( [ 'fakerpress', 'actions', 'save_pixabay_key' ] ) ) {
+			if ( ! current_user_can( $this->get_capability_required() ) ) {
+				return Admin::add_message( __( 'You do not have permission to update API keys.', 'fakerpress' ), 'error' );
+			}
+
+			$value = get_request_var( [ 'fakerpress', 'pixabay_api_key' ], '' );
+
+			if ( ! is_string( $value ) || trim( $value ) === '' ) {
+				return Admin::add_message( __( 'Enter a Pixabay API key to save it.', 'fakerpress' ), 'error' );
+			}
+
+			$api_key = sanitize_text_field( $value );
+
+			if ( trim( $api_key ) === '' ) {
+				return Admin::add_message( __( 'Enter a valid Pixabay API key.', 'fakerpress' ), 'error' );
+			}
+
+			if ( strlen( $api_key ) > 200 ) {
+				return Admin::add_message( __( 'The Pixabay API key is too long.', 'fakerpress' ), 'error' );
+			}
+
+			Plugin::update( Pixabay_Client::OPTION_KEY, $api_key );
+
+			return Admin::add_message( __( 'The Pixabay API key has been saved.', 'fakerpress' ) );
+		}
+
 		$erase_intention = is_string( get_request_var( [ 'fakerpress', 'actions', 'delete' ] ) );
 		$erase_check     = in_array(
 			strtolower( get_request_var( [ 'fakerpress', 'erase_phrase' ] ) ),

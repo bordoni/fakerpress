@@ -121,6 +121,20 @@ class AttachmentsEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify the Pixabay provider and its optional search term are declared.
+	 *
+	 * @test
+	 */
+	public function it_should_declare_the_pixabay_provider_and_search_arg(): void {
+		$args = $this->server->get_routes()[ $this->route ][0]['args'];
+
+		$this->assertContains( 'pixabay', $args['provider']['enum'] );
+		$this->assertArrayHasKey( 'pixabay_query', $args );
+		$this->assertSame( 100, $args['pixabay_query']['maxLength'] );
+		$this->assertArrayNotHasKey( 'pixabay_api_key', $args );
+	}
+
+	/**
 	 * Verify that unauthenticated requests are rejected.
 	 *
 	 * @test
