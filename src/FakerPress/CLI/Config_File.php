@@ -206,7 +206,20 @@ final class Config_File {
 		}
 
 		$quantity = $this->argument_parser->parse_quantity( $step['quantity'], $label . ' quantity' );
-		$params   = $step['params'] ?? [];
+
+		// Only an omitted params key gets the default. A present null is a typo, not an empty rule set.
+		// An empty object decodes to an empty array, which is valid and indistinguishable from [] here.
+		if ( array_key_exists( 'params', $step ) && ! is_array( $step['params'] ) ) {
+			throw new Invalid_Config_Exception(
+				sprintf(
+					/* translators: %s: Position of the step in the config. */
+					__( '"%s" params must be an object of module parameters.', 'fakerpress' ),
+					$label
+				)
+			);
+		}
+
+		$params = $step['params'] ?? [];
 
 		if ( ! is_array( $params ) || ( [] !== $params && array_is_list( $params ) ) ) {
 			throw new Invalid_Config_Exception(

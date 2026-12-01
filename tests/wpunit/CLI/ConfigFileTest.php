@@ -150,6 +150,7 @@ class ConfigFileTest extends \Codeception\TestCase\WPTestCase {
 			'zero quantity'     => [ 'module' => 'posts', 'quantity' => 0 ],
 			'float quantity'    => [ 'module' => 'posts', 'quantity' => 1.5 ],
 			'params list'       => [ 'module' => 'posts', 'quantity' => 5, 'params' => [ 'post', 'page' ] ],
+			'null params'       => [ 'module' => 'posts', 'quantity' => 5, 'params' => null ],
 			'reserved param'    => [ 'module' => 'posts', 'quantity' => 5, 'params' => [ 'quantity' => 5 ] ],
 			'unknown param'     => [ 'module' => 'posts', 'quantity' => 5, 'params' => [ 'post_typos' => 'post' ] ],
 			'unknown module'    => [ 'module' => 'widgets', 'quantity' => 5 ],
@@ -166,7 +167,7 @@ class ConfigFileTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Empty steps can leave params out entirely.
+	 * Empty steps can leave params out entirely, and an empty object is accepted.
 	 *
 	 * @test
 	 */
@@ -174,5 +175,27 @@ class ConfigFileTest extends \Codeception\TestCase\WPTestCase {
 		$set = $this->config->from_array( [ 'steps' => [ [ 'module' => 'terms', 'quantity' => 2 ] ] ] );
 
 		$this->assertSame( [], $set->get_steps()[0]->get_params() );
+
+		$set = $this->config->from_array( [ 'steps' => [ [ 'module' => 'terms', 'quantity' => 2, 'params' => [] ] ] ] );
+
+		$this->assertSame( [], $set->get_steps()[0]->get_params() );
+	}
+
+	/**
+	 * Two valid quantities that add up beyond PHP_INT_MAX are rejected before generation.
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_a_total_quantity_that_overflows(): void {
+		$this->expectException( Invalid_Config_Exception::class );
+
+		$this->config->from_array(
+			[
+				'steps' => [
+					[ 'module' => 'terms', 'quantity' => PHP_INT_MAX ],
+					[ 'module' => 'terms', 'quantity' => 1 ],
+				],
+			]
+		);
 	}
 }

@@ -211,7 +211,7 @@ final class Argument_Parser {
 		}
 
 		if ( is_string( $quantity ) && ctype_digit( $quantity ) ) {
-			$quantity = (int) $quantity;
+			$quantity = $this->digits_to_int( $quantity );
 		}
 
 		if ( ! is_int( $quantity ) || $quantity < 1 ) {
@@ -225,6 +225,45 @@ final class Argument_Parser {
 		}
 
 		return $quantity;
+	}
+
+	/**
+	 * Resolves parameter aliases to the canonical name, rejecting conflicting names in one source.
+	 *
+	 * Both the JSON `--params` value and the individual flags are resolved before they are merged, so a
+	 * flag can override an equivalent JSON parameter without looking like a conflict.
+	 *
+	 * @since 0.11.2
+	 *
+	 * @throws Invalid_Config_Exception When an alias and its canonical name appear together.
+	 *
+	 * @param string               $item_type Item type the parameters belong to.
+	 * @param array<string, mixed> $params    Parameters as the caller sent them.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function resolve_parameter_names( string $item_type, array $params ): array {
+		$item_type = $this->normalize_item_type( $item_type );
+		$resolved  = [];
+
+		foreach ( $params as $name => $value ) {
+			$canonical = self::ALIASES[ $item_type ][ $name ] ?? $name;
+
+			if ( $canonical !== $name && array_key_exists( $canonical, $params ) ) {
+				throw new Invalid_Config_Exception(
+					sprintf(
+						/* translators: 1: Accepted parameter name, 2: Alias of that name. */
+						__( 'Use either "%1$s" or "%2$s", not both.', 'fakerpress' ),
+						$canonical,
+						$name
+					)
+				);
+			}
+
+			$resolved[ $canonical ] = $value;
+		}
+
+		return $resolved;
 	}
 
 	/**
@@ -246,6 +285,7 @@ final class Argument_Parser {
 		$item_type = $this->normalize_item_type( $item_type );
 		$specs     = self::PARAMS[ $item_type ];
 		$aliases   = self::ALIASES[ $item_type ] ?? [];
+		$params    = $this->resolve_parameter_names( $item_type, $params );
 
 		$unknown = array_diff( array_keys( $params ), array_keys( $specs ), array_keys( $aliases ) );
 
@@ -263,26 +303,6 @@ final class Argument_Parser {
 
 		if ( 'comment' === $item_type ) {
 			$params = $this->normalize_comment_status( $params );
-		}
-
-		foreach ( $aliases as $alias => $param ) {
-			if ( ! array_key_exists( $alias, $params ) ) {
-				continue;
-			}
-
-			if ( array_key_exists( $param, $params ) ) {
-				throw new Invalid_Config_Exception(
-					sprintf(
-						/* translators: 1: Accepted parameter name, 2: Alias of that name. */
-						__( 'Use either "%1$s" or "%2$s", not both.', 'fakerpress' ),
-						$param,
-						$alias
-					)
-				);
-			}
-
-			$params[ $param ] = $params[ $alias ];
-			unset( $params[ $alias ] );
 		}
 
 		$normalized = [];
@@ -364,7 +384,12 @@ final class Argument_Parser {
 			$allowed = array_keys( get_taxonomies( [ 'public' => true ] ) );
 			$label   = 'taxonomy';
 		} elseif ( 'roles' === $param && 'user' === $item_type ) {
-			$allowed = array_keys( wp_roles()->get_names() );
+			// The user module keeps only editable roles, so a role removed from the list would silently fall back to the default.
+			if ( ! function_exists( 'get_editable_roles' ) ) {
+				require_once ABSPATH . 'wp-admin/includes/user.php';
+			}
+
+			$allowed = array_keys( get_editable_roles() );
 			$label   = 'role';
 		} elseif ( 'post_status' === $param && 'post' === $item_type ) {
 			$allowed = array_keys( get_post_stati( [], 'names' ) );
@@ -435,8 +460,9 @@ final class Argument_Parser {
 			case 'dimension':
 				return $this->to_dimension( $value, $item_type, $param );
 			case 'float':
-				if ( ! is_numeric( $value ) || (float) $value <= 0 ) {
-					throw $this->invalid_value( $item_type, $param, 'a positive number' );
+				// Matches the aspect ratio bounds of the REST endpoint, so the image provider always gets a usable dimension.
+				if ( ! is_numeric( $value ) || (float) $value < 0.1 || (float) $value > 10 ) {
+					throw $this->invalid_value( $item_type, $param, 'a number between 0.1 and 10' );
 				}
 
 				return (float) $value;
@@ -476,6 +502,8 @@ final class Argument_Parser {
 	 *
 	 * @since 0.11.2
 	 *
+	 * @throws Invalid_Config_Exception When an entry sanitizes to an empty string.
+	 *
 	 * @param mixed  $value     Value the caller sent.
 	 * @param string $item_type Item type, for the error message.
 	 * @param string $param     Parameter name, for the error message.
@@ -493,7 +521,12 @@ final class Argument_Parser {
 			$items
 		);
 
-		return implode( ',', array_filter( $items ) );
+		// A value such as "!!!" sanitizes to an empty key; keeping it out would silently shrink the list.
+		if ( in_array( '', $items, true ) ) {
+			throw $this->invalid_value( $item_type, $param, 'a comma-separated string or an array of non-empty strings' );
+		}
+
+		return implode( ',', $items );
 	}
 
 	/**
@@ -552,14 +585,77 @@ final class Argument_Parser {
 		$ids = [];
 
 		foreach ( $this->to_string_list( $value, $item_type, $param ) as $item ) {
-			if ( ! ctype_digit( $item ) ) {
+			$number = ctype_digit( $item ) ? $this->digits_to_int( $item ) : null;
+
+			if ( null === $number ) {
 				throw $this->invalid_value( $item_type, $param, 'a list of whole numbers' );
 			}
 
-			$ids[] = (int) $item;
+			$ids[] = $number;
 		}
 
 		return $ids;
+	}
+
+	/**
+	 * Converts a string of digits to an integer, refusing values PHP would saturate.
+	 *
+	 * Casting a number above PHP_INT_MAX silently clamps it, so a typo such as 9223372036854775808 would
+	 * otherwise generate a huge number of items instead of failing validation.
+	 *
+	 * @since 0.11.2
+	 *
+	 * @param string $digits String of decimal digits.
+	 *
+	 * @return int|null The number, or null when it does not fit an integer.
+	 */
+	private function digits_to_int( string $digits ): ?int {
+		$digits = ltrim( $digits, '0' );
+
+		if ( '' === $digits ) {
+			return 0;
+		}
+
+		$max = (string) PHP_INT_MAX;
+
+		if ( strlen( $digits ) > strlen( $max ) || ( strlen( $digits ) === strlen( $max ) && strcmp( $digits, $max ) > 0 ) ) {
+			return null;
+		}
+
+		return (int) $digits;
+	}
+
+	/**
+	 * Converts one end of a range to an integer.
+	 *
+	 * @since 0.11.2
+	 *
+	 * @throws Invalid_Config_Exception When the value is not a whole number.
+	 *
+	 * @param mixed  $value     Range bound.
+	 * @param string $item_type Item type, for the error message.
+	 * @param string $param     Parameter name, for the error message.
+	 *
+	 * @return int
+	 */
+	private function to_whole_int( $value, string $item_type, string $param ): int {
+		if ( is_int( $value ) ) {
+			return $value;
+		}
+
+		if ( is_string( $value ) ) {
+			$value = trim( $value );
+
+			if ( ctype_digit( $value ) ) {
+				$number = $this->digits_to_int( $value );
+
+				if ( null !== $number ) {
+					return $number;
+				}
+			}
+		}
+
+		throw $this->invalid_value( $item_type, $param, 'a [min, max] pair of whole numbers' );
 	}
 
 	/**
@@ -662,7 +758,11 @@ final class Argument_Parser {
 		if ( is_int( $value ) ) {
 			$number = $value;
 		} elseif ( is_string( $value ) && ctype_digit( $value ) ) {
-			$number = (int) $value;
+			$number = $this->digits_to_int( $value );
+
+			if ( null === $number ) {
+				throw $this->invalid_value( $item_type, $param, 'a whole number above zero' );
+			}
 		} else {
 			throw $this->invalid_value( $item_type, $param, 'a whole number above zero' );
 		}
@@ -697,7 +797,11 @@ final class Argument_Parser {
 		}
 
 		if ( is_string( $value ) && ctype_digit( $value ) ) {
-			return (int) $value;
+			$number = $this->digits_to_int( $value );
+
+			if ( null !== $number ) {
+				return $number;
+			}
 		}
 
 		throw $this->invalid_value( $item_type, $param, 'a whole number of zero or more' );
@@ -718,29 +822,26 @@ final class Argument_Parser {
 	 * @return int[]
 	 */
 	private function to_int_range( array $value, string $item_type, string $param, int $minimum ): array {
-		if ( array_key_exists( 'min', $value ) || array_key_exists( 'max', $value ) ) {
-			$value = [
-				$value['min'] ?? null,
-				$value['max'] ?? null,
-			];
+		if ( array_is_list( $value ) ) {
+			if ( 2 !== count( $value ) ) {
+				throw $this->invalid_value( $item_type, $param, 'a [min, max] pair of whole numbers' );
+			}
+
+			$pair = $value;
+		} else {
+			$keys = array_keys( $value );
+			sort( $keys );
+
+			// An object with keys such as "minimum" and "maximum" is a typo, not a range to flatten.
+			if ( [ 'max', 'min' ] !== $keys ) {
+				throw $this->invalid_value( $item_type, $param, 'a [min, max] pair or an object with min and max keys' );
+			}
+
+			$pair = [ $value['min'], $value['max'] ];
 		}
 
-		if ( 2 !== count( $value ) ) {
-			throw $this->invalid_value( $item_type, $param, 'a [min, max] pair of whole numbers' );
-		}
-
-		$value = array_values( $value );
-
-		if ( ! is_int( $value[0] ) && ! ( is_string( $value[0] ) && ctype_digit( trim( $value[0] ) ) ) ) {
-			throw $this->invalid_value( $item_type, $param, 'a [min, max] pair of whole numbers' );
-		}
-
-		if ( ! is_int( $value[1] ) && ! ( is_string( $value[1] ) && ctype_digit( trim( $value[1] ) ) ) ) {
-			throw $this->invalid_value( $item_type, $param, 'a [min, max] pair of whole numbers' );
-		}
-
-		$min = (int) $value[0];
-		$max = (int) $value[1];
+		$min = $this->to_whole_int( $pair[0], $item_type, $param );
+		$max = $this->to_whole_int( $pair[1], $item_type, $param );
 
 		if ( $min < $minimum || $max < $minimum ) {
 			throw $this->invalid_value(
@@ -819,10 +920,13 @@ final class Argument_Parser {
 
 		foreach ( [ 'min', 'max' ] as $key ) {
 			if ( isset( $value[ $key ] ) && is_string( $value[ $key ] ) && '' !== trim( $value[ $key ] ) ) {
-				continue;
+				// The providers pass these strings to strtotime(), which silently falls back on a value it cannot parse.
+				if ( false !== strtotime( $value[ $key ] ) ) {
+					continue;
+				}
 			}
 
-			throw $this->invalid_value( $item_type, $param, 'an object with non-empty min and max dates' );
+			throw $this->invalid_value( $item_type, $param, 'an object with min and max dates PHP can parse' );
 		}
 
 		return [
@@ -902,8 +1006,9 @@ final class Argument_Parser {
 			}
 
 			if ( isset( $rule['qty'] ) ) {
+				// Utils::get_qty_from_range() drops zero from a range, so a zero lower bound would silently change the rule.
 				$normalized['qty'] = is_array( $rule['qty'] )
-					? $this->to_int_range( $rule['qty'], $item_type, $param . "[{$index}].qty", 0 )
+					? $this->to_int_range( $rule['qty'], $item_type, $param . "[{$index}].qty", 1 )
 					: $this->to_non_negative_int( $rule['qty'], $item_type, $param . "[{$index}].qty" );
 			}
 

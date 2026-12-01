@@ -22,8 +22,20 @@ final class Run_Result {
 	 * @since 0.11.2
 	 *
 	 * @param Step_Result[] $steps One result per step that ran.
+	 * @param string|null   $error Reason the run stopped, when a step could not complete.
 	 */
-	public function __construct( private array $steps ) {}
+	public function __construct( private array $steps, private ?string $error = null ) {}
+
+	/**
+	 * Gets the reason the run stopped, if any.
+	 *
+	 * @since 0.11.2
+	 *
+	 * @return string|null
+	 */
+	public function get_error(): ?string {
+		return $this->error;
+	}
 
 	/**
 	 * Gets one result per step that ran.
@@ -112,6 +124,10 @@ final class Run_Result {
 	 * @return bool
 	 */
 	public function is_success(): bool {
+		if ( null !== $this->error ) {
+			return false;
+		}
+
 		foreach ( $this->steps as $step ) {
 			if ( ! $step->is_success() ) {
 				return false;
@@ -133,6 +149,7 @@ final class Run_Result {
 			'success'   => $this->is_success(),
 			'generated' => $this->get_generated(),
 			'failed'    => $this->get_failed(),
+			'error'     => $this->error,
 			'time'      => round( $this->get_time(), 3 ),
 			'steps'     => array_map(
 				static fn( Step_Result $step ): array => $step->to_array(),

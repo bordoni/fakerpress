@@ -113,6 +113,17 @@ class ArgumentParserTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A list entry that sanitizes to an empty string is an error, not a value to drop.
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_list_entries_that_sanitize_to_empty(): void {
+		$this->expectException( Invalid_Config_Exception::class );
+
+		$this->parser->parse( 'user', [ 'roles' => [ 'subscriber', '!!!' ] ] );
+	}
+
+	/**
 	 * Sending both an alias and its canonical name is refused instead of picking one silently.
 	 *
 	 * @test
@@ -121,6 +132,21 @@ class ArgumentParserTest extends \Codeception\TestCase\WPTestCase {
 		$this->expectException( Invalid_Config_Exception::class );
 
 		$this->parser->parse( 'post', [ 'post_type' => 'post', 'post_types' => 'page' ] );
+	}
+
+	/**
+	 * Aliases resolve to the canonical name, and the resolver is the shared check for both sources.
+	 *
+	 * @test
+	 */
+	public function it_should_resolve_parameter_names(): void {
+		$this->assertSame(
+			[ 'roles' => 'editor', 'description_size' => 5 ],
+			$this->parser->resolve_parameter_names( 'user', [ 'role' => 'editor', 'description_size' => 5 ] )
+		);
+
+		$this->expectException( Invalid_Config_Exception::class );
+		$this->parser->resolve_parameter_names( 'user', [ 'role' => 'editor', 'roles' => 'subscriber' ] );
 	}
 
 	/**
@@ -343,5 +369,140 @@ class ArgumentParserTest extends \Codeception\TestCase\WPTestCase {
 				$this->assertStringContainsString( 'whole number', $exception->getMessage() );
 			}
 		}
+	}
+
+	/**
+	 * A number above PHP_INT_MAX is rejected rather than clamped by the cast.
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_numbers_beyond_the_integer_limit(): void {
+		$too_big = '9223372036854775808';
+
+		$this->assertSame( PHP_INT_MAX, $this->parser->parse_quantity( (string) PHP_INT_MAX ) );
+
+		$invalid = [
+			[ 'post', [ 'author' => $too_big ] ],
+			[ 'post', [ 'content_size' => $too_big ] ],
+			[ 'post', [ 'content_size' => [ $too_big, $too_big ] ] ],
+		];
+
+		foreach ( $invalid as $args ) {
+			try {
+				$this->parser->parse( $args[0], $args[1] );
+				$this->fail( 'Value should be rejected: ' . wp_json_encode( $args ) );
+			} catch ( Invalid_Config_Exception $exception ) {
+				$this->assertNotSame( '', $exception->getMessage() );
+			}
+		}
+
+		try {
+			$this->parser->parse_quantity( $too_big );
+			$this->fail( 'A quantity above PHP_INT_MAX should be rejected.' );
+		} catch ( Invalid_Config_Exception $exception ) {
+			$this->assertNotSame( '', $exception->getMessage() );
+		}
+	}
+
+	/**
+	 * An object with keys such as minimum and maximum is a typo, not a range.
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_range_objects_with_unrecognised_keys(): void {
+		$invalid = [
+			[ 'minimum' => 2, 'maximum' => 4 ],
+			[ 'min' => 2, 'maximum' => 4 ],
+			[ 'min' => 2 ],
+			[ 'min' => 2, 'max' => 4, 'unit' => 'words' ],
+		];
+
+		foreach ( $invalid as $range ) {
+			try {
+				$this->parser->parse( 'post', [ 'content_size' => $range ] );
+				$this->fail( 'Range should be rejected: ' . wp_json_encode( $range ) );
+			} catch ( Invalid_Config_Exception $exception ) {
+				$this->assertNotSame( '', $exception->getMessage() );
+			}
+		}
+
+		$this->assertSame( [ 2, 4 ], $this->parser->parse( 'post', [ 'content_size' => [ 'min' => 2, 'max' => 4 ] ] )['content_size'] );
+		$this->assertSame( [ 2, 4 ], $this->parser->parse( 'post', [ 'content_size' => [ 2, 4 ] ] )['content_size'] );
+	}
+
+	/**
+	 * Date strings the providers cannot parse are refused during validation.
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_dates_php_cannot_parse(): void {
+		$this->expectException( Invalid_Config_Exception::class );
+
+		$this->parser->parse( 'post', [ 'interval_date' => [ 'min' => 'not-a-date', 'max' => 'now' ] ] );
+	}
+
+	/**
+	 * A zero lower bound would be dropped by Utils::get_qty_from_range(), so only exact zero is allowed.
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_a_zero_lower_bound_on_a_taxonomy_qty_range(): void {
+		$rule = [
+			'taxonomies' => [ 'category' ],
+			'qty'        => [ 0, 2 ],
+		];
+
+		try {
+			$this->parser->parse( 'post', [ 'taxonomy' => [ $rule ] ] );
+			$this->fail( 'A zero-based qty range should be rejected.' );
+		} catch ( Invalid_Config_Exception $exception ) {
+			$this->assertNotSame( '', $exception->getMessage() );
+		}
+
+		$rule['qty'] = 0;
+
+		$params = $this->parser->parse( 'post', [ 'taxonomy' => [ $rule ] ] );
+
+		$this->assertSame( 0, $params['taxonomy'][0]['qty'] );
+	}
+
+	/**
+	 * The aspect ratio keeps the same bounds as the REST schema.
+	 *
+	 * @test
+	 */
+	public function it_should_bound_the_aspect_ratio_to_the_rest_schema(): void {
+		$this->assertSame( 0.5, $this->parser->parse( 'attachment', [ 'aspect_ratio' => '0.5' ] )['aspect_ratio'] );
+
+		foreach ( [ '1e100', '0.05', '0', '-1' ] as $ratio ) {
+			try {
+				$this->parser->parse( 'attachment', [ 'aspect_ratio' => $ratio ] );
+				$this->fail( 'Aspect ratio should be rejected: ' . $ratio );
+			} catch ( Invalid_Config_Exception $exception ) {
+				$this->assertNotSame( '', $exception->getMessage() );
+			}
+		}
+	}
+
+	/**
+	 * The user module filters roles through get_editable_roles(), so validation uses the same set.
+	 *
+	 * @test
+	 */
+	public function it_should_check_roles_against_the_editable_roles(): void {
+		$this->assertSame( 'subscriber', $this->parser->parse( 'user', [ 'roles' => 'subscriber' ] )['roles'] );
+
+		add_filter(
+			'editable_roles',
+			static function ( array $roles ): array {
+				unset( $roles['subscriber'] );
+
+				return $roles;
+			}
+		);
+
+		$this->expectException( Invalid_Config_Exception::class );
+
+		$this->parser->parse( 'user', [ 'roles' => 'subscriber' ] );
 	}
 }

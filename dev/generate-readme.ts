@@ -52,7 +52,12 @@ try {
 	// Generate src/data/readme.php
 	const readmeData = parseReadmeToData( source );
 	const jsonString = phpJsonEncode( readmeData );
-	const phpContents = `<?php return json_decode( '${ jsonString }' );`;
+	// Escape the JSON for a PHP single-quoted string, otherwise PHP eats the JSON backslashes.
+	const phpStringLiteral = ( value: string ): string =>
+		"'" + value.replace( /\\/g, '\\\\' ).replace( /'/g, "\\'" ) + "'";
+	const phpContents = `<?php return json_decode( ${ phpStringLiteral(
+		jsonString
+	) } );`;
 	const changelogPhpPath = join( readmeRoot, 'src/data/readme.php' );
 	writeFileSync( changelogPhpPath, phpContents );
 	process.stderr.write(

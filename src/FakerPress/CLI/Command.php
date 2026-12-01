@@ -7,7 +7,6 @@
 
 namespace FakerPress\CLI;
 
-use FakerPress\Exceptions\Generation_Exception;
 use FakerPress\Exceptions\Invalid_Config_Exception;
 use FakerPress\Module\Factory;
 use FakerPress\Module\Interface_Generatable_Module;
@@ -192,7 +191,7 @@ final class Command {
 		try {
 			$item_type = $this->argument_parser->normalize_item_type( (string) ( $args[0] ?? '' ) );
 			$quantity  = $this->argument_parser->parse_quantity( $assoc_args['quantity'] ?? 10 );
-			$params    = $this->argument_parser->parse( $item_type, $this->collect_params( $assoc_args ) );
+			$params    = $this->argument_parser->parse( $item_type, $this->collect_params( $item_type, $assoc_args ) );
 			$format    = $this->output_format( $assoc_args, self::OUTPUT_FORMATS );
 
 			$run = $this->runner->run(
@@ -206,14 +205,6 @@ final class Command {
 			$this->output( $run, $format );
 		} catch ( Invalid_Config_Exception $exception ) {
 			WP_CLI::error( $exception->getMessage() );
-		} catch ( Generation_Exception $exception ) {
-			WP_CLI::error(
-				sprintf(
-					/* translators: %s: Reason the generation stopped. */
-					__( '%s Items generated before the failure were kept.', 'fakerpress' ),
-					$exception->getMessage()
-				)
-			);
 		}
 	}
 
@@ -275,14 +266,6 @@ final class Command {
 			$this->output( $run, $format );
 		} catch ( Invalid_Config_Exception $exception ) {
 			WP_CLI::error( $exception->getMessage() );
-		} catch ( Generation_Exception $exception ) {
-			WP_CLI::error(
-				sprintf(
-					/* translators: %s: Reason the generation stopped. */
-					__( '%s Items generated before the failure were kept.', 'fakerpress' ),
-					$exception->getMessage()
-				)
-			);
 		}
 	}
 
@@ -361,19 +344,31 @@ final class Command {
 	/**
 	 * Merges the `--params` JSON and the individual module flags.
 	 *
+	 * Aliases are resolved inside each source before the merge, so `--role=editor` overrides a `roles`
+	 * value in `--params` instead of looking like a request that sent both names. A source that sends an
+	 * alias and its canonical name still fails validation.
+	 *
 	 * @since 0.11.2
 	 *
 	 * @throws Invalid_Config_Exception When `--params` is not a JSON object.
 	 *
+	 * @param string               $item_type  Item type, used to resolve parameter aliases.
 	 * @param array<string, mixed> $assoc_args Associative arguments.
 	 *
 	 * @return array<string, mixed>
 	 */
-	private function collect_params( array $assoc_args ): array {
+	private function collect_params( string $item_type, array $assoc_args ): array {
 		$params = [];
 
 		if ( isset( $assoc_args['params'] ) ) {
 			if ( ! is_string( $assoc_args['params'] ) ) {
+				throw new Invalid_Config_Exception( __( 'The --params value must be a JSON object.', 'fakerpress' ) );
+			}
+
+			$trimmed = ltrim( $assoc_args['params'] );
+
+			// Checking the JSON type directly keeps {} valid while [] and null are refused.
+			if ( '' === $trimmed || '{' !== $trimmed[0] ) {
 				throw new Invalid_Config_Exception( __( 'The --params value must be a JSON object.', 'fakerpress' ) );
 			}
 
@@ -391,18 +386,23 @@ final class Command {
 				);
 			}
 
-			if ( ! is_array( $params ) || ( [] !== $params && array_is_list( $params ) ) ) {
+			if ( ! is_array( $params ) ) {
 				throw new Invalid_Config_Exception( __( 'The --params value must be a JSON object.', 'fakerpress' ) );
 			}
+
+			$params = $this->argument_parser->resolve_parameter_names( $item_type, $params );
 		}
 
-		$flags = array_diff_key( $assoc_args, array_flip( [ 'quantity', 'params', 'format' ] ) );
+		$flags       = array_diff_key( $assoc_args, array_flip( [ 'quantity', 'params', 'format' ] ) );
+		$flag_params = [];
 
 		foreach ( $flags as $name => $value ) {
-			$params[ $name ] = is_string( $value ) ? $this->decode_json_value( $value ) : $value;
+			$flag_params[ $name ] = is_string( $value ) ? $this->decode_json_value( $value ) : $value;
 		}
 
-		return $params;
+		$flag_params = $this->argument_parser->resolve_parameter_names( $item_type, $flag_params );
+
+		return array_replace( $params, $flag_params );
 	}
 
 	/**
@@ -507,6 +507,11 @@ final class Command {
 				break;
 		}
 
+		// The summary writes its own warning, so a script that reads JSON gets the message on stderr only.
+		if ( 'summary' !== $format && null !== $run->get_error() ) {
+			WP_CLI::warning( $run->get_error() );
+		}
+
 		if ( ! $run->is_success() ) {
 			WP_CLI::halt( 1 );
 		}
@@ -545,14 +550,18 @@ final class Command {
 		}
 
 		if ( ! $run->is_success() ) {
-			WP_CLI::warning(
-				sprintf(
-					/* translators: 1: Items that failed, 2: Items that were created. */
-					__( '%1$d item(s) failed. %2$d item(s) were generated in total.', 'fakerpress' ),
-					$run->get_failed(),
-					$run->get_generated()
-				)
-			);
+			if ( null !== $run->get_error() ) {
+				WP_CLI::warning( $run->get_error() );
+			} else {
+				WP_CLI::warning(
+					sprintf(
+						/* translators: 1: Items that failed, 2: Items that were created. */
+						__( '%1$d item(s) failed. %2$d item(s) were generated in total.', 'fakerpress' ),
+						$run->get_failed(),
+						$run->get_generated()
+					)
+				);
+			}
 
 			return;
 		}
