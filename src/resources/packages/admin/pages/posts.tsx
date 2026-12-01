@@ -1,6 +1,6 @@
 import { useMemo, useEffect, useRef } from 'react';
 import { useForm, Controller } from 'react-hook-form';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { usePageConfig } from '../hooks/use-page-config';
 import { useGenerateModule } from '../hooks/use-generate-module';
 import { useAsyncSearch } from '../hooks/use-async-search';
@@ -21,6 +21,8 @@ import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { TaxonomyFieldRules } from '../components/form/taxonomy-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
 import { LocaleField } from '../components/form/locale-field';
+import { Input } from '../components/ui/input';
+import { Textarea } from '../components/ui/textarea';
 import { Switch } from '../components/ui/switch';
 import { Label } from '../components/ui/label';
 import type { MetaRule, TaxonomyRule } from '../lib/types';
@@ -38,6 +40,9 @@ interface PostsFormData {
 	html_tags: string[];
 	image_providers: string[];
 	excerpt_size: { min: number | undefined; max: number | undefined };
+	title_template: string;
+	content_template: string;
+	excerpt_template: string;
 	taxonomy_rules: TaxonomyRule[];
 	meta: MetaRule[];
 }
@@ -208,6 +213,9 @@ export default function PostsPage() {
 				html_tags: defaultHtmlTags,
 				image_providers: [],
 				excerpt_size: { min: 1, max: 3 },
+				title_template: '',
+				content_template: '',
+				excerpt_template: '',
 				taxonomy_rules: defaultTaxonomyRules,
 				meta: defaultMeta,
 			},
@@ -317,6 +325,38 @@ export default function PostsPage() {
 								options={ postTypeOptions }
 								placeholder={ __(
 									'Select post types…',
+									'fakerpress'
+								) }
+							/>
+						</FormField>
+					) }
+				/>
+
+				<Controller
+					name="title_template"
+					control={ control }
+					render={ ( { field } ) => (
+						<FormField
+							label={ __( 'Title Template', 'fakerpress' ) }
+							htmlFor="title_template"
+							description={ sprintf(
+								/* translators: 1: Iterator token, 2: Post type token. */
+								__(
+									'Optional. Use %1$s for the post number, or values such as %2$s. Leave empty for random titles.',
+									'fakerpress'
+								),
+								'{% index %}',
+								'{% post_type %}'
+							) }
+						>
+							<Input
+								id="title_template"
+								value={ field.value }
+								onChange={ ( event ) =>
+									field.onChange( event.target.value )
+								}
+								placeholder={ __(
+									'For example: Lesson {% index %}',
 									'fakerpress'
 								) }
 							/>
@@ -436,6 +476,46 @@ export default function PostsPage() {
 				/>
 
 				<Controller
+					name="content_template"
+					control={ control }
+					render={ ( { field } ) => (
+						<FormField
+							label={ __( 'Content Template', 'fakerpress' ) }
+							htmlFor="content_template"
+							description={ sprintf(
+								/* translators: 1: Iterator token, 2: Post title token, 3: Post type token, 4: Post date token. */
+								__(
+									'Optional. Use %1$s and values such as %2$s, %3$s and %4$s. Leave empty for random content.',
+									'fakerpress'
+								),
+								'{% index %}',
+								'{% post_title %}',
+								'{% post_type %}',
+								'{% post_date %}'
+							) }
+						>
+							<Textarea
+								id="content_template"
+								rows={ 4 }
+								value={ field.value }
+								onChange={ ( event ) =>
+									field.onChange( event.target.value )
+								}
+								placeholder={ sprintf(
+									/* translators: 1: Post title token, 2: Iterator token. */
+									__(
+										'For example: This is %1$s, post %2$s of this run.',
+										'fakerpress'
+									),
+									'{% post_title %}',
+									'{% index %}'
+								) }
+							/>
+						</FormField>
+					) }
+				/>
+
+				<Controller
 					name="content_size"
 					control={ control }
 					render={ ( { field } ) => (
@@ -513,6 +593,35 @@ export default function PostsPage() {
 						) }
 					/>
 				) }
+
+				<Controller
+					name="excerpt_template"
+					control={ control }
+					render={ ( { field } ) => (
+						<FormField
+							label={ __( 'Excerpt Template', 'fakerpress' ) }
+							htmlFor="excerpt_template"
+							description={ sprintf(
+								/* translators: 1: Iterator token, 2: Post title token. */
+								__(
+									'Optional. Use %1$s and values such as %2$s. Leave empty for random excerpts.',
+									'fakerpress'
+								),
+								'{% index %}',
+								'{% post_title %}'
+							) }
+						>
+							<Textarea
+								id="excerpt_template"
+								rows={ 2 }
+								value={ field.value }
+								onChange={ ( event ) =>
+									field.onChange( event.target.value )
+								}
+							/>
+						</FormField>
+					) }
+				/>
 
 				<Controller
 					name="excerpt_size"

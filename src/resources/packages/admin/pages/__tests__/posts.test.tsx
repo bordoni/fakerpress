@@ -44,6 +44,26 @@ describe( 'PostsPage', () => {
 		expect( screen.getByText( 'Post Type' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Comment Status' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Content Size' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Title Template' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Content Template' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Excerpt Template' ) ).toBeInTheDocument();
+	} );
+
+	it( 'renders template inputs with token help', () => {
+		render( <PostsPage /> );
+
+		expect( screen.getByLabelText( 'Title Template' ) ).toHaveAttribute(
+			'placeholder',
+			'For example: Lesson {% index %}'
+		);
+		expect( screen.getByLabelText( 'Content Template' ) ).toHaveAttribute(
+			'rows',
+			'4'
+		);
+		expect( screen.getByLabelText( 'Excerpt Template' ) ).toHaveAttribute(
+			'rows',
+			'2'
+		);
 	} );
 
 	it( 'renders Generate button', () => {
