@@ -106,6 +106,30 @@ export interface GenerateResponse {
 }
 
 /**
+ * A generation run kept in the run history.
+ */
+export interface GenerationRun {
+	run_id: string;
+	module: string;
+	started: string;
+	items: number;
+	batches: number;
+	finished: string | null;
+	active?: boolean;
+}
+
+/**
+ * Result of one erase request for a generation run.
+ */
+export interface EraseRunResult {
+	run_id: string;
+	deleted: Record< string, number >;
+	deleted_total: number;
+	remaining: number;
+	complete: boolean;
+}
+
+/**
  * Search result from an AJAX endpoint.
  */
 export interface SearchResult {

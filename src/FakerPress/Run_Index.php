@@ -112,6 +112,32 @@ class Run_Index {
 	}
 
 	/**
+	 * Drops a run from the index.
+	 *
+	 * The run ID stays on the items themselves; only the history entry is gone.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string $run_id The run ID.
+	 *
+	 * @return bool Whether the entry was there to remove.
+	 */
+	public function remove( string $run_id ): bool {
+		$run_id = strtolower( $run_id );
+		$runs   = $this->read();
+
+		if ( ! isset( $runs[ $run_id ] ) || ! is_array( $runs[ $run_id ] ) ) {
+			return false;
+		}
+
+		unset( $runs[ $run_id ] );
+
+		$this->write( $runs );
+
+		return true;
+	}
+
+	/**
 	 * Gets one run from the index.
 	 *
 	 * @since 0.11.1

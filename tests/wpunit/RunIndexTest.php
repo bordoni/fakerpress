@@ -187,4 +187,20 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_not_finish_an_unknown_run(): void {
 		$this->assertNull( make( Run_Index::class )->finish( UUID::v7() ) );
 	}
+
+	/**
+	 * Verify that a removed run is gone and that removing it again is harmless.
+	 *
+	 * @test
+	 */
+	public function it_should_remove_a_run(): void {
+		$run_id = UUID::v7( 1725000000000 );
+		$index  = make( Run_Index::class );
+
+		$index->record( $run_id, 'posts', 1 );
+
+		$this->assertTrue( $index->remove( $run_id ) );
+		$this->assertNull( $index->get( $run_id ) );
+		$this->assertFalse( $index->remove( $run_id ) );
+	}
 }

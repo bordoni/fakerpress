@@ -72,6 +72,83 @@ class Term extends Abstract_Module {
 	}
 
 	/**
+	 * Maps every FakerPress term to its taxonomy.
+	 *
+	 * Terms have no flag meta, so the option that `filter_save_response()` keeps is the flag.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return array<int, string> Taxonomies keyed by term ID.
+	 */
+	public static function get_flagged_terms(): array {
+		$flagged = get_option( 'fakerpress.module_flag.' . static::get_slug(), [] );
+
+		if ( ! is_array( $flagged ) ) {
+			return [];
+		}
+
+		$terms = [];
+
+		foreach ( $flagged as $taxonomy => $term_ids ) {
+			if ( ! is_string( $taxonomy ) || ! is_array( $term_ids ) ) {
+				continue;
+			}
+
+			foreach ( $term_ids as $term_id ) {
+				if ( ! is_numeric( $term_id ) ) {
+					continue;
+				}
+
+				$terms[ (int) $term_id ] = $taxonomy;
+			}
+		}
+
+		return $terms;
+	}
+
+	/**
+	 * Forgets terms in the option that lists the FakerPress terms, keeping the others flagged.
+	 *
+	 * Used when only some of the generated terms are deleted, for instance one generation run.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param int[] $term_ids Term IDs to forget.
+	 *
+	 * @return void
+	 */
+	public static function remove_flagged_terms( array $term_ids ): void {
+		$option   = 'fakerpress.module_flag.' . static::get_slug();
+		$flagged  = get_option( $option, [] );
+		$term_ids = array_map( 'absint', $term_ids );
+
+		if ( ! is_array( $flagged ) ) {
+			return;
+		}
+
+		$changed = false;
+
+		foreach ( $flagged as $taxonomy => $ids ) {
+			if ( ! is_array( $ids ) ) {
+				continue;
+			}
+
+			$remaining = array_diff( array_map( 'absint', $ids ), $term_ids );
+
+			if ( count( $remaining ) === count( $ids ) ) {
+				continue;
+			}
+
+			$flagged[ $taxonomy ] = array_values( $remaining );
+			$changed              = true;
+		}
+
+		if ( $changed ) {
+			update_option( $option, array_filter( $flagged ) );
+		}
+	}
+
+	/**
 	 * Deletes the given terms and then clears the option that lists the FakerPress terms.
 	 *
 	 * @param array $items Term IDs grouped by taxonomy, as returned by `fetch()`.
