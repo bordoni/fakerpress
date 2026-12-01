@@ -76,6 +76,69 @@ trait Handles_Batching {
 	}
 
 	/**
+	 * Runs one generation batch, firing the batch hooks around it.
+	 *
+	 * @since 0.11.2
+	 *
+	 * @param mixed $module     Module instance handling the request.
+	 * @param array $batch_info Batching information from calculate_batched_quantity.
+	 * @param array $params     Request parameters for this batch.
+	 *
+	 * @return array|\WP_Error IDs of the generated items, or the error the module returned.
+	 */
+	protected function generate_batch( $module, array $batch_info, array $params ) {
+		$run_id = $this->resolve_run_id( $params );
+
+		/**
+		 * Fires before a batch of items is generated.
+		 *
+		 * Experimental, the arguments may change until 1.0.
+		 *
+		 * @since 0.11.2
+		 *
+		 * @param mixed  $module Module handling the batch.
+		 * @param string $run_id Identifier shared by the batches of one generation run.
+		 * @param array  $params Request parameters for this batch.
+		 */
+		do_action( 'fakerpress.module.before_generate_batch', $module, $run_id, $params );
+
+		$items = $module->parse_request( $batch_info['quantity'], $params );
+
+		if ( ! is_wp_error( $items ) ) {
+			/**
+			 * Fires after a batch of items was generated.
+			 *
+			 * Experimental, the arguments may change until 1.0.
+			 *
+			 * @since 0.11.2
+			 *
+			 * @param mixed  $module Module that generated the batch.
+			 * @param string $run_id Identifier shared by the batches of one generation run.
+			 * @param array  $items  IDs of the items generated in this batch.
+			 * @param array  $params Request parameters for this batch.
+			 */
+			do_action( 'fakerpress.module.after_generate_batch', $module, $run_id, $items, $params );
+		}
+
+		return $items;
+	}
+
+	/**
+	 * Returns the run ID for a batch, generating one when the request does not carry it.
+	 *
+	 * @since 0.11.2
+	 *
+	 * @param array $params Request parameters.
+	 *
+	 * @return string The run ID for this batch.
+	 */
+	protected function resolve_run_id( array $params ): string {
+		$run_id = isset( $params['run_id'] ) && is_scalar( $params['run_id'] ) ? sanitize_text_field( (string) $params['run_id'] ) : '';
+
+		return '' !== $run_id ? $run_id : wp_generate_uuid4();
+	}
+
+	/**
 	 * Build batched response data.
 	 *
 	 * @since 0.9.0

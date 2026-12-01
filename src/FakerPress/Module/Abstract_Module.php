@@ -221,6 +221,33 @@ abstract class Abstract_Module implements Interface_Module {
 	abstract public static function delete( $item );
 
 	/**
+	 * Fires the hook for an item a module erased from the database.
+	 *
+	 * Modules call this from `delete()` after WordPress removed the item.
+	 *
+	 * @since 0.11.2
+	 *
+	 * @param int   $item_id ID of the deleted item.
+	 * @param mixed $result  Result returned by the WordPress delete function.
+	 *
+	 * @return void
+	 */
+	protected static function fire_item_deleted( int $item_id, $result ): void {
+		/**
+		 * Fires after a FakerPress item was erased from the database.
+		 *
+		 * Experimental, the arguments may change until 1.0.
+		 *
+		 * @since 0.11.2
+		 *
+		 * @param string     $module_slug Slug of the module that owned the item.
+		 * @param int        $item_id     ID of the erased item.
+		 * @param mixed      $result      Result returned by the WordPress delete function.
+		 */
+		do_action( 'fakerpress.module.after_delete', static::get_slug(), $item_id, $result );
+	}
+
+	/**
 	 * Fetches all the items created by this module.
 	 *
 	 * @since 0.6.0
