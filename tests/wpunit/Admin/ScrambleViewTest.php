@@ -354,11 +354,11 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A saved cursor at the end wraps and checks the start again.
+	 * Exactly one scan of uneditable users ends the run, and a stale cursor starts over from the top.
 	 *
 	 * @test
 	 */
-	public function it_should_wrap_to_the_start_when_a_saved_cursor_reaches_the_end(): void {
+	public function it_should_finish_a_full_scan_of_denied_users_and_restart_a_stale_cursor(): void {
 		global $wpdb;
 
 		$now  = current_time( 'mysql', true );
@@ -396,17 +396,23 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		add_filter( 'map_meta_cap', $deny_everyone, 10, 2 );
 
-		$this->run_scramble();
+		for ( $run = 1; $run <= 2; $run++ ) {
+			$this->run_scramble();
+
+			$this->assertSame( $before_email, get_userdata( $first_id )->user_email );
+			$this->assertStringContainsString( 'No users could be scrambled', implode( ' ', $this->messages() ), "Run {$run} must report that it checked every user." );
+			$this->assertFalse( get_user_option( Scramble_View::CURSOR_META ), "Run {$run} must clear the cursor." );
+		}
 
 		remove_filter( 'map_meta_cap', $deny_everyone, 10 );
 
-		$this->assertSame( $before_email, get_userdata( $first_id )->user_email );
-		$last_id = (int) $wpdb->get_var( "SELECT MAX(ID) FROM {$wpdb->users} WHERE user_login LIKE 'aaa-denied-%'" );
-		$this->assertSame( $last_id, (int) get_user_option( Scramble_View::CURSOR_META ), 'The first run must save a cursor at the last user it checked.' );
+		// A cursor past every remaining candidate, as if those users changed since the last run.
+		$last_id = (int) $wpdb->get_var( "SELECT MAX(ID) FROM {$wpdb->users}" );
+		update_user_option( get_current_user_id(), Scramble_View::CURSOR_META, $last_id );
 
 		$this->run_scramble();
 
-		$this->assertNotSame( $before_email, get_userdata( $first_id )->user_email, 'The next run must wrap and process users from the start.' );
+		$this->assertNotSame( $before_email, get_userdata( $first_id )->user_email, 'A stale cursor must start over from the top.' );
 	}
 
 	/**

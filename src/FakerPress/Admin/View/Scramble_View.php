@@ -190,13 +190,14 @@ class Scramble_View extends Abstract_View {
 
 		try {
 			while ( $counts['scrambled'] < static::BATCH_LIMIT && $scanned < static::SCAN_LIMIT ) {
-				$user_ids = $this->get_candidate_ids(
-					$exclude,
-					$after,
-					min( static::BATCH_LIMIT - $counts['scrambled'], static::SCAN_LIMIT - $scanned )
-				);
+				$page_size = min( static::BATCH_LIMIT - $counts['scrambled'], static::SCAN_LIMIT - $scanned );
 
-				// The last run stopped exactly at the end: start this one from the top.
+				// One extra ID tells whether any user is left after this page.
+				$user_ids = $this->get_candidate_ids( $exclude, $after, $page_size + 1 );
+				$has_more = count( $user_ids ) > $page_size;
+				$user_ids = array_slice( $user_ids, 0, $page_size );
+
+				// Nobody is left after the saved cursor any more: start from the top.
 				if ( empty( $user_ids ) && $scanned === 0 && $after > 0 ) {
 					$after = 0;
 					continue;
@@ -214,6 +215,11 @@ class Scramble_View extends Abstract_View {
 
 				foreach ( $user_ids as $user_id ) {
 					++$counts[ $this->scramble_user( $user_id, $faker ) ];
+				}
+
+				if ( ! $has_more ) {
+					$reached_end = true;
+					break;
 				}
 			}
 		} finally {
