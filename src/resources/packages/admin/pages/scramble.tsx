@@ -59,7 +59,7 @@ export default function ScramblePage() {
 	return (
 		<PageLayout title={ __( 'Scramble Users', 'fakerpress' ) }>
 			<Alert variant="destructive" className="fp:mb-6">
-				<AlertTitle>
+				<AlertTitle className="fp:line-clamp-none">
 					{ __(
 						'This changes real accounts and cannot be undone',
 						'fakerpress'
