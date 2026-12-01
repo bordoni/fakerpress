@@ -89,7 +89,7 @@ class User_View extends Abstract_View {
 	public function parse_request() {
 		// The Abstract just checks for a nonce actually super handy.
 		if ( ! parent::parse_request() ) {
-			return;
+			return null;
 		}
 
 		// After this point we are safe to say that we have a good POST request.
@@ -112,5 +112,7 @@ class User_View extends Abstract_View {
 				)
 			);
 		}
+
+		return null;
 	}
 }
