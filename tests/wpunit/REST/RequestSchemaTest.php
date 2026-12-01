@@ -438,6 +438,18 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 					'qty'        => [ 1, 2, 3 ],
 				],
 			],
+			'qty with a stray key' => [
+				[
+					'taxonomies' => 'category',
+					'qty'        => [ 'foo' => 1 ],
+				],
+			],
+			'negative qty'         => [
+				[
+					'taxonomies' => 'category',
+					'qty'        => -1,
+				],
+			],
 		];
 	}
 
