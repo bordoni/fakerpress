@@ -212,8 +212,8 @@ class Assets extends Service_Provider {
 	 * @return void
 	 */
 	public function setup_script_translations() {
-		// Only set up translations if the script is enqueued.
-		if ( wp_script_is( 'fakerpress-module', 'enqueued' ) ) {
+		// Registered, not enqueued: an add-on may pull the legacy module in as a dependency of fakerpress-fields.
+		if ( wp_script_is( 'fakerpress-module', 'registered' ) ) {
 			wp_set_script_translations( 'fakerpress-module', 'fakerpress' );
 		}
 	}

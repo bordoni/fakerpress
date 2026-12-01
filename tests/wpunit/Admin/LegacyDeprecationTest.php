@@ -229,6 +229,22 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify a term search from a user without the capability is rejected without a deprecation notice.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_not_notice_on_an_unauthorized_term_search(): void {
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'subscriber' ] ) );
+
+		// Any deprecation notice here fails the test.
+		$response = make( Ajax::class )->search_terms( [ 'nonce' => wp_create_nonce( Plugin::$slug . '-select2-search_terms' ) ] );
+
+		$this->assertFalse( $response->status );
+	}
+
+	/**
 	 * Verify hooking the legacy field types filter reports its deprecation.
 	 *
 	 * @since 0.11.0
