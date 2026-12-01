@@ -197,6 +197,21 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify hosts without intl are not offered the locales Faker cannot transliterate.
+	 *
+	 * @test
+	 */
+	public function it_should_leave_out_non_latin_locales_without_intl(): void {
+		$without = get_available_locales( false );
+
+		$this->assertArrayHasKey( 'fr_FR', $without );
+		$this->assertArrayNotHasKey( 'ja_JP', $without );
+		$this->assertArrayNotHasKey( 'zh_CN', $without );
+		$this->assertArrayNotHasKey( 'ru_RU', $without );
+		$this->assertArrayHasKey( 'ja_JP', get_available_locales( true ) );
+	}
+
+	/**
 	 * Verify set_locale() falls back to the default for anything that is not an available locale.
 	 *
 	 * @test
@@ -440,7 +455,7 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 				 *
 				 * @return string
 				 */
-				public function lastName() {
+				public function lastName(): string {
 					return 'Zebulon';
 				}
 			}

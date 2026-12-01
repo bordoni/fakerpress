@@ -12,12 +12,18 @@ namespace FakerPress;
  *
  * Only locales whose Faker data shipped with the plugin build are listed, so a build
  * that strips a locale folder never offers it in the forms or accepts it over REST.
+ * Without the intl extension, Faker cannot turn Japanese, Chinese or Russian names
+ * into ASCII user names and domains (it throws), so those locales are left out.
  *
  * @since 0.11.0
  *
+ * @param ?bool $can_transliterate Whether intl's Transliterator is available. Null detects it.
+ *
  * @return array<string,string> Locale code => translated label.
  */
-function get_available_locales(): array {
+function get_available_locales( ?bool $can_transliterate = null ): array {
+	$can_transliterate ??= class_exists( \Transliterator::class );
+
 	$locales = [
 		'en_US' => __( 'English (United States)', 'fakerpress' ),
 		'fr_FR' => __( 'French (France)', 'fakerpress' ),
@@ -30,6 +36,10 @@ function get_available_locales(): array {
 		'zh_CN' => __( 'Chinese (Simplified, China)', 'fakerpress' ),
 		'ru_RU' => __( 'Russian (Russia)', 'fakerpress' ),
 	];
+
+	if ( ! $can_transliterate ) {
+		unset( $locales['ja_JP'], $locales['zh_CN'], $locales['ru_RU'] );
+	}
 
 	return array_filter(
 		$locales,
