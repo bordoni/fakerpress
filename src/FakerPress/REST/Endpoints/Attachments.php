@@ -324,7 +324,6 @@ class Attachments extends Abstract_Endpoint {
 		];
 	}
 
-
 	/**
 	 * Get the meta type for this endpoint.
 	 *

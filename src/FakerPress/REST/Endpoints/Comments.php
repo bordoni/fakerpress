@@ -176,7 +176,6 @@ class Comments extends Abstract_Endpoint {
 	}
 
 
-
 	/**
 	 * Get endpoint arguments for validation.
 	 *
@@ -236,7 +235,6 @@ class Comments extends Abstract_Endpoint {
 			$this->get_batching_args()
 		);
 	}
-
 
 	/**
 	 * Get the schema for response data.

@@ -171,7 +171,6 @@ class Posts extends Abstract_Endpoint {
 	}
 
 
-
 	/**
 	 * Get endpoint arguments for validation.
 	 *
@@ -248,7 +247,6 @@ class Posts extends Abstract_Endpoint {
 	}
 
 
-
 	/**
 	 * Get the schema for response data.
 	 *
@@ -277,7 +275,6 @@ class Posts extends Abstract_Endpoint {
 			'required'   => [ 'success', 'data' ],
 		];
 	}
-
 
 	/**
 	 * Get the meta type for this endpoint.

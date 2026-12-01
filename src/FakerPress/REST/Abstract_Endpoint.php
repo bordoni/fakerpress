@@ -633,7 +633,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 					$path_schema[ $method_lower ]['requestBody'] = [
 						'content' => [
 							'application/json' => [
-								'schema' => $this->convert_endpoint_args_to_schema(),
+								'schema' => $this->get_request_schema(),
 							],
 						],
 					];

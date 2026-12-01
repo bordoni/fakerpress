@@ -479,6 +479,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 		};
 
 		$this->assertSame( [], $endpoint->get_request_schema()['properties'] );
+		$this->assertSame( [], $endpoint->get_openapi_schema()['/posts/generate']['post']['requestBody']['content']['application/json']['schema']['properties'] );
 	}
 
 	/**
