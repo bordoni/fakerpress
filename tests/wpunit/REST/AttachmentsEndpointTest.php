@@ -187,6 +187,10 @@ class AttachmentsEndpointTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_localize_attachment_meta(): void {
+		if ( ! class_exists( \Transliterator::class ) ) {
+			$this->markTestSkipped( 'Needs the intl extension for non-Latin locales.' );
+		}
+
 		$this->set_admin_user();
 
 		$response = $this->dispatch_rest_request(

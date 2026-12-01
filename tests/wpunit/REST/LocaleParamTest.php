@@ -110,6 +110,8 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_generate_unique_ascii_logins_for_non_ascii_names(): void {
+		$this->require_intl();
+
 		$response = $this->generate_with_locale( 'users', 'ja_JP', 2 );
 
 		$this->assertSame( 200, $response->get_status() );
@@ -137,6 +139,8 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_localize_generated_meta_values(): void {
+		$this->require_intl();
+
 		$response = $this->dispatch_rest_request(
 			'POST',
 			'/fakerpress/v1/posts/generate',
@@ -252,6 +256,8 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_not_share_one_fallback_login_base(): void {
+		$this->require_intl();
+
 		$response = $this->generate_with_locale( 'users', 'ru_RU', 3 );
 
 		$this->assertSame( 200, $response->get_status() );
@@ -352,6 +358,8 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_rebuild_the_cached_faker_when_the_locale_changes(): void {
+		$this->require_intl();
+
 		$module  = make( User::class )->set_locale( null );
 		$english = $module->get_faker();
 
@@ -373,6 +381,8 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_localize_users_and_their_meta_with_a_quantity_range(): void {
+		$this->require_intl();
+
 		$response = $this->dispatch_rest_request(
 			'POST',
 			'/fakerpress/v1/users/generate',
@@ -429,6 +439,8 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_build_valid_emails_and_domains_in_non_latin_locales(): void {
+		$this->require_intl();
+
 		foreach ( [ 'ja_JP', 'zh_CN', 'ru_RU' ] as $locale ) {
 			$faker = make( User::class )->set_locale( $locale )->get_faker();
 
@@ -473,6 +485,8 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_localize_comment_and_term_meta(): void {
+		$this->require_intl();
+
 		self::factory()->post->create();
 
 		$cases = [
@@ -515,6 +529,17 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 
 			$id = $response->get_data()['data']['ids'][0];
 			$this->assertMatchesRegularExpression( '/[\x{3040}-\x{30FF}\x{4E00}-\x{9FFF}]/u', call_user_func( $case['get'], $id, 'fp_locale_person', true ), $module . ' meta should be Japanese.' );
+		}
+	}
+
+	/**
+	 * Skip a test that needs Japanese, Chinese or Russian, which hosts without intl do not offer.
+	 *
+	 * @return void
+	 */
+	private function require_intl(): void {
+		if ( ! class_exists( \Transliterator::class ) ) {
+			$this->markTestSkipped( 'Needs the intl extension for non-Latin locales.' );
 		}
 	}
 
