@@ -149,8 +149,13 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->enqueue_on_admin_page();
 
-		$this->assertTrue( wp_script_is( 'fakerpress-fields', 'enqueued' ) );
-		$this->assertTrue( wp_style_is( 'fakerpress-select2-styles', 'enqueued' ) );
+		foreach ( $this->legacy_scripts() as $handle ) {
+			$this->assertTrue( wp_script_is( $handle, 'enqueued' ), $handle . ' should be enqueued.' );
+		}
+
+		foreach ( $this->legacy_styles() as $handle ) {
+			$this->assertTrue( wp_style_is( $handle, 'enqueued' ), $handle . ' should be enqueued.' );
+		}
 	}
 
 	/**

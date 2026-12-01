@@ -156,6 +156,7 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_deprecate_the_ajax_term_search(): void {
 		$captured = [];
 
+		// setExpectedDeprecated() checks the notice fired; this listener also checks its version and replacement.
 		$listener = static function ( $function, $replacement, $version ) use ( &$captured ) {
 			$captured[] = [
 				'function'    => $function,
@@ -203,6 +204,18 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( '0.11.0', $notice['version'] );
 		$this->assertStringContainsString( '/fakerpress/v1/terms/search', $notice['replacement'] );
+	}
+
+	/**
+	 * Verify a term search with a bad nonce is rejected without a deprecation notice.
+	 *
+	 * @test
+	 */
+	public function it_should_not_notice_on_a_rejected_term_search(): void {
+		// Any deprecation notice here fails the test.
+		$response = make( Ajax::class )->search_terms( [ 'nonce' => 'not-a-nonce' ] );
+
+		$this->assertFalse( $response->status );
 	}
 
 	/**

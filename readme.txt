@@ -167,6 +167,11 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 == Changelog ==
 
+= 0.11.0 &mdash; TBD =
+
+* Tweak - FakerPress admin pages no longer load the legacy jQuery UI, Select2 and field scripts the React pages replaced. Add-ons that still need them can turn them back on with the `fakerpress.admin.enqueue_legacy_assets` filter. [[#273](https://github.com/bordoni/fakerpress/pull/273)]
+* Tweak - The legacy field classes and templates, the `fakerpress.fields` filter, the AJAX term search and the legacy form handlers are deprecated and now raise notices; they will be removed in 0.12. [[#273](https://github.com/bordoni/fakerpress/pull/273)]
+
 = 0.10.3 &mdash; 29 of November 2026 =
 
 * Security - Admin search endpoints now require the FakerPress admin capability and return only the fields the pickers use. [[#270](https://github.com/bordoni/fakerpress/pull/270)]

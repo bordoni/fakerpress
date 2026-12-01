@@ -52,8 +52,6 @@ class Ajax {
 	 * @return object|void Response object or void when sending JSON.
 	 */
 	public function search_terms( $request = null ) {
-		_deprecated_function( __METHOD__, '0.11.0', 'the REST API endpoint /fakerpress/v1/terms/search' );
-
 		$response = (object) [
 			'status'  => false,
 			'message' => __( 'Your request has failed', 'fakerpress' ),
@@ -83,6 +81,9 @@ class Ajax {
 
 			return ( is_ajax() ? wp_send_json( $response ) : $response );
 		}
+
+		// After the nonce check, so rejected requests stay quiet.
+		_deprecated_function( __METHOD__, '0.11.0', 'the REST API endpoint /fakerpress/v1/terms/search' );
 
 		if ( ! current_user_can( 'publish_posts' ) ) {
 			$response->message = esc_attr__( 'Your user needs the "publish_posts" permissions to search for terms.', 'fakerpress' );

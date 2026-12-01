@@ -19,7 +19,8 @@ use FakerPress\Contracts\Service_Provider;
 class Assets extends Service_Provider {
 
 	/**
-	 * Registers the legacy admin assets, which only load on FakerPress pages, and hooks the
+	 * Registers the legacy admin assets, which only load on FakerPress pages when the
+	 * `fakerpress.admin.enqueue_legacy_assets` filter turns them on, and hooks the
 	 * React bundle and script translations into `admin_enqueue_scripts`.
 	 *
 	 * @return void
