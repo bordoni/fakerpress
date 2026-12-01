@@ -8,7 +8,9 @@
 namespace FakerPress\Admin\View;
 
 use FakerPress\Admin\Menu;
+use FakerPress\Module\Factory as Module_Factory;
 use FakerPress\Plugin;
+use FakerPress\REST\Controller as REST_Controller;
 use FakerPress\Template;
 use FakerPress\Utils;
 use function FakerPress\get_request_var;
@@ -261,7 +263,36 @@ abstract class Abstract_View extends Template implements Interface_View {
 	}
 
 	/**
+	 * Whether the current user may generate this view's items.
+	 *
+	 * Mirrors the REST generate endpoint: the endpoint's capability and the module's both apply.
+	 * Views with no matching endpoint or module are not limited here.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return bool
+	 */
+	protected function current_user_can_generate(): bool {
+		foreach ( make( REST_Controller::class )->get_endpoints() as $endpoint ) {
+			if ( $endpoint->get_base_route() !== '/' . static::get_slug() ) {
+				continue;
+			}
+
+			$permission = $endpoint->get_permission_required();
+			if ( $permission !== null && ! current_user_can( $permission ) ) {
+				return false;
+			}
+		}
+
+		$module = make( Module_Factory::class )->get( static::get_slug() );
+
+		return ! $module || current_user_can( $module::get_permission_required() );
+	}
+
+	/**
 	 * @inheritDoc
+	 *
+	 * @since 0.11.0 Also requires the capabilities the matching REST generate endpoint requires.
 	 */
 	public function parse_request() {
 		// When dealing with a GET request return true since a nonce check is not required.
@@ -273,6 +304,6 @@ abstract class Abstract_View extends Template implements Interface_View {
 			return false;
 		}
 
-		return true;
+		return $this->current_user_can_generate();
 	}
 }

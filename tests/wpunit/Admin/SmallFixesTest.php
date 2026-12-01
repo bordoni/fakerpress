@@ -79,11 +79,12 @@ class SmallFixesTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @param string $view    View slug.
 	 * @param array  $request Fields posted under the `fakerpress` key.
+	 * @param string $role    Role of the user posting the form.
 	 *
 	 * @return mixed What the view's parse_request() returned.
 	 */
-	private function post_to_view( string $view, array $request ) {
-		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+	private function post_to_view( string $view, array $request, string $role = 'administrator' ) {
+		wp_set_current_user( static::factory()->user->create( [ 'role' => $role ] ) );
 
 		$view_object = make( View_Factory::class )->get( $view );
 
@@ -180,6 +181,30 @@ class SmallFixesTest extends \Codeception\TestCase\WPTestCase {
 		);
 
 		$this->assertSame( 3, $requests );
+	}
+
+	/**
+	 * The legacy form needs the same capability as the REST endpoint: an editor can't create users.
+	 *
+	 * @test
+	 */
+	public function it_should_not_generate_users_without_the_rest_endpoint_capability(): void {
+		$before = count_users()['total_users'];
+
+		$result = $this->post_to_view(
+			'users',
+			[
+				'qty' => [
+					'min' => 2,
+					'max' => 2,
+				],
+			],
+			'editor'
+		);
+
+		$this->assertNull( $result );
+		// Only the editor posting the form was added.
+		$this->assertSame( $before + 1, count_users()['total_users'] );
 	}
 
 	/**
