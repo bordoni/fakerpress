@@ -173,6 +173,14 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 = 0.11.0 &mdash; TBD =
 
+* Security - The legacy generate forms require the same capabilities as the REST API, such as `create_users` to generate users. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - A FakerPress admin URL with an unknown view shows a 404 page instead of a critical error. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - Generated comment author emails and URLs keep their last character. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - The legacy generate forms use the posted quantity again. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - Deleting FakerPress users works outside wp-admin, such as over REST or WP-CLI. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - Translations load from the plugin's own `languages` folder. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - REST routes are registered once, and the module flag filters receive the module class that asked. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Deprecated - `FakerPress\REST\Controller::ensure_rest_routes()` does nothing and will be removed in 0.12. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - Items that fail to save while generating are now reported, with the reason, next to the ones that were generated (in the REST response and on the admin pages), instead of going missing silently. An error thrown while generating becomes an error response instead of a fatal error, and term and comment counts are updated once per batch.
 * Fix - The generate REST endpoints accept every list argument as an array or a comma-separated string, and answer invalid input with a 400 error that names the field instead of a server error. [[#278](https://github.com/bordoni/fakerpress/pull/278)]
 

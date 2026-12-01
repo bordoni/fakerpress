@@ -71,9 +71,10 @@ class Menu {
 
 		if ( ! is_callable( $menu->callback ) ) {
 			$menu->callback = static function () use ( $menu ) {
-				$menu = make( Menu::class )->get_current();
+				// Re-read the item, update() replaces it after add().
+				$current = make( Menu::class )->get( $menu->slug ) ?? $menu;
 
-				return make( Admin::class )->render( $menu->slug, [ 'view' => $menu ] );
+				return make( Admin::class )->render( $current->slug, [ 'view' => $current ] );
 			};
 		}
 
@@ -151,9 +152,7 @@ class Menu {
 
 		$view = make( Admin\View\Factory::class )->get_current_view();
 
-		if (
-			0 !== $view->get_menu_priority()
-		) {
+		if ( $view && $view->get_menu_priority() !== 0 ) {
 			$submenu_file = Plugin::$slug . '&view=' . $view::get_slug();
 		}
 

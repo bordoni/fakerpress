@@ -51,9 +51,6 @@ class Controller extends Service_Provider {
 		singleton( static::class, $this );
 
 		$this->add_actions();
-		
-		// Ensure REST routes are registered early enough.
-		add_action( 'init', [ $this, 'ensure_rest_routes' ], 5 );
 	}
 
 	/**
@@ -160,15 +157,15 @@ class Controller extends Service_Provider {
 	/**
 	 * Ensure REST routes are properly registered.
 	 *
+	 * Routes register once on `rest_api_init`; running them again here registered them twice.
+	 *
 	 * @since 0.9.0
+	 * @deprecated 0.11.0 Routes register on `rest_api_init` only. To be removed in 0.12.
 	 *
 	 * @return void
 	 */
 	public function ensure_rest_routes() {
-		// Force re-registration of routes if needed.
-		if ( did_action( 'rest_api_init' ) ) {
-			$this->register_routes();
-		}
+		_deprecated_function( __METHOD__, '0.11.0' );
 	}
 
 	/**
