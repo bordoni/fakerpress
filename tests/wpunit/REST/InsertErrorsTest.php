@@ -41,7 +41,7 @@ class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
 		add_filter(
 			'wp_insert_post_empty_content',
 			static function () use ( &$calls ) {
-				return 0 === $calls++ % 2;
+				return $calls++ % 2 === 0;
 			}
 		);
 
@@ -139,7 +139,7 @@ class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
 		add_filter(
 			'query',
 			static function ( $query ) use ( $wpdb ) {
-				return 0 === strpos( $query, "INSERT INTO `{$wpdb->comments}`" ) ? '' : $query;
+				return str_starts_with( $query, "INSERT INTO `{$wpdb->comments}`" ) ? '' : $query;
 			}
 		);
 
@@ -182,6 +182,49 @@ class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( 0, $data['generated'] );
 		$this->assertSame( 2, $data['failed'] );
 		$this->assertSame( 'http_request_failed', $data['errors'][0]['code'] );
+	}
+
+	/**
+	 * Saving an attachment whose download fails returns the download error.
+	 *
+	 * @test
+	 */
+	public function it_should_return_the_download_error_when_saving_an_attachment(): void {
+		add_filter(
+			'pre_http_request',
+			static function () {
+				return new WP_Error( 'http_request_failed', 'Forced download failure.' );
+			}
+		);
+
+		$module = \FakerPress\make( \FakerPress\Module\Attachment::class );
+		$result = $module->filter_save_response( false, [ 'attachment_url' => 'https://example.test/image.jpg' ], $module );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'http_request_failed', $result->get_error_code() );
+	}
+
+	/**
+	 * An attachment without an image URL is reported instead of skipped silently.
+	 *
+	 * @test
+	 */
+	public function it_should_report_an_attachment_without_an_image_url(): void {
+		$module = new class() extends \FakerPress\Module\Attachment {
+			/**
+			 * Returns attachment data without an image URL.
+			 *
+			 * @param array $request Request parameters.
+			 *
+			 * @return array
+			 */
+			protected function generate_attachment_data( $request ) {
+				return [ 'attachment_url' => '' ];
+			}
+		};
+
+		$this->assertSame( [], $module->parse_request( 2, [] ) );
+		$this->assertSame( [ 'fakerpress_attachment_no_url', 'fakerpress_attachment_no_url' ], array_map( static fn( $error ) => $error->get_error_code(), $module->get_errors() ) );
 	}
 
 	/**
@@ -252,7 +295,24 @@ class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( array_fill( 0, 3, [ true, true ] ), $deferred );
 		$this->assertFalse( wp_defer_term_counting() );
 		$this->assertFalse( wp_defer_comment_counting() );
-		$this->assertSame( '3', get_post( $post_id )->comment_count );
+
+		// Whichever posts the comments landed on, their stored count already matches a fresh recount.
+		$ids      = $response->get_data()['data']['ids'];
+		$post_ids = array_unique(
+			array_map(
+				static function ( $id ) {
+					return (int) get_comment( $id )->comment_post_ID;
+				},
+				$ids
+			)
+		);
+		$this->assertCount( 3, $ids );
+		foreach ( $post_ids as $commented_post_id ) {
+			$this->assertGreaterThan( 0, $commented_post_id );
+			$stored = get_post( $commented_post_id )->comment_count;
+			wp_update_comment_count_now( $commented_post_id );
+			$this->assertSame( get_post( $commented_post_id )->comment_count, $stored );
+		}
 	}
 
 	/**

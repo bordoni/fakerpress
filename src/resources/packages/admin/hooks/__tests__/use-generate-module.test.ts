@@ -191,6 +191,32 @@ describe( 'useGenerateModule', () => {
 		);
 	} );
 
+	it( 'stops when a capped batch reports no generated or failed items', async () => {
+		mockApiFetch.mockResolvedValue( {
+			success: true,
+			data: {
+				generated: 0,
+				ids: [],
+				links: [],
+				time: 0.1,
+				is_capped: true,
+				offset: 5,
+				total: 10,
+			},
+		} );
+
+		const { result } = renderHook( () => useGenerateModule( 'posts' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 10 } );
+		} );
+
+		expect( mockApiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( result.current.results ).toEqual(
+			expect.objectContaining( { generated: 0, failed: 0 } )
+		);
+	} );
+
 	it( 'sends the first batch total back on later batches so the range is not re-rolled', async () => {
 		mockApiFetch
 			.mockResolvedValueOnce( {

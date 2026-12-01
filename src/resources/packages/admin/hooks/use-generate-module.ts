@@ -143,9 +143,16 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 						response: body,
 					} );
 
-					// Failed items count as done, or a batch where everything fails would repeat forever.
+					// Failed items count as done, or a batch where everything fails would repeat forever;
+					// a batch that reports neither stops the run for the same reason.
 					const attempted = totalGenerated + totalFailed;
-					if ( response.is_capped && response.total > attempted ) {
+					const batchAttempted =
+						( response.generated ?? 0 ) + ( response.failed ?? 0 );
+					if (
+						response.is_capped &&
+						response.total > attempted &&
+						batchAttempted > 0
+					) {
 						total = response.total;
 						offset = attempted;
 						setProgress( {
