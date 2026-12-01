@@ -10,7 +10,9 @@
 
 namespace FakerPress\REST;
 
+use FakerPress\Contracts\Container;
 use FakerPress\Contracts\Service_Provider;
+use FakerPress\Registry;
 
 use function FakerPress\singleton;
 use function FakerPress\make;
@@ -41,6 +43,29 @@ class Controller extends Service_Provider {
 	 * @var Abstract_Endpoint[]
 	 */
 	protected $endpoints = [];
+
+	/**
+	 * Registry the endpoint classes are read from.
+	 *
+	 * @since TBD
+	 *
+	 * @var Registry
+	 */
+	protected Registry $registry;
+
+	/**
+	 * Constructor.
+	 *
+	 * @since TBD
+	 *
+	 * @param Container     $container The FakerPress container.
+	 * @param Registry|null $registry  Registry of modules, pages, endpoints and erase targets.
+	 */
+	public function __construct( Container $container, ?Registry $registry = null ) {
+		parent::__construct( $container );
+
+		$this->registry = $registry ?? make( Registry::class );
+	}
 
 	/**
 	 * Binds and sets up implementations.
@@ -102,35 +127,36 @@ class Controller extends Service_Provider {
 	 */
 	protected function load_endpoints() {
 
+		$endpoint_classes = $this->registry->get_endpoints();
+
 		/**
 		 * Filter the list of REST endpoint classes to load.
 		 *
 		 * @since 0.9.0
+		 * @since TBD The default list comes from the Registry.
 		 *
-		 * @param array $endpoint_classes Array of endpoint class names.
+		 * @param string[] $endpoint_classes Array of endpoint class names.
 		 */
-		$endpoint_classes = apply_filters(
-			'fakerpress_rest_endpoint_classes',
-			[
-				Endpoints\Documentation::class,
-				Endpoints\Posts::class,
-				Endpoints\Users::class,
-				Endpoints\Terms::class,
-				Endpoints\Comments::class,
-				Endpoints\Attachments::class,
-			// Add more endpoint classes here, e.g. FakerPress\REST\Endpoints\Meta.
-			] 
-		);
+		$endpoint_classes = apply_filters( 'fakerpress_rest_endpoint_classes', $endpoint_classes );
 
-		$endpoints = array_map(
+		$endpoint_classes = array_filter(
+			(array) $endpoint_classes,
 			static function ( $endpoint_class ) {
-				return class_exists( $endpoint_class ) ? make( $endpoint_class ) : null;
-			},
-			$endpoint_classes
+				return is_string( $endpoint_class ) && class_exists( $endpoint_class );
+			}
 		);
 
-		// Filter out null values (classes that don't exist).
-		return array_filter( $endpoints );
+		$endpoints = [];
+
+		foreach ( array_unique( $endpoint_classes ) as $endpoint_class ) {
+			if ( ! is_subclass_of( $endpoint_class, Interface_Endpoint::class ) ) {
+				continue;
+			}
+
+			$endpoints[] = make( $endpoint_class );
+		}
+
+		return $endpoints;
 	}
 
 	/**

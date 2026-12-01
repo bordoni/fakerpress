@@ -205,6 +205,26 @@ class Plugin {
 		bind( REST\Endpoints\Users::class, REST\Endpoints\Users::class );
 		bind( REST\Endpoints\Terms::class, REST\Endpoints\Terms::class );
 
+		// Build the list of modules, admin pages, REST endpoints and erase targets.
+		singleton( Registry::class, Registry::class );
+
+		$registry = make( Registry::class );
+		$registry->register_defaults();
+
+		/**
+		 * Fires after FakerPress has registered its built-in modules, admin pages, REST
+		 * endpoints and erase targets, and before any of them is booted.
+		 *
+		 * Add-ons use this to add their own entries to the Registry. The action receives the
+		 * Registry as its only argument; hook it from the add-on main file so it is in place
+		 * before FakerPress boots on `plugins_loaded`.
+		 *
+		 * @since TBD
+		 *
+		 * @param Registry $registry The FakerPress registry.
+		 */
+		do_action( 'fakerpress.register', $registry );
+
 		// Register all the Service Providers.
 		register( Assets::class );
 		register( Hooks::class );
