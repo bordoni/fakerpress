@@ -14,6 +14,8 @@ use FakerPress\Admin\View\Settings_View;
 use FakerPress\Module\Attachment;
 use FakerPress\Module\Comment;
 use FakerPress\Module\Post;
+use FakerPress\Module\Term;
+use FakerPress\Module\User;
 use function FakerPress\make;
 
 /**
@@ -100,21 +102,28 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Erase removes flagged posts, attachments and comments, keeps what the user made, and reports real counts.
+	 * Erase removes every flagged type, keeps what the user made, and reports real counts per type.
 	 *
 	 * @since 0.11.0
 	 *
 	 * @test
 	 */
 	public function it_should_erase_attachments_and_report_counts_per_type(): void {
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+
 		$fake_post       = static::factory()->post->create();
 		$fake_attachment = static::factory()->attachment->create_object( 'fake.png', 0, [ 'post_mime_type' => 'image/png' ] );
 		$fake_comment    = static::factory()->comment->create( [ 'comment_post_ID' => $fake_post ] );
+		$fake_user       = static::factory()->user->create();
+		$fake_term       = $this->create_flagged_term();
 		update_post_meta( $fake_post, Post::get_flag(), 1 );
 		update_post_meta( $fake_attachment, Attachment::get_flag(), 1 );
 		update_comment_meta( $fake_comment, Comment::get_flag(), 1 );
+		update_user_meta( $fake_user, User::get_flag(), 1 );
 		$real_post       = static::factory()->post->create();
 		$real_attachment = static::factory()->attachment->create_object( 'real.png', 0, [ 'post_mime_type' => 'image/png' ] );
+		$real_user       = static::factory()->user->create();
+		$real_term       = static::factory()->category->create();
 
 		$counts = make( Settings_View::class )->erase();
 
@@ -133,23 +142,27 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 					'failed'  => 0,
 				],
 				'terms'       => [
-					'deleted' => 0,
+					'deleted' => 1,
 					'failed'  => 0,
 				],
 				'users'       => [
-					'deleted' => 0,
+					'deleted' => 1,
 					'failed'  => 0,
 				],
 			],
 			$counts
 		);
 		$this->assertNull( get_post( $fake_attachment ) );
+		$this->assertNull( get_term( $fake_term ) );
+		$this->assertFalse( get_userdata( $fake_user ) );
 		$this->assertNotNull( get_post( $real_post ), 'Posts FakerPress did not create stay.' );
 		$this->assertNotNull( get_post( $real_attachment ), 'Attachments FakerPress did not create stay.' );
+		$this->assertNotFalse( get_userdata( $real_user ), 'Users FakerPress did not create stay.' );
+		$this->assertNotNull( get_term( $real_term ), 'Terms FakerPress did not create stay.' );
 	}
 
 	/**
-	 * A deletion WordPress refuses is counted as failed, and the page says so.
+	 * Deletions WordPress refuses, or that return an error, are counted as failed, and the page says so.
 	 *
 	 * @since 0.11.0
 	 *
@@ -159,6 +172,8 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 		$fake_attachment = static::factory()->attachment->create_object( 'fake.png', 0, [ 'post_mime_type' => 'image/png' ] );
 		update_post_meta( $fake_attachment, Attachment::get_flag(), 1 );
 		add_filter( 'pre_delete_attachment', '__return_false' );
+		// A flagged term in a taxonomy that is gone makes `wp_delete_term()` return a WP_Error.
+		update_option( 'fakerpress.module_flag.' . Term::get_slug(), [ 'fp_gone_taxonomy' => [ 999999 ] ] );
 
 		$this->post_erase( wp_create_nonce( Settings_View::get_request_nonce_action() ) );
 		$message = make( Settings_View::class )->parse_request();
@@ -173,13 +188,35 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 				return $queued->type === 'error';
 			}
 		);
-		$this->assertStringContainsString( 'Could not erase 1 attachment.', end( $errors )->html );
+		$this->assertStringContainsString( 'Could not erase 1 attachment and 1 term.', end( $errors )->html );
 		$this->assertSame(
 			[
 				'deleted' => 0,
 				'failed'  => 1,
 			],
 			make( Settings_View::class )->erase()['attachments']
+		);
+	}
+
+	/**
+	 * Create a term through the Term module, which flags it the way generation does.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return int The term ID.
+	 */
+	private function create_flagged_term(): int {
+		$module = new Term();
+
+		return (int) $module->filter_save_response(
+			null,
+			[
+				'name'        => 'FP Erase ' . wp_generate_password( 6, false ),
+				'taxonomy'    => 'category',
+				'description' => '',
+				'parent_term' => 0,
+			],
+			$module
 		);
 	}
 

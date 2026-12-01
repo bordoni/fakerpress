@@ -169,7 +169,7 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 = 0.11.0 &mdash; TBD =
 
-* Fix - Erasing faked data now deletes the attachments FakerPress generated, files included, and the Settings page reports how many items of each type were erased or could not be. Content you made stays.
+* Fix - Erasing faked data now covers generated attachments on their own, files and trashed ones included, and the Settings page reports how many items of each type were erased or could not be, instead of always saying everything is gone. Only items FakerPress flagged are erased.
 
 = 0.10.3 &mdash; 29 of November 2026 =
 

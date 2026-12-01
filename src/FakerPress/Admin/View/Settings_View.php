@@ -10,11 +10,13 @@ namespace FakerPress\Admin\View;
 use FakerPress\Admin;
 use FakerPress\Module\Attachment;
 use FakerPress\Module\Comment;
+use FakerPress\Module\Factory;
 use FakerPress\Module\Post;
 use FakerPress\Module\Term;
 use FakerPress\Module\User;
 use FakerPress\Plugin;
 use function FakerPress\get_request_var;
+use function FakerPress\make;
 
 /**
  * Admin view for the settings page.
@@ -162,13 +164,20 @@ class Settings_View extends Abstract_View {
 	 *
 	 * @since 0.11.0
 	 *
-	 * @return array<string,array{deleted:int,failed:int}> Counts keyed by module slug.
+	 * @return array<string,array{deleted:int,failed:int}> Counts keyed by module slug; modules that are not registered are left out.
 	 */
 	public function erase(): array {
-		$modules = [ Comment::class, Post::class, Attachment::class, Term::class, User::class ];
-		$counts  = [];
+		$slugs  = [ Comment::get_slug(), Post::get_slug(), Attachment::get_slug(), Term::get_slug(), User::get_slug() ];
+		$counts = [];
 
-		foreach ( $modules as $module ) {
+		foreach ( $slugs as $slug ) {
+			// Resolved through the factory so modules removed or replaced with the `fakerpress.modules` filter are respected.
+			$module = make( Factory::class )->get( $slug );
+
+			if ( ! $module ) {
+				continue;
+			}
+
 			$count   = [
 				'deleted' => 0,
 				'failed'  => 0,
@@ -183,7 +192,7 @@ class Settings_View extends Abstract_View {
 				}
 			);
 
-			$counts[ $module::get_slug() ] = $count;
+			$counts[ $slug ] = $count;
 		}
 
 		return $counts;

@@ -77,7 +77,9 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
-	 * Fetches the IDs of every attachment flagged as created by FakerPress.
+	 * Fetches the IDs of every attachment flagged as created by FakerPress, trashed ones included.
+	 *
+	 * @since 0.11.0 Lists trashed attachments too, so erasing removes them and their files.
 	 *
 	 * @param array $args WP_Query arguments that override the defaults.
 	 *
@@ -86,7 +88,7 @@ class Attachment extends Abstract_Module {
 	public static function fetch( array $args = [] ): array {
 		$defaults = [
 			'post_type'      => 'attachment',
-			'post_status'    => 'any',
+			'post_status'    => [ 'any', 'trash' ],
 			'nopaging'       => true, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging.nopaging_nopaging -- Callers need every generated item, not one page (bulk delete, reuse of generated images).
 			'posts_per_page' => -1,
 			'fields'         => 'ids',
