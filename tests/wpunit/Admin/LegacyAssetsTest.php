@@ -95,6 +95,8 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Verify the legacy handles stay registered but no longer enqueue.
 	 *
+	 * @since 0.11.0
+	 *
 	 * @test
 	 */
 	public function it_should_not_enqueue_legacy_assets_by_default(): void {
@@ -114,6 +116,8 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Verify the styles still needed by the React pages keep loading.
 	 *
+	 * @since 0.11.0
+	 *
 	 * @test
 	 */
 	public function it_should_keep_shared_admin_styles(): void {
@@ -125,6 +129,8 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Verify the React bundle still loads on the admin pages.
+	 *
+	 * @since 0.11.0
 	 *
 	 * @test
 	 */
@@ -141,6 +147,8 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Verify third parties can opt the legacy assets back in.
+	 *
+	 * @since 0.11.0
 	 *
 	 * @test
 	 */
@@ -161,6 +169,8 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Verify the opt-in filter only applies on FakerPress pages.
 	 *
+	 * @since 0.11.0
+	 *
 	 * @test
 	 */
 	public function it_should_not_enqueue_legacy_assets_outside_fakerpress_pages(): void {
@@ -173,6 +183,8 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Verify a third party can enqueue a legacy handle even when the gate is off.
+	 *
+	 * @since 0.11.0
 	 *
 	 * @test
 	 */

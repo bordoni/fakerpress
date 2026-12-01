@@ -49,9 +49,9 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 		$_POST    = $this->saved['post'];
 		$_REQUEST = $this->saved['request'];
 
-		if ( $this->saved['method'] === null ) {
-			unset( $_SERVER['REQUEST_METHOD'] );
-		} else {
+		unset( $_SERVER['REQUEST_METHOD'] );
+
+		if ( $this->saved['method'] !== null ) {
 			$_SERVER['REQUEST_METHOD'] = $this->saved['method'];
 		}
 
@@ -60,6 +60,8 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Legacy generator views and the REST resource that replaces each.
+	 *
+	 * @since 0.11.0
 	 *
 	 * @return array<string, array{0: string, 1: string}>
 	 */
@@ -75,6 +77,8 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Verify a nonce-valid legacy POST reports the handler's deprecation.
+	 *
+	 * @since 0.11.0
 	 *
 	 * @test
 	 * @dataProvider legacy_view_provider
@@ -121,6 +125,8 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Verify a plain page load never reaches the legacy handler's notice.
 	 *
+	 * @since 0.11.0
+	 *
 	 * @test
 	 * @dataProvider legacy_view_provider
 	 *
@@ -136,6 +142,8 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Verify loading the legacy Field class reports the file's deprecation.
 	 *
+	 * @since 0.11.0
+	 *
 	 * @test
 	 */
 	public function it_should_deprecate_the_legacy_field_file(): void {
@@ -150,6 +158,8 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Verify the AJAX term search reports its deprecation.
+	 *
+	 * @since 0.11.0
 	 *
 	 * @test
 	 */
@@ -209,6 +219,8 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Verify a term search with a bad nonce is rejected without a deprecation notice.
 	 *
+	 * @since 0.11.0
+	 *
 	 * @test
 	 */
 	public function it_should_not_notice_on_a_rejected_term_search(): void {
@@ -220,6 +232,8 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Verify hooking the legacy field types filter reports its deprecation.
+	 *
+	 * @since 0.11.0
 	 *
 	 * @test
 	 */
