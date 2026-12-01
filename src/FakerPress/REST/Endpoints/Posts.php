@@ -136,7 +136,8 @@ class Posts extends Abstract_Endpoint {
 		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the posts.
-		$results = $module->parse_request( $batch_info['quantity'], $params );
+		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params );
+		$errors  = $this->get_batched_errors( $module );
 
 		$end_time = microtime( true );
 
@@ -145,7 +146,7 @@ class Posts extends Abstract_Endpoint {
 			return $this->error_response(
 				$results->get_error_message(),
 				$results->get_error_code(),
-				400
+				$results->get_error_data()['status'] ?? 400
 			);
 		}
 
@@ -158,13 +159,15 @@ class Posts extends Abstract_Endpoint {
 			$batch_info,
 			$formatted_links,
 			$end_time - $start_time,
-			'post'
+			'post',
+			$errors
 		);
 
 		$message = $this->format_batched_success_message(
 			count( $results ),
 			'post',
-			$batch_info
+			$batch_info,
+			$errors
 		);
 
 		return $this->success_response( $response_data, $message );

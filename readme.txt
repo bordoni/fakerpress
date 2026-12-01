@@ -169,7 +169,19 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 = 0.11.0 &mdash; TBD =
 
+* Feature - New FakerPress > Scramble page replaces the names, emails and author slugs of existing users with realistic fake ones, so a copy of a site can be demoed without exposing them. Logins, passwords, the account running it and users FakerPress generated are left alone, and no email goes to the old addresses. Props @faisalahammad [[#231](https://github.com/bordoni/fakerpress/pull/231)]
+* Security - The legacy generate forms require the same capabilities as the REST API, such as `create_users` to generate users. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - A FakerPress admin URL with an unknown view shows a 404 page instead of a critical error. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - Generated comment author emails and URLs keep their last character. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - The legacy generate forms use the posted quantity again. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - Deleting FakerPress users works outside wp-admin, such as over REST or WP-CLI. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - Translations load from the plugin's own `languages` folder. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - REST routes are registered once, and the module flag filters receive the module class that asked. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - Items that fail to save while generating are now reported, with the reason, next to the ones that were generated (in the REST response and on the admin pages), instead of going missing silently. An error thrown while generating becomes an error response instead of a fatal error, and term and comment counts are updated once per batch. [[#281](https://github.com/bordoni/fakerpress/pull/281)]
 * Fix - The generate REST endpoints accept every list argument as an array or a comma-separated string, and answer invalid input with a 400 error that names the field instead of a server error. [[#278](https://github.com/bordoni/fakerpress/pull/278)]
+* Tweak - FakerPress admin pages no longer load the legacy jQuery UI, Select2 and field scripts the React pages replaced. Add-ons that still need them can turn them back on with the `fakerpress.admin.enqueue_legacy_assets` filter. [[#273](https://github.com/bordoni/fakerpress/pull/273)]
+* Tweak - The legacy field classes (`FakerPress\Field` and `FakerPress\Fields\*`), the `fakerpress.fields` filter, the AJAX term search and the legacy form handlers are deprecated and now raise notices; the field templates are marked deprecated too. All of them will be removed in 0.12. The field factory no longer starts with the plugin, so `fakerpress.fields` only runs when something asks the factory for field types. [[#273](https://github.com/bordoni/fakerpress/pull/273)]
+* Deprecated - `FakerPress\REST\Controller::ensure_rest_routes()` does nothing and will be removed in 0.12. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 
 = 0.10.3 &mdash; 29 of November 2026 =
 

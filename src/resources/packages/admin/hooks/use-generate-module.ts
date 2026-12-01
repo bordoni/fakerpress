@@ -3,6 +3,7 @@ import apiFetch from '@wordpress/api-fetch';
 import type {
 	GenerateBatch,
 	GenerateError,
+	GenerateItemError,
 	GenerateResponse,
 	GenerateResult,
 	GeneratedItem,
@@ -93,9 +94,11 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 			const allIds: number[] = [];
 			const allLinks: ( string | number )[] = [];
 			const allItems: GeneratedItem[] = [];
+			const allErrors: GenerateItemError[] = [];
 			const batches: GenerateBatch[] = [];
 			let listUrl: string | null = null;
 			let totalGenerated = 0;
+			let totalFailed = 0;
 			let totalTime = 0;
 			let offset = 0;
 			// Set from the first capped batch, so later batches don't re-roll the quantity range.
@@ -125,6 +128,8 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 							: ( body as GenerateResponse );
 
 					totalGenerated += response.generated ?? 0;
+					totalFailed += response.failed ?? 0;
+					allErrors.push( ...( response.errors ?? [] ) );
 					totalTime += response.time ?? 0;
 					allIds.push( ...( response.ids ?? [] ) );
 					// Links arrive as a list; older responses keyed them by index, which made batches overwrite each other.
@@ -138,14 +143,20 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 						response: body,
 					} );
 
+					// Failed items count as done, or a batch where everything fails would repeat forever;
+					// a batch that reports neither stops the run for the same reason.
+					const attempted = totalGenerated + totalFailed;
+					const batchAttempted =
+						( response.generated ?? 0 ) + ( response.failed ?? 0 );
 					if (
 						response.is_capped &&
-						response.total > totalGenerated
+						response.total > attempted &&
+						batchAttempted > 0
 					) {
 						total = response.total;
-						offset = totalGenerated;
+						offset = attempted;
 						setProgress( {
-							current: totalGenerated,
+							current: attempted,
 							total: response.total,
 						} );
 					} else {
@@ -155,6 +166,8 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 
 				setResults( {
 					generated: totalGenerated,
+					failed: totalFailed,
+					errors: allErrors,
 					ids: allIds,
 					links: allLinks,
 					time: totalTime,

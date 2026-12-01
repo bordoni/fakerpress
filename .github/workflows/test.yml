@@ -35,6 +35,36 @@ jobs:
       - name: Run PHPCS
         run: vendor/bin/phpcs --extensions=php
 
+  phpstan:
+    name: PHPStan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-scripts --prefer-dist --no-progress
+        env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ secrets.GITHUB_TOKEN }}"}}'
+
+      # PHPStan reads the prefixed third-party classes, so build them (same as the WPUnit job).
+      - name: Prefix dependencies with Strauss
+        run: |
+          composer config --global --unset github-oauth.github.com 2>/dev/null || true
+          composer strauss
+        env:
+          COMPOSER_AUTH: '{}'
+
+      - name: Run PHPStan
+        run: composer analyse:php -- --no-progress --error-format=github
+
   tests-php:
     name: WPUnit (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest

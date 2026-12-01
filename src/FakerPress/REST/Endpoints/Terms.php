@@ -249,12 +249,13 @@ class Terms extends Abstract_Endpoint {
 		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the terms.
-		$results = $module->parse_request( $batch_info['quantity'], $params );
+		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params );
+		$errors  = $this->get_batched_errors( $module );
 
 		$end_time = microtime( true );
 
-		// Handle empty results.
-		if ( empty( $results ) ) {
+		// Handle empty results; failed items are reported in the response instead.
+		if ( empty( $results ) && empty( $errors ) ) {
 			return $this->error_response(
 				__( 'Failed to generate terms. No results were returned.', 'fakerpress' ),
 				'generation_failed',
@@ -267,7 +268,7 @@ class Terms extends Abstract_Endpoint {
 			return $this->error_response(
 				$results->get_error_message(),
 				$results->get_error_code(),
-				400
+				$results->get_error_data()['status'] ?? 400
 			);
 		}
 
@@ -280,13 +281,15 @@ class Terms extends Abstract_Endpoint {
 			$batch_info,
 			$formatted_links,
 			$end_time - $start_time,
-			'term'
+			'term',
+			$errors
 		);
 
 		$message = $this->format_batched_success_message(
 			count( $results ),
 			'term',
-			$batch_info
+			$batch_info,
+			$errors
 		);
 
 		return $this->success_response( $response_data, $message );

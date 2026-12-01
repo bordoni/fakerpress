@@ -116,6 +116,8 @@ src/
 | `vendor/bin/codecept run wpunit` | Run WPUnit tests directly |
 | `composer lint:php` | Run PHPCS code standards checks |
 | `composer lint:php:fix` | Auto-fix PHPCS violations with PHPCBF |
+| `composer analyse:php` | Run PHPStan (level 5, WordPress stubs) against `phpstan-baseline.neon` |
+| `composer analyse:php:baseline` | Regenerate `phpstan-baseline.neon` |
 
 ### Test Directory Structure
 
@@ -220,3 +222,28 @@ Key rules enforced by `phpcs.xml` (WordPress + StellarWP + VIP-Go):
 Run `composer lint:php -- <file>` to check a single file. Run `composer lint:php:fix -- <file>` to auto-fix.
 
 When making changes to PHP files, run `composer lint:php -- <changed-files>` against only the files you touched before considering the task done. Do NOT run PHPCS against the entire codebase.
+
+PHPCS only scans the directories listed as `<file>` in `phpcs.xml` (`fakerpress.php`, `src/FakerPress/`, `src/functions/`, `src/templates/`). A new top-level PHP directory has to be added there.
+
+### PHPStan — Static Analysis
+
+`composer analyse:php` runs PHPStan at level 5 with `szepeviktor/phpstan-wordpress` (config: `phpstan.neon.dist`). CI runs it on every pull request. It needs `vendor/prefixed/`, so run `composer install` (or `composer strauss`) first.
+
+- **The baseline only shrinks.** `phpstan-baseline.neon` lists the errors that existed when PHPStan was added. New code must not add to it: fix the error instead.
+- **When you fix a baselined error**, PHPStan reports the now-unmatched baseline entry. Run `composer analyse:php:baseline` and commit the smaller baseline with the fix.
+- **Never regenerate the baseline to hide a new error.** Use an inline `@phpstan-ignore <identifier>` with a reason only when PHPStan is provably wrong.
+- The deprecated `Field.php`, `Fields/` and `src/templates/fields/` are excluded from analysis; they are scheduled for removal.
+
+### Rules for New and Touched PHP Code
+
+These apply to code you add or change. Existing code is not rewritten just to follow them, but a method you touch should move toward them.
+
+- **PHP 8.1 compatible.** Enums, `readonly` properties, `never`, first-class callables and `new` in initializers are fine. Not allowed: `readonly` classes, typed class constants, standalone `true`/`null`/`false` types, DNF types, `#[\Override]`, or anything else from PHP 8.2+.
+- **Constructor injection.** A class receives its collaborators as constructor parameters and the container (`make()`, `singleton()`) builds it. Do not call `make()` or `new` on a service from inside a method, and do not add new static state.
+- **Typed value objects.** Data that crosses a boundary (request parameters, generation settings, results) travels as a small class with typed properties, not as a loose array whose keys every caller has to know. Validate once, when the object is built.
+- **No option reads deep inside services.** `get_option()` and `get_user_meta()` belong at the edge (the REST endpoint, the admin view, the service provider), and the value is passed in. A service that needs a setting gets it through its constructor or as a parameter, so it can be tested without touching the database.
+- **Typed exceptions, mapped to `WP_Error` only at REST.** Services throw a specific exception class (under `FakerPress\Exceptions\`) and never build a `WP_Error`. The REST endpoint catches it and turns it into a `WP_Error` with the right status code. Never let a raw `\Exception` reach the user.
+- **Typed signatures.** Parameter and return types on every new method, nullable types written out (`?int`), and keep docblock types in line with the native ones so PHPStan can trust both.
+- **REST endpoints declare a full `args` schema** (type, enum, minimum/maximum, `sanitize_callback`/`validate_callback` where the type alone is not enough) and read only the validated request values.
+- **Escape on output, sanitize on input** — as in the PHPCS rules above.
+- **Tests for every behavior change** in `tests/wpunit/`, next to the code's area (`Module/`, `REST/`, `Admin/`, `Provider/`).
