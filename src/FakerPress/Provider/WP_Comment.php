@@ -197,7 +197,7 @@ class WP_Comment extends Base {
 	/**
 	 * Returns the author email, generating one when none is given.
 	 *
-	 * The generated address has its last character removed.
+	 * @since 0.11.0 Keeps the last character of the generated address.
 	 *
 	 * @param string|null $author_email Email to use as is; null generates one.
 	 *
@@ -206,7 +206,6 @@ class WP_Comment extends Base {
 	public function comment_author_email( $author_email = null ) {
 		if ( is_null( $author_email ) ) {
 			$author_email = $this->generator->safeEmail();
-			$author_email = substr( $author_email, 0, strlen( $author_email ) - 1 );
 		}
 
 		return $author_email;
@@ -215,7 +214,7 @@ class WP_Comment extends Base {
 	/**
 	 * Returns the author URL, generating one when none is given.
 	 *
-	 * The generated URL has its last character removed.
+	 * @since 0.11.0 Keeps the last character of the generated URL.
 	 *
 	 * @param string|null $author_url URL to use as is; null generates one.
 	 *
@@ -224,7 +223,6 @@ class WP_Comment extends Base {
 	public function comment_author_url( $author_url = null ) {
 		if ( is_null( $author_url ) ) {
 			$author_url = $this->generator->url();
-			$author_url = substr( $author_url, 0, strlen( $author_url ) - 1 );
 		}
 
 		return $author_url;

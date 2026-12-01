@@ -12,6 +12,7 @@ const PAGE_COMPONENTS: Record<
 	comments: lazy( () => import( './pages/comments' ) ),
 	attachments: lazy( () => import( './pages/attachments' ) ),
 	posts: lazy( () => import( './pages/posts' ) ),
+	error: lazy( () => import( './pages/error' ) ),
 };
 
 function App( { page }: { page: string } ) {
