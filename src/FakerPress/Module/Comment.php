@@ -178,9 +178,9 @@ class Comment extends Abstract_Module {
 
 		$comment_content_size      = get( $request, 'content_size', [ 1, 5 ] );
 		$comment_content_use_html  = is_truthy( get( $request, 'use_html', 'off' ) );
-		$comment_content_html_tags = array_map( 'trim', explode( ',', get( $request, 'html_tags' ) ) );
-		$comment_type              = array_map( 'trim', explode( ',', get( $request, 'type' ) ) );
-		$post_types                = array_map( 'trim', explode( ',', get( $request, 'post_types' ) ) );
+		$comment_content_html_tags = array_map( 'trim', explode( ',', get( $request, 'html_tags', '' ) ) );
+		$comment_type              = array_map( 'trim', explode( ',', get( $request, 'type', '' ) ) );
+		$post_types                = array_map( 'trim', explode( ',', get( $request, 'post_types', '' ) ) );
 
 		$min_date = get( $request, [ 'interval_date', 'min' ] );
 		$max_date = get( $request, [ 'interval_date', 'max' ] );

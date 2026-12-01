@@ -151,7 +151,7 @@ class Term extends Abstract_Module {
 		$name_size = get( $request, 'size' );
 
 		// Fetch taxonomies.
-		$taxonomies = get( $request, 'taxonomies' );
+		$taxonomies = get( $request, 'taxonomies', '' );
 		$taxonomies = array_map( 'trim', explode( ',', $taxonomies ) );
 		$taxonomies = array_intersect( get_taxonomies( [ 'public' => true ] ), $taxonomies );
 

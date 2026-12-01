@@ -86,7 +86,8 @@ class Users extends Abstract_Endpoint {
 			return $this->error_response(
 				$validation->get_error_message(),
 				$validation->get_error_code(),
-				400
+				400,
+				$validation->get_error_data()
 			);
 		}
 
@@ -96,13 +97,10 @@ class Users extends Abstract_Endpoint {
 		// Translate REST params to module format.
 		// The admin form posts `roles` (plural, the same key the module reads); the public
 		// REST schema also exposes a singular `role` alias. Accept whichever arrived and
-		// normalise to the comma-joined string the User module expects.
+		// sanitize_request() already joined the plural list into the string the User module expects.
 		$roles_value = $params['roles'] ?? $params['role'] ?? null;
 		if ( null !== $roles_value ) {
-			if ( is_array( $roles_value ) ) {
-				$roles_value = implode( ',', array_map( 'sanitize_key', array_map( 'strval', $roles_value ) ) );
-			}
-			$params['roles'] = sanitize_text_field( (string) $roles_value );
+			$params['roles'] = implode( ',', array_map( 'sanitize_key', explode( ',', (string) $roles_value ) ) );
 			unset( $params['role'] );
 		}
 
@@ -172,7 +170,6 @@ class Users extends Abstract_Endpoint {
 	}
 
 
-
 	/**
 	 * Get endpoint arguments for validation.
 	 *
@@ -183,17 +180,18 @@ class Users extends Abstract_Endpoint {
 	protected function get_endpoint_args(): array {
 		return array_merge(
 			[
-				'quantity' => [
+				'quantity'  => [
 					'description'       => __( 'Number of users to generate.', 'fakerpress' ),
 					'type'              => 'integer',
 					'minimum'           => 1,
-					'maximum'           => 1000,
 					'default'           => null,
+					// absint() alone would turn -5 or "5abc" into a valid count; validate the raw value first.
+					'validate_callback' => 'rest_validate_request_arg',
 					'sanitize_callback' => function ( $value ) {
 						return null === $value ? null : absint( $value );
 					},
 				],
-				'qty'      => [
+				'qty'       => [
 					'description' => __( 'Quantity range with min/max values.', 'fakerpress' ),
 					'type'        => 'object',
 					'properties'  => [
@@ -207,35 +205,19 @@ class Users extends Abstract_Endpoint {
 						],
 					],
 				],
-				'roles'    => [
-					'description' => __( 'User roles to sample from. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ),
-					'type'        => [ 'array', 'string' ],
-					'items'       => [
-						'type' => 'string',
-					],
-				],
-				'role'     => [
+				'roles'     => $this->get_list_arg( __( 'User roles to sample from. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
+				'html_tags' => $this->get_list_arg( __( 'HTML tags to use in the description when use_html is on. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'role'      => [
 					'description' => __( 'Deprecated singular alias for roles — accepts a single role slug.', 'fakerpress' ),
 					'type'        => 'string',
 				],
-				'meta'     => [
+				'meta'      => [
 					'description' => __( 'Meta data to assign to generated users.', 'fakerpress' ),
 					'type'        => 'object',
 				],
 			],
 			$this->get_batching_args()
 		);
-	}
-
-	/**
-	 * Get the schema for request parameters.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @return array
-	 */
-	public function get_request_schema() {
-		return [];
 	}
 
 	/**
