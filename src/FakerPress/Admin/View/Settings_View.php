@@ -16,7 +16,6 @@ use FakerPress\Module\Term;
 use FakerPress\Module\User;
 use FakerPress\Plugin;
 use function FakerPress\get_request_var;
-use function FakerPress\make;
 
 /**
  * Admin view for the settings page.
@@ -26,6 +25,26 @@ use function FakerPress\make;
  * @package FakerPress\Admin\View
  */
 class Settings_View extends Abstract_View {
+	/**
+	 * Resolves the modules erase walks, so ones removed or replaced with the `fakerpress.modules` filter are respected.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @var Factory
+	 */
+	protected Factory $modules;
+
+	/**
+	 * Builds the view.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param Factory $modules The module factory.
+	 */
+	public function __construct( Factory $modules ) {
+		$this->modules = $modules;
+	}
+
 	/**
 	 * @inheritDoc
 	 */
@@ -171,8 +190,7 @@ class Settings_View extends Abstract_View {
 		$counts = [];
 
 		foreach ( $slugs as $slug ) {
-			// Resolved through the factory so modules removed or replaced with the `fakerpress.modules` filter are respected.
-			$module = make( Factory::class )->get( $slug );
+			$module = $this->modules->get( $slug );
 
 			if ( ! $module ) {
 				continue;

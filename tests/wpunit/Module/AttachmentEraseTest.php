@@ -182,5 +182,17 @@ class AttachmentEraseTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertFalse( Attachment::delete( $zero_id ) );
 		$this->assertNotNull( get_comment( $zero_comment ) );
+
+		// Default comment queries leave out notes, but deleting the attachment would delete them too.
+		$note_id = $this->create_attachment( true );
+		$note    = static::factory()->comment->create(
+			[
+				'comment_post_ID' => $note_id,
+				'comment_type'    => 'note',
+			]
+		);
+
+		$this->assertFalse( Attachment::delete( $note_id ) );
+		$this->assertNotNull( get_comment( $note ), 'A note a person wrote stays.' );
 	}
 }

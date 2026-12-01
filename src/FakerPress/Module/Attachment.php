@@ -152,6 +152,7 @@ class Attachment extends Abstract_Module {
 			[
 				'post_id' => $item->ID,
 				'status'  => 'any',
+				'type'    => 'all', // Default queries leave out notes (WP 6.9+), which deleting the attachment would take too.
 				'fields'  => 'ids',
 			]
 		);
