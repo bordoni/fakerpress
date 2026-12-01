@@ -302,7 +302,7 @@ class Posts extends Abstract_Endpoint {
 				'success' => [
 					'type'        => 'boolean',
 					'description' => __( 'Indicates if the generation was successful.', 'fakerpress' ),
-					'example'     => true,
+					'examples'    => [ true ],
 				],
 				'data'    => [
 					'$ref' => '#/components/schemas/GenerationResult',
@@ -310,7 +310,7 @@ class Posts extends Abstract_Endpoint {
 				'message' => [
 					'type'        => 'string',
 					'description' => 'Success message.',
-					'example'     => __( 'Successfully generated 10 posts.', 'fakerpress' ),
+					'examples'    => [ __( 'Successfully generated 10 posts.', 'fakerpress' ) ],
 				],
 			],
 			'required'   => [ 'success', 'data' ],

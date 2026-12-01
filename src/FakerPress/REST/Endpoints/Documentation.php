@@ -124,7 +124,7 @@ class Documentation extends Abstract_Endpoint {
 				'success' => [
 					'type'        => 'boolean',
 					'description' => __( 'Indicates if the request was successful.', 'fakerpress' ),
-					'example'     => true,
+					'examples'    => [ true ],
 				],
 				'data'    => [
 					'type'        => 'object',
@@ -133,7 +133,7 @@ class Documentation extends Abstract_Endpoint {
 						'openapi' => [
 							'type'        => 'string',
 							'description' => __( 'OpenAPI version.', 'fakerpress' ),
-							'example'     => '3.1.0',
+							'examples'    => [ '3.1.0' ],
 						],
 						'info'    => [
 							'type'        => 'object',
@@ -148,7 +148,7 @@ class Documentation extends Abstract_Endpoint {
 				'message' => [
 					'type'        => 'string',
 					'description' => __( 'Success message.', 'fakerpress' ),
-					'example'     => __( 'API documentation retrieved successfully.', 'fakerpress' ),
+					'examples'    => [ __( 'API documentation retrieved successfully.', 'fakerpress' ) ],
 				],
 			],
 			'required'   => [ 'success', 'data' ],

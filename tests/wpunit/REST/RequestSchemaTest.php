@@ -360,6 +360,10 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $error );
 		$this->assertArrayHasKey( 'post_types', $error->get_error_data()['params'] );
+
+		$schema = $endpoint->get_request_schema();
+		$this->assertSame( [ 'post_types' ], $schema['required'], 'JSON Schema lists required properties on the object.' );
+		$this->assertArrayNotHasKey( 'required', $schema['properties']['post_types'] );
 	}
 
 	/**
@@ -571,6 +575,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertArrayNotHasKey( 'sanitize_callback', $quantity );
 		$this->assertArrayNotHasKey( 'required', $quantity, 'An optional arg is not marked required.' );
 		$this->assertArrayNotHasKey( 'default', $quantity, 'A null default is left out.' );
+		$this->assertSame( [ 'publish' ], make( Posts::class )->get_request_schema()['properties']['post_status']['examples'] );
 		$this->assertSame( 1, $quantity['minimum'] );
 	}
 
