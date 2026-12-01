@@ -94,7 +94,13 @@ class Comment_View extends Abstract_View {
 		}
 
 		// After this point we are safe to say that we have a good POST request.
-		$results = (array) make( Comment::class )->parse_request( null, get_request_var( Plugin::$slug, [] ) );
+		$results = make( Comment::class )->parse_request( $this->get_request_qty(), get_request_var( Plugin::$slug, [] ) );
+
+		if ( is_wp_error( $results ) ) {
+			return Admin::add_message( $results->get_error_message(), 'error' );
+		}
+
+		$results = (array) $results;
 
 		if ( ! empty( $results ) ) {
 			return Admin::add_message(

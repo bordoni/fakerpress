@@ -10,6 +10,7 @@ namespace FakerPress\Admin\View;
 use FakerPress\Admin\Menu;
 use FakerPress\Plugin;
 use FakerPress\Template;
+use FakerPress\Utils;
 use function FakerPress\get_request_var;
 use function FakerPress\is_post_request;
 use function FakerPress\make;
@@ -246,6 +247,17 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 */
 	protected function get_page_data(): array {
 		return [];
+	}
+
+	/**
+	 * Gets how many items the posted request asks for, from its `qty` range.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return int The quantity, 0 when the request has none.
+	 */
+	protected function get_request_qty(): int {
+		return make( Utils::class )->get_qty_from_range( get_request_var( [ Plugin::$slug, 'qty' ] ) );
 	}
 
 	/**

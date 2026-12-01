@@ -91,11 +91,15 @@ class Term_View extends Abstract_View {
 		}
 
 		// After this point we are safe to say that we have a good POST request.
-		$results = (array) make( Term::class )->parse_request( null, get_request_var( Plugin::$slug, [] ) );
+		$results = make( Term::class )->parse_request( $this->get_request_qty(), get_request_var( Plugin::$slug, [] ) );
 
-		if ( is_string( $results ) ) {
-			return Admin::add_message( $results, 'error' );
-		} else {
+		if ( is_wp_error( $results ) ) {
+			return Admin::add_message( $results->get_error_message(), 'error' );
+		}
+
+		$results = (array) $results;
+
+		if ( ! empty( $results ) ) {
 			return Admin::add_message(
 				sprintf(
 					/* translators: 1: Number of items created, 2: Item type label (singular or plural), 3: Comma-separated links to the new items. */
