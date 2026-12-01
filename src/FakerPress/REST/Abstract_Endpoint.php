@@ -148,7 +148,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 		foreach ( $this->get_request_schema()['properties'] ?? [] as $param => $schema ) {
 			$value = $request->get_param( $param );
 
-			if ( null === $value ) {
+			if ( $value === null ) {
 				if ( ! empty( $schema['required'] ) ) {
 					$errors[ $param ] = sprintf(
 						/* translators: %s: parameter name */
@@ -276,7 +276,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @return bool
 	 */
 	protected function is_list_schema( array $schema ): bool {
-		return [ 'array', 'string' ] === ( $schema['type'] ?? null );
+		return ( $schema['type'] ?? null ) === [ 'array', 'string' ];
 	}
 
 	/**
@@ -624,7 +624,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 					'summary'     => $method_config['summary'] ?? '',
 					'description' => $method_config['description'] ?? '',
 					// The request schema goes in requestBody for these methods; listing it as parameters too would duplicate it.
-					'parameters'  => in_array( $method, [ 'POST', 'PUT', 'PATCH' ], true ) ? [] : $this->build_openapi_parameters(),
+					'parameters'  => in_array( $method, [ 'POST', 'PUT', 'PATCH' ], true ) ? [] : $this->build_openapi_parameters( $method_config['args'] ?? [] ),
 					'responses'   => $this->build_openapi_responses(),
 					'tags'        => $this->get_tags(),
 				];
@@ -656,14 +656,29 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	}
 
 	/**
-	 * Build OpenAPI parameters schema.
+	 * Build the OpenAPI query parameters for a route from its args.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.0 Takes the route's args and returns OpenAPI Parameter Objects.
+	 *
+	 * @param array $args The route's registered args.
 	 *
 	 * @return array
 	 */
-	protected function build_openapi_parameters() {
-		return $this->get_request_schema()['properties'] ?? [];
+	protected function build_openapi_parameters( array $args = [] ) {
+		$parameters = [];
+
+		foreach ( $args as $name => $arg ) {
+			$parameters[] = [
+				'name'        => $name,
+				'in'          => 'query',
+				'description' => $arg['description'] ?? '',
+				'required'    => ! empty( $arg['required'] ),
+				'schema'      => array_intersect_key( $arg, array_flip( [ 'type', 'items', 'enum', 'minimum', 'maximum', 'default' ] ) ),
+			];
+		}
+
+		return $parameters;
 	}
 
 	/**

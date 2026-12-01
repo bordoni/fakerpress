@@ -309,6 +309,8 @@ class Terms extends Abstract_Endpoint {
 					'type'              => 'integer',
 					'minimum'           => 1,
 					'default'           => null,
+					// absint() alone would turn -5 or "5abc" into a valid count; validate the raw value first.
+					'validate_callback' => 'rest_validate_request_arg',
 					'sanitize_callback' => function ( $value ) {
 						return null === $value ? null : absint( $value );
 					},

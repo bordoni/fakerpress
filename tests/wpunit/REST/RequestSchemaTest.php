@@ -303,15 +303,17 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A quantity WordPress does not validate itself (it has its own sanitize callback) still gets a field error.
+	 * A quantity that absint() would coerce into a valid count is a field error, not a generation.
 	 *
 	 * @test
 	 */
-	public function it_should_reject_a_non_numeric_quantity_with_a_field_error(): void {
-		$response = $this->generate( 'posts', [ 'quantity' => 'abc' ] );
+	public function it_should_reject_an_invalid_quantity_with_a_field_error(): void {
+		foreach ( [ 'abc', -5, '5abc', 1.5, true, [ 1 ], 0 ] as $quantity ) {
+			$response = $this->generate( 'posts', [ 'quantity' => $quantity ] );
 
-		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
-		$this->assertArrayHasKey( 'quantity', $response->get_data()['data']['params'] );
+			$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+			$this->assertArrayHasKey( 'quantity', $response->get_data()['data']['params'], wp_json_encode( $quantity ) );
+		}
 	}
 
 	/**
@@ -389,11 +391,43 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * The Term module no longer passes null to explode() when no taxonomies are given.
+	 * A GET route documents its own args as query parameters, not the generate schema.
 	 *
 	 * @test
 	 */
-	public function it_should_generate_terms_without_taxonomies_without_deprecations(): void {
+	public function it_should_document_a_get_route_with_its_own_query_parameters(): void {
+		$parameters = make( Terms::class )->get_openapi_schema()['/terms/search']['get']['parameters'];
+		$names      = wp_list_pluck( $parameters, 'name' );
+
+		$this->assertContains( 'search', $names );
+		$this->assertContains( 'page', $names );
+		$this->assertNotContains( 'quantity', $names );
+		$this->assertSame( 'query', $parameters[0]['in'] );
+	}
+
+	/**
+	 * Modules that read lists with explode(), as [ module ].
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function list_modules_provider(): array {
+		return [
+			'terms'    => [ 'terms' ],
+			'comments' => [ 'comments' ],
+		];
+	}
+
+	/**
+	 * The Term and Comment modules no longer pass null to explode() when a list is left out.
+	 *
+	 * @test
+	 * @dataProvider list_modules_provider
+	 *
+	 * @param string $module The module to generate with an empty request.
+	 */
+	public function it_should_generate_without_lists_without_deprecations( string $module ): void {
 		$deprecations = [];
 		set_error_handler(
 			static function ( int $errno, string $message ) use ( &$deprecations ): bool {
@@ -404,7 +438,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 		);
 
 		try {
-			$ids = make( Factory::class )->get( 'terms' )->parse_request( 1, [] );
+			$ids = make( Factory::class )->get( $module )->parse_request( 1, [] );
 		} finally {
 			restore_error_handler();
 		}
