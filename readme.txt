@@ -167,6 +167,10 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 == Changelog ==
 
+= 0.11.2 &mdash; TBD =
+
+* Enhancement - Generating items runs through one service that the REST endpoints, WP-CLI commands, add-ons and tests can call, so the generate endpoints no longer load the admin views. The response includes the run ID when the caller sends one.
+
 = 0.11.0 &mdash; TBD =
 
 * Security - The legacy generate forms require the same capabilities as the REST API, such as `create_users` to generate users. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
@@ -177,6 +181,8 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 * Fix - Translations load from the plugin's own `languages` folder. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - REST routes are registered once, and the module flag filters receive the module class that asked. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Deprecated - `FakerPress\REST\Controller::ensure_rest_routes()` does nothing and will be removed in 0.12. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
+* Fix - Items that fail to save while generating are now reported, with the reason, next to the ones that were generated (in the REST response and on the admin pages), instead of going missing silently. An error thrown while generating becomes an error response instead of a fatal error, and term and comment counts are updated once per batch.
+* Fix - The generate REST endpoints accept every list argument as an array or a comma-separated string, and answer invalid input with a 400 error that names the field instead of a server error. [[#278](https://github.com/bordoni/fakerpress/pull/278)]
 
 = 0.10.3 &mdash; 29 of November 2026 =
 

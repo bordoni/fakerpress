@@ -10,15 +10,12 @@
 
 namespace FakerPress\REST\Endpoints;
 
+use FakerPress\Generation\Generation_Service;
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Traits\Handles_Batching;
-use FakerPress\Module\Factory;
-use FakerPress\Admin\View\Factory as View_Factory;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
-
-use function FakerPress\make;
 
 /**
  * Class Terms
@@ -29,6 +26,17 @@ use function FakerPress\make;
  */
 class Terms extends Abstract_Endpoint {
 	use Handles_Batching;
+
+	/**
+	 * Builds the endpoint.
+	 *
+	 * @since 0.11.2
+	 *
+	 * @param Generation_Service $generation_service The service that runs the generation.
+	 */
+	public function __construct( Generation_Service $generation_service ) {
+		$this->generation_service = $generation_service;
+	}
 
 	/**
 	 * The base route for this endpoint.
@@ -193,15 +201,14 @@ class Terms extends Abstract_Endpoint {
 	 * @return WP_REST_Response
 	 */
 	public function generate_terms( $request ) {
-		$start_time = microtime( true );
-
 		// Validate the request.
 		$validation = $this->validate_request( $request );
 		if ( is_wp_error( $validation ) ) {
 			return $this->error_response(
 				$validation->get_error_message(),
 				$validation->get_error_code(),
-				400
+				400,
+				$validation->get_error_data()
 			);
 		}
 
@@ -216,47 +223,32 @@ class Terms extends Abstract_Endpoint {
 		// `category`. See https://github.com/bordoni/fakerpress/issues/218.
 		$taxonomies_value = $params['taxonomies'] ?? $params['taxonomy'] ?? null;
 		if ( null !== $taxonomies_value ) {
-			if ( is_array( $taxonomies_value ) ) {
-				$taxonomies_value = implode( ',', array_map( 'sanitize_key', array_map( 'strval', $taxonomies_value ) ) );
-			}
-			$params['taxonomies'] = sanitize_text_field( (string) $taxonomies_value );
+			$params['taxonomies'] = implode( ',', array_map( 'sanitize_key', explode( ',', (string) $taxonomies_value ) ) );
 			unset( $params['taxonomy'] );
 		}
 
-		// Get the module.
-		$module = make( Factory::class )->get( 'terms' );
-		if ( empty( $module ) ) {
-			return $this->error_response(
-				__( 'Terms module not found.', 'fakerpress' ),
-				'module_not_found',
-				404
-			);
-		}
-
 		// Check module-specific permissions.
-		$permission_required = $module::get_permission_required();
-		if ( ! current_user_can( $permission_required ) ) {
+		$permission_error = $this->get_generation_permission_error( 'term' );
+		if ( null !== $permission_error ) {
 			return $this->error_response(
-				sprintf(
-					/* translators: %s: Name of the WordPress capability the current user is missing. */
-					__( 'Your user needs the "%s" permission to generate terms.', 'fakerpress' ),
-					$permission_required
-				),
-				'insufficient_permissions',
-				403
+				$permission_error->get_error_message(),
+				$permission_error->get_error_code(),
+				$permission_error->get_error_data()['status'] ?? 400
 			);
 		}
-
-		// Calculate quantity with batching support.
-		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the terms.
-		$results = $module->parse_request( $batch_info['quantity'], $params );
+		$result = $this->run_generation( 'term', $params );
+		if ( is_wp_error( $result ) ) {
+			return $this->error_response(
+				$result->get_error_message(),
+				$result->get_error_code(),
+				$result->get_error_data()['status'] ?? 400
+			);
+		}
 
-		$end_time = microtime( true );
-
-		// Handle empty results.
-		if ( empty( $results ) ) {
+		// Handle empty results; failed items are reported in the response instead.
+		if ( 0 === $result->get_generated() && 0 === $result->get_failed() ) {
 			return $this->error_response(
 				__( 'Failed to generate terms. No results were returned.', 'fakerpress' ),
 				'generation_failed',
@@ -264,36 +256,11 @@ class Terms extends Abstract_Endpoint {
 			);
 		}
 
-		// Handle WP Error.
-		if ( is_wp_error( $results ) ) {
-			return $this->error_response(
-				$results->get_error_message(),
-				$results->get_error_code(),
-				400
-			);
-		}
-
-		// Format the response.
-		$view            = make( View_Factory::class )->get( 'terms' );
-		$formatted_links = array_map( [ $view, 'format_link' ], $results );
-
-		$response_data = $this->build_batched_response_data(
-			$results,
-			$batch_info,
-			$formatted_links,
-			$end_time - $start_time,
-			'term'
+		return $this->success_response(
+			$this->build_batched_response_data( $result, 'term' ),
+			$this->format_batched_success_message( $result, 'term' )
 		);
-
-		$message = $this->format_batched_success_message(
-			count( $results ),
-			'term',
-			$batch_info
-		);
-
-		return $this->success_response( $response_data, $message );
 	}
-
 
 
 	/**
@@ -310,8 +277,9 @@ class Terms extends Abstract_Endpoint {
 					'description'       => __( 'Number of terms to generate.', 'fakerpress' ),
 					'type'              => 'integer',
 					'minimum'           => 1,
-					'maximum'           => 1000,
 					'default'           => null,
+					// absint() alone would turn -5 or "5abc" into a valid count; validate the raw value first.
+					'validate_callback' => 'rest_validate_request_arg',
 					'sanitize_callback' => function ( $value ) {
 						return null === $value ? null : absint( $value );
 					},
@@ -330,13 +298,7 @@ class Terms extends Abstract_Endpoint {
 						],
 					],
 				],
-				'taxonomies' => [
-					'description' => __( 'Taxonomies to generate terms for. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ),
-					'type'        => [ 'array', 'string' ],
-					'items'       => [
-						'type' => 'string',
-					],
-				],
+				'taxonomies' => $this->get_list_arg( __( 'Taxonomies to generate terms for. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
 				'taxonomy'   => [
 					'description' => __( 'Deprecated singular alias for taxonomies — accepts a single taxonomy slug.', 'fakerpress' ),
 					'type'        => 'string',
@@ -348,17 +310,6 @@ class Terms extends Abstract_Endpoint {
 			],
 			$this->get_batching_args()
 		);
-	}
-
-	/**
-	 * Get the schema for request parameters.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @return array
-	 */
-	public function get_request_schema() {
-		return [];
 	}
 
 	/**

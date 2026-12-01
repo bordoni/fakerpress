@@ -17,7 +17,7 @@ use function FakerPress\is_truthy;
 /**
  * Generates comments with the WP_Comment provider, flags them as FakerPress content and adds their meta.
  */
-class Comment extends Abstract_Module {
+class Comment extends Abstract_Module implements Interface_Generatable_Module {
 	/**
 	 * Faker providers this module needs besides the WP_Comment provider.
 	 *
@@ -130,13 +130,23 @@ class Comment extends Abstract_Module {
 	 * @param array           $data     Generated comment fields for `wp_insert_comment()`.
 	 * @param Abstract_Module $module   Module being saved.
 	 *
-	 * @return int|false The new comment ID, or false when the insert failed.
+	 * @since 0.11.0 Returns a WP_Error instead of false when the insert failed.
+	 *
+	 * @return int|WP_Error The new comment ID, or the error when the insert failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
+		global $wpdb;
+
+		// wpdb can fail an insert without flushing, so an older query's error would otherwise be reported.
+		$wpdb->flush();
 		$comment_id = wp_insert_comment( $data );
 
+		// wp_insert_comment() has no WP_Error mode, it only returns false when the database insert fails.
 		if ( ! is_numeric( $comment_id ) ) {
-			return false;
+			return new WP_Error(
+				'fakerpress_comment_insert_failed',
+				$wpdb->last_error ? $wpdb->last_error : __( 'The comment could not be saved to the database.', 'fakerpress' )
+			);
 		}
 
 		// Flag the Object as FakerPress.
@@ -155,18 +165,22 @@ class Comment extends Abstract_Module {
 	 * @param int   $qty     The quantity of comments to generate.
 	 * @param array $request The request data.
 	 *
+	 * @since 0.11.0 Comments that fail to save are left out and their errors kept, see `get_errors()`.
+	 *
 	 * @return array|WP_Error IDs of the created comments, or a WP_Error when the quantity is below one.
 	 */
-	public function parse_request( int $qty, array $request = [] ) {
+	public function parse_request( int $qty, array $request = [] ): array|WP_Error {
+		$this->errors = [];
+
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {
 			return new WP_Error( 'fakerpress_zero_comments', __( 'Zero is not a good number of comments to fake...', 'fakerpress' ) );
 		}
 
 		$comment_content_size      = get( $request, 'content_size', [ 1, 5 ] );
 		$comment_content_use_html  = is_truthy( get( $request, 'use_html', 'off' ) );
-		$comment_content_html_tags = array_map( 'trim', explode( ',', get( $request, 'html_tags' ) ) );
-		$comment_type              = array_map( 'trim', explode( ',', get( $request, 'type' ) ) );
-		$post_types                = array_map( 'trim', explode( ',', get( $request, 'post_types' ) ) );
+		$comment_content_html_tags = array_map( 'trim', explode( ',', get( $request, 'html_tags', '' ) ) );
+		$comment_type              = array_map( 'trim', explode( ',', get( $request, 'type', '' ) ) );
+		$post_types                = array_map( 'trim', explode( ',', get( $request, 'post_types', '' ) ) );
 
 		$min_date = get( $request, [ 'interval_date', 'min' ] );
 		$max_date = get( $request, [ 'interval_date', 'max' ] );
@@ -203,6 +217,11 @@ class Comment extends Abstract_Module {
 
 			$comment_id = $this->generate()->save();
 
+			if ( is_wp_error( $comment_id ) ) {
+				$this->errors[] = $comment_id;
+				continue;
+			}
+
 			if ( $comment_id && is_numeric( $comment_id ) ) {
 				foreach ( $metas as $meta_index => $meta ) {
 					if ( ! isset( $meta['type'], $meta['name'] ) ) {
@@ -225,7 +244,7 @@ class Comment extends Abstract_Module {
 			}
 			$results[] = $comment_id;
 		}
-		$results = array_filter( $results, 'absint' );
+		$results = array_filter( $results );
 
 		return $results;
 	}

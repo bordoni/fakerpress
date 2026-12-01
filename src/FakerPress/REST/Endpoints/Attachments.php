@@ -10,15 +10,12 @@
 
 namespace FakerPress\REST\Endpoints;
 
+use FakerPress\Generation\Generation_Service;
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Traits\Handles_Batching;
-use FakerPress\Module\Factory;
-use FakerPress\Admin\View\Factory as View_Factory;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
-
-use function FakerPress\make;
 
 /**
  * Class Attachments
@@ -29,6 +26,17 @@ use function FakerPress\make;
  */
 class Attachments extends Abstract_Endpoint {
 	use Handles_Batching;
+
+	/**
+	 * Builds the endpoint.
+	 *
+	 * @since 0.11.2
+	 *
+	 * @param Generation_Service $generation_service The service that runs the generation.
+	 */
+	public function __construct( Generation_Service $generation_service ) {
+		$this->generation_service = $generation_service;
+	}
 
 	/**
 	 * The base route for this endpoint.
@@ -47,15 +55,6 @@ class Attachments extends Abstract_Endpoint {
 	 * @var string
 	 */
 	protected ?string $permission_required = 'upload_files';
-
-	/**
-	 * Whether to automatically convert endpoint args to request schema.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @var bool
-	 */
-	protected bool $use_endpoint_args_for_schema = true;
 
 	/**
 	 * Get the routes configuration for this endpoint.
@@ -87,81 +86,44 @@ class Attachments extends Abstract_Endpoint {
 	 * @return WP_REST_Response
 	 */
 	public function generate_attachments( $request ) {
-		$start_time = microtime( true );
-
 		// Validate the request.
 		$validation = $this->validate_request( $request );
 		if ( is_wp_error( $validation ) ) {
 			return $this->error_response(
 				$validation->get_error_message(),
 				$validation->get_error_code(),
-				400
+				400,
+				$validation->get_error_data()
 			);
 		}
 
 		// Sanitize the request data.
 		$params = $this->sanitize_request( $request );
 
-		// Get the module.
-		$module = make( Factory::class )->get( 'attachments' );
-		if ( empty( $module ) ) {
-			return $this->error_response(
-				__( 'Attachments module not found.', 'fakerpress' ),
-				'module_not_found',
-				404
-			);
-		}
-
 		// Check module-specific permissions.
-		$permission_required = $module::get_permission_required();
-		if ( ! current_user_can( $permission_required ) ) {
+		$permission_error = $this->get_generation_permission_error( 'attachment' );
+		if ( null !== $permission_error ) {
 			return $this->error_response(
-				sprintf(
-					/* translators: %s: Name of the WordPress capability the current user is missing. */
-					__( 'Your user needs the "%s" permission to generate attachments.', 'fakerpress' ),
-					$permission_required
-				),
-				'insufficient_permissions',
-				403
+				$permission_error->get_error_message(),
+				$permission_error->get_error_code(),
+				$permission_error->get_error_data()['status'] ?? 400
 			);
 		}
-
-		// Calculate quantity with batching support.
-		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the attachments.
-		$results = $module->parse_request( $batch_info['quantity'], $params );
-
-		$end_time = microtime( true );
-
-		// Handle WP Error.
-		if ( is_wp_error( $results ) ) {
+		$result = $this->run_generation( 'attachment', $params );
+		if ( is_wp_error( $result ) ) {
 			return $this->error_response(
-				$results->get_error_message(),
-				$results->get_error_code(),
-				400
+				$result->get_error_message(),
+				$result->get_error_code(),
+				$result->get_error_data()['status'] ?? 400
 			);
 		}
 
-		// Format the response.
-		$view            = make( View_Factory::class )->get( 'attachments' );
-		$formatted_links = array_map( [ $view, 'format_link' ], $results );
-
-		$response_data = $this->build_batched_response_data(
-			$results,
-			$batch_info,
-			$formatted_links,
-			$end_time - $start_time,
-			'attachment'
+		return $this->success_response(
+			$this->build_batched_response_data( $result, 'attachment' ),
+			$this->format_batched_success_message( $result, 'attachment' )
 		);
-
-		$message = $this->format_batched_success_message(
-			count( $results ),
-			'attachment',
-			$batch_info
-		);
-
-		return $this->success_response( $response_data, $message );
 	}
 
 	/**
@@ -178,8 +140,9 @@ class Attachments extends Abstract_Endpoint {
 					'description'       => __( 'Number of attachments to generate.', 'fakerpress' ),
 					'type'              => 'integer',
 					'minimum'           => 1,
-					'maximum'           => 100,
 					'default'           => null,
+					// absint() alone would turn -5 or "5abc" into a valid count; validate the raw value first.
+					'validate_callback' => 'rest_validate_request_arg',
 					'sanitize_callback' => function ( $value ) {
 						return null === $value ? null : absint( $value );
 					},
@@ -256,6 +219,7 @@ class Attachments extends Abstract_Endpoint {
 					],
 					'default'     => 0,
 				],
+				'author'               => $this->get_list_arg( __( 'Author user IDs to sample from. Accepts an array of IDs or a comma-separated string.', 'fakerpress' ), 'integer' ),
 				'author_ids'           => [
 					'description' => __( 'Array of author IDs to assign to attachments.', 'fakerpress' ),
 					'type'        => 'array',
@@ -328,17 +292,6 @@ class Attachments extends Abstract_Endpoint {
 			],
 			'required'   => [ 'success', 'data' ],
 		];
-	}
-
-	/**
-	 * Get the request schema for this endpoint.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @return array
-	 */
-	public function get_request_schema() {
-		return [];
 	}
 
 	/**

@@ -16,7 +16,7 @@ use FakerPress;
  * Generates attachments: builds image URLs for Placehold.co or Lorem Picsum, sideloads them into the media library,
  * fills in title, caption, alt text and meta, and flags them as FakerPress content.
  */
-class Attachment extends Abstract_Module {
+class Attachment extends Abstract_Module implements Interface_Generatable_Module {
 
 	/**
 	 * Holds the key for the meta value of the original URL from where
@@ -316,6 +316,10 @@ class Attachment extends Abstract_Module {
 
 		$attachment_id = $this->handle_download( $data['attachment_url'] );
 
+		if ( is_wp_error( $attachment_id ) ) {
+			return $attachment_id;
+		}
+
 		// Flag the Object as FakerPress.
 		update_post_meta( $attachment_id, static::get_flag(), 1 );
 
@@ -358,9 +362,13 @@ class Attachment extends Abstract_Module {
 	 * @param int   $qty     Number of attachments to generate, at least one is always generated.
 	 * @param array $request The request data: provider, width, height, aspect_ratio, author, post_parent, interval_date, generate_* flags and meta.
 	 *
+	 * @since 0.11.0 Attachments that fail to download or save are left out and their errors kept, see `get_errors()`.
+	 *
 	 * @return int[] IDs of the created attachments.
 	 */
-	public function parse_request( $qty, $request = [] ) {
+	public function parse_request( $qty, array $request = [] ): array {
+		$this->errors = [];
+
 		// The quantity is already calculated by the REST endpoint or passed directly
 		// We should use the $qty parameter, not recalculate from request.
 
@@ -451,31 +459,35 @@ class Attachment extends Abstract_Module {
 		// Generate attachments.
 		for ( $i = 0; $i < $quantity; $i++ ) {
 			$attachment_data = $this->generate_attachment_data( $request );
-			
-			if ( ! empty( $attachment_data['attachment_url'] ) ) {
-				// Handle the download and creation of the attachment.
-				$attachment_id = $this->handle_download( $attachment_data['attachment_url'], $attachment_data['post_parent'] ?? 0 );
-				
-				if ( is_wp_error( $attachment_id ) ) {
-					// Log the error for debugging.
-					if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-						error_log( 'FakerPress Attachment Error: ' . $attachment_id->get_error_message() . ' for URL: ' . $attachment_data['attachment_url'] ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Logs skipped downloads, only when WP_DEBUG is on.
-					}
-					continue;
+
+			if ( empty( $attachment_data['attachment_url'] ) ) {
+				$this->errors[] = new WP_Error( 'fakerpress_attachment_no_url', __( 'The image provider did not return an image URL.', 'fakerpress' ) );
+				continue;
+			}
+
+			// Handle the download and creation of the attachment.
+			$attachment_id = $this->handle_download( $attachment_data['attachment_url'], $attachment_data['post_parent'] ?? 0 );
+
+			if ( is_wp_error( $attachment_id ) ) {
+				// Log the error for debugging.
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( 'FakerPress Attachment Error: ' . $attachment_id->get_error_message() . ' for URL: ' . $attachment_data['attachment_url'] ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Logs skipped downloads, only when WP_DEBUG is on.
 				}
-				
-				if ( $attachment_id ) {
-					// Flag the Object as FakerPress.
-					update_post_meta( $attachment_id, static::get_flag(), 1 );
-					
-					// Add the Original URL to the meta of the attachment.
-					update_post_meta( $attachment_id, static::$meta_key_original_url, $attachment_data['attachment_url'] );
-					
-					// Update additional fields.
-					$this->update_attachment_fields( $attachment_id, $attachment_data, $request );
-					
-					$results[] = $attachment_id;
-				}
+				$this->errors[] = $attachment_id;
+				continue;
+			}
+
+			if ( $attachment_id ) {
+				// Flag the Object as FakerPress.
+				update_post_meta( $attachment_id, static::get_flag(), 1 );
+
+				// Add the Original URL to the meta of the attachment.
+				update_post_meta( $attachment_id, static::$meta_key_original_url, $attachment_data['attachment_url'] );
+
+				// Update additional fields.
+				$this->update_attachment_fields( $attachment_id, $attachment_data, $request );
+
+				$results[] = $attachment_id;
 			}
 		}
 

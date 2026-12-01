@@ -11,6 +11,8 @@ namespace FakerPress\Tests\Security;
 
 use FakerPress\REST\Endpoints\Posts;
 
+use function FakerPress\make;
+
 /**
  * Class SanitizationTest
  *
@@ -27,7 +29,7 @@ class SanitizationTest extends \Codeception\TestCase\WPTestCase {
 	 * @return Posts
 	 */
 	private function get_endpoint(): Posts {
-		return new Posts();
+		return make( Posts::class );
 	}
 
 	/**

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { AlertTriangle, Check, ChevronRight, Loader2, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import { cn } from '../../lib/utils';
@@ -80,9 +80,13 @@ export function GenerateButton( {
 	const [ detailsOpen, setDetailsOpen ] = useState( false );
 	const elapsed = useElapsed( isGenerating );
 
-	const status: 'generating' | 'success' | 'error' | null = isGenerating
-		? 'generating'
-		: ( error && 'error' ) || ( results && 'success' ) || null;
+	const status: 'generating' | 'success' | 'partial' | 'error' | null =
+		isGenerating
+			? 'generating'
+			: ( error && 'error' ) ||
+			  ( results && ( results.failed > 0 ? 'partial' : 'success' ) ) ||
+			  null;
+	const done = status === 'success' || status === 'partial';
 
 	const progressPercent = progress
 		? Math.round( ( progress.current / progress.total ) * 100 )
@@ -133,6 +137,8 @@ export function GenerateButton( {
 								'fp:border-border/40 fp:bg-muted fp:text-muted-foreground',
 							status === 'success' &&
 								'fp:border-emerald-700/25 fp:bg-emerald-50 fp:text-emerald-950',
+							status === 'partial' &&
+								'fp:border-amber-700/25 fp:bg-amber-50 fp:text-amber-950',
 							status === 'error' &&
 								'fp:border-red-700/25 fp:bg-red-50 fp:text-red-950'
 						) }
@@ -177,50 +183,89 @@ export function GenerateButton( {
 							</>
 						) }
 
-						{ status === 'success' && results && (
+						{ done && results && (
 							<>
 								{ /* Thumbnails on wide screens only; the narrow bar needs the room for the headline. */ }
-								<span
-									className={ cn(
-										'fp:flex fp:size-5 fp:shrink-0 fp:items-center fp:justify-center fp:rounded-full fp:bg-emerald-600 fp:text-white',
-										thumbnails.length > 0 && 'fp:sm:hidden'
-									) }
-								>
-									<Check
-										className="fp:size-3.5"
-										strokeWidth={ 3 }
-									/>
-								</span>
-								{ thumbnails.length > 0 && (
-									<span className="fp:hidden fp:shrink-0 fp:-space-x-2 fp:sm:flex">
-										{ thumbnails.map( ( item ) => (
-											<img
-												key={ item.id }
-												src={ item.thumbnail ?? '' }
-												alt=""
-												className="fp:size-6 fp:rounded-full fp:object-cover fp:ring-2 fp:ring-emerald-50"
-											/>
-										) ) }
+								{ status === 'partial' ? (
+									<AlertTriangle className="fp:size-4 fp:shrink-0 fp:text-amber-700" />
+								) : (
+									<span
+										className={ cn(
+											'fp:flex fp:size-5 fp:shrink-0 fp:items-center fp:justify-center fp:rounded-full fp:bg-emerald-600 fp:text-white',
+											thumbnails.length > 0 &&
+												'fp:sm:hidden'
+										) }
+									>
+										<Check
+											className="fp:size-3.5"
+											strokeWidth={ 3 }
+										/>
 									</span>
 								) }
-								<span className="fp:min-w-0 fp:truncate">
+								{ status === 'success' &&
+									thumbnails.length > 0 && (
+										<span className="fp:hidden fp:shrink-0 fp:-space-x-2 fp:sm:flex">
+											{ thumbnails.map( ( item ) => (
+												<img
+													key={ item.id }
+													src={ item.thumbnail ?? '' }
+													alt=""
+													className="fp:size-6 fp:rounded-full fp:object-cover fp:ring-2 fp:ring-emerald-50"
+												/>
+											) ) }
+										</span>
+									) }
+								{ /* A failure has to stay readable on phones, so that line wraps to two lines instead of cutting off. */ }
+								<span
+									className={ cn(
+										'fp:min-w-0',
+										status === 'partial'
+											? 'fp:line-clamp-2'
+											: 'fp:truncate'
+									) }
+								>
 									<strong className="fp:font-semibold">
 										{ generatedHeadline(
 											module,
 											results.generated
 										) }
 									</strong>
-									<span className="fp:hidden fp:text-emerald-900/70 fp:sm:inline">
-										{ ' · ' }
-										<span className="fp:tabular-nums">
-											{ formatDuration( results.time ) }
+									{ status === 'partial' ? (
+										<span className="fp:text-amber-900/80">
+											{ ' · ' }
+											{ sprintf(
+												/* translators: 1: Number of items that failed, 2: Error message of the first one. */
+												_n(
+													'%1$d failed: %2$s',
+													'%1$d failed, first error: %2$s',
+													results.failed,
+													'fakerpress'
+												),
+												results.failed,
+												results.errors[ 0 ]?.message ??
+													''
+											) }
 										</span>
-									</span>
+									) : (
+										<span className="fp:hidden fp:text-emerald-900/70 fp:sm:inline">
+											{ ' · ' }
+											<span className="fp:tabular-nums">
+												{ formatDuration(
+													results.time
+												) }
+											</span>
+										</span>
+									) }
 								</span>
 								<button
 									type="button"
 									onClick={ () => setDetailsOpen( true ) }
-									className="fp:ml-auto fp:inline-flex fp:shrink-0 fp:cursor-pointer fp:items-center fp:gap-0.5 fp:rounded-sm fp:bg-transparent fp:px-1 fp:py-0.5 fp:font-medium fp:text-emerald-800 fp:underline-offset-4 fp:hover:underline fp:focus-visible:ring-2 fp:focus-visible:ring-emerald-700/40 fp:focus-visible:outline-none"
+									className={ cn(
+										'fp:ml-auto fp:inline-flex fp:shrink-0 fp:cursor-pointer fp:items-center fp:gap-0.5 fp:rounded-sm fp:bg-transparent fp:px-1 fp:py-0.5 fp:font-medium fp:underline-offset-4 fp:hover:underline fp:focus-visible:ring-2 fp:focus-visible:outline-none',
+										status === 'partial'
+											? 'fp:text-amber-800 fp:focus-visible:ring-amber-700/40'
+											: 'fp:text-emerald-800 fp:focus-visible:ring-emerald-700/40'
+									) }
 								>
 									{ __( 'View details', 'fakerpress' ) }
 									<ChevronRight className="fp:size-4" />

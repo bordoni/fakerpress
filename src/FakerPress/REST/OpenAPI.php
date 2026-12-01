@@ -122,6 +122,22 @@ class OpenAPI {
 						'description' => __( 'Number of items generated.', 'fakerpress' ),
 						'example'     => 10,
 					],
+					'failed'    => [
+						'type'        => 'integer',
+						'description' => __( 'Number of items that failed to save.', 'fakerpress' ),
+						'example'     => 0,
+					],
+					'errors'    => [
+						'type'        => 'array',
+						'description' => __( 'One error per item that failed to save.', 'fakerpress' ),
+						'items'       => [
+							'type'       => 'object',
+							'properties' => [
+								'code'    => [ 'type' => 'string' ],
+								'message' => [ 'type' => 'string' ],
+							],
+						],
+					],
 					'ids'       => [
 						'type'        => 'array',
 						'description' => __( 'Array of generated item IDs.', 'fakerpress' ),
@@ -192,6 +208,10 @@ class OpenAPI {
 						'type'        => 'integer',
 						'description' => __( 'Total number of items to generate across all batches.', 'fakerpress' ),
 						'example'     => 100,
+					],
+					'run_id'    => [
+						'type'        => [ 'string', 'null' ],
+						'description' => __( 'Identifier of the generation run, when the caller sent one.', 'fakerpress' ),
 					],
 				],
 				'required'   => [ 'generated' ],
