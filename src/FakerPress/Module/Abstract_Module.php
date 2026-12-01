@@ -9,7 +9,7 @@ namespace FakerPress\Module;
 
 use FakerPress\ThirdParty\Faker\Factory;
 use FakerPress\ThirdParty\Faker\Generator;
-use function FakerPress\fakerpress_get_available_locales;
+use function FakerPress\get_available_locales;
 use function FakerPress\is_truthy;
 
 /**
@@ -52,7 +52,7 @@ abstract class Abstract_Module implements Interface_Module {
 	/**
 	 * Faker locale for generated content.
 	 *
-	 * @since 0.10.3
+	 * @since 0.11.0
 	 *
 	 * @var ?string
 	 */
@@ -125,11 +125,7 @@ abstract class Abstract_Module implements Interface_Module {
 	 */
 	public function get_faker(): Generator {
 		if ( ! $this->faker ) {
-			$locale = $this->locale && isset( fakerpress_get_available_locales()[ $this->locale ] )
-				? $this->locale
-				: Factory::DEFAULT_LOCALE;
-
-			$this->faker = Factory::create( $locale );
+			$this->faker = Factory::create( $this->locale ?? Factory::DEFAULT_LOCALE );
 
 			// We need to merge the Provider to the Dependencies, so everything is loaded.
 			$providers = array_merge( $this->get_dependencies(), (array) $this->get_provider_class() );
@@ -147,14 +143,18 @@ abstract class Abstract_Module implements Interface_Module {
 	/**
 	 * Set the Faker locale for generated content.
 	 *
-	 * @since 0.10.3
+	 * @since 0.11.0
 	 *
-	 * @param ?string $locale Locale code (e.g. 'fr_FR'), or null for default.
+	 * @param mixed $locale Locale code (e.g. 'fr_FR'). Anything that is not an available locale
+	 *                      (null, '', an unknown code, a non-string from a raw request) means the default.
 	 *
 	 * @return self
 	 */
-	public function set_locale( ?string $locale ): self {
-		$locale = '' !== $locale ? $locale : null;
+	public function set_locale( $locale ): self {
+		// Only an allowlisted code may reach Factory::create(), which builds class names from it.
+		if ( ! is_string( $locale ) || ! isset( get_available_locales()[ $locale ] ) ) {
+			$locale = null;
+		}
 
 		// Invalidate any cached faker when the locale changes, so the generator is
 		// rebuilt with the new locale on the next get_faker() call. Without this,
@@ -171,7 +171,7 @@ abstract class Abstract_Module implements Interface_Module {
 	/**
 	 * Get the Faker locale used by this module.
 	 *
-	 * @since 0.10.3
+	 * @since 0.11.0
 	 *
 	 * @return ?string Locale code, or null when the default locale is used.
 	 */

@@ -154,9 +154,9 @@ class User extends Abstract_Module {
 	 *
 	 * Locales with non-ASCII names (ja_JP, zh_CN, ru_RU) leave nothing usable after
 	 * WordPress strict sanitization, and repeated names produce the same login and email.
-	 * Fall back to a stable prefix and append a counter until the login is unique.
+	 * Fall back to a random `user.` login, and append a counter until the login is unique.
 	 *
-	 * @since 0.10.3
+	 * @since 0.11.0
 	 *
 	 * @param string $name Generated first and last name.
 	 *
@@ -165,8 +165,9 @@ class User extends Abstract_Module {
 	protected function build_unique_user_login( string $name ): string {
 		$login = trim( sanitize_user( strtolower( $name ), true ) );
 
+		// A random base keeps the uniqueness loop short; a shared fixed base costs one query per earlier user.
 		if ( '' === $login || '' === trim( $login, '.' ) ) {
-			$login = 'fakerpress';
+			$login = 'user.' . strtolower( wp_generate_password( 8, false ) );
 		}
 
 		$base  = $login;

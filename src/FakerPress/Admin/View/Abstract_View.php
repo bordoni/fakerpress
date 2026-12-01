@@ -10,7 +10,7 @@ namespace FakerPress\Admin\View;
 use FakerPress\Admin\Menu;
 use FakerPress\Plugin;
 use FakerPress\Template;
-use function FakerPress\fakerpress_get_available_locales;
+use function FakerPress\get_available_locales;
 use function FakerPress\get_request_var;
 use function FakerPress\is_post_request;
 use function FakerPress\make;
@@ -203,7 +203,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 				'ajaxUrl'      => admin_url( 'admin-ajax.php' ),
 				'ajaxNonces'   => $this->get_ajax_nonces(),
 				'data'         => array_merge(
-					[ 'locales' => fakerpress_get_available_locales() ],
+					[ 'locales' => get_available_locales() ],
 					$this->get_page_data()
 				),
 			] 

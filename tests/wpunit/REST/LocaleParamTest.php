@@ -2,20 +2,24 @@
 /**
  * Tests for the locale argument shared by the generation endpoints.
  *
- * @since 0.10.3
+ * @since 0.11.0
  *
  * @package FakerPress\Tests\REST
  */
 
 namespace FakerPress\Tests\REST;
 
+use FakerPress\Module\User;
 use FakerPress\Tests\Traits\REST_Test_Case;
 use WP_REST_Response;
+
+use function FakerPress\get_available_locales;
+use function FakerPress\make;
 
 /**
  * Class LocaleParamTest
  *
- * @since 0.10.3
+ * @since 0.11.0
  */
 class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	use REST_Test_Case;
@@ -23,7 +27,7 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Set up each test.
 	 *
-	 * @since 0.10.3
+	 * @since 0.11.0
 	 *
 	 * @return void
 	 */
@@ -165,9 +169,93 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify the REST arg lists the available locales as a schema enum.
+	 *
+	 * @test
+	 */
+	public function it_should_declare_the_locale_enum(): void {
+		$args = rest_get_server()->get_routes()['/fakerpress/v1/users/generate'][0]['args'];
+
+		$this->assertSame( array_keys( get_available_locales() ), $args['locale']['enum'] );
+		$this->assertSame( 'en_US', $args['locale']['default'] );
+	}
+
+	/**
+	 * Verify every listed locale has its Faker data in the build.
+	 *
+	 * @test
+	 */
+	public function it_should_only_list_shipped_locales(): void {
+		$locales = get_available_locales();
+
+		$this->assertArrayHasKey( 'en_US', $locales );
+
+		foreach ( array_keys( $locales ) as $code ) {
+			$this->assertTrue( class_exists( 'FakerPress\\ThirdParty\\Faker\\Provider\\' . $code . '\\Person' ), $code . ' should ship.' );
+		}
+	}
+
+	/**
+	 * Verify set_locale() falls back to the default for anything that is not an available locale.
+	 *
+	 * @test
+	 */
+	public function it_should_ignore_unknown_or_non_string_locales_on_the_module(): void {
+		$module = make( User::class );
+
+		$this->assertSame( 'fr_FR', $module->set_locale( 'fr_FR' )->get_locale() );
+
+		foreach ( [ null, '', 'xx_XX', '../en_US', [ 'fr_FR' ], 42 ] as $value ) {
+			$this->assertNull( $module->set_locale( $value )->get_locale() );
+			$this->assertNotNull( $module->get_faker() );
+		}
+	}
+
+	/**
+	 * Verify a raw request with an array locale (the admin POST path skips REST validation) does not fatal.
+	 *
+	 * @test
+	 */
+	public function it_should_generate_with_the_default_locale_when_the_raw_request_locale_is_invalid(): void {
+		$ids = make( User::class )->parse_request(
+			1,
+			[
+				'qty'    => 1,
+				'locale' => [ 'fr_FR' ],
+			]
+		);
+
+		$this->assertIsArray( $ids );
+		$this->assertCount( 1, $ids );
+		$this->assertNull( make( User::class )->get_locale() );
+	}
+
+	/**
+	 * Verify names that strip to nothing get distinct random logins rather than a shared counter.
+	 *
+	 * @test
+	 */
+	public function it_should_not_share_one_fallback_login_base(): void {
+		$response = $this->generate_with_locale( 'users', 'ru_RU', 3 );
+
+		$this->assertSame( 200, $response->get_status() );
+
+		$logins = array_map(
+			static fn( $id ) => get_userdata( $id )->user_login,
+			$response->get_data()['data']['ids']
+		);
+
+		foreach ( $logins as $login ) {
+			$this->assertMatchesRegularExpression( '/^user\.[a-z0-9]{8}$/', $login );
+		}
+
+		$this->assertCount( 3, array_unique( $logins ) );
+	}
+
+	/**
 	 * Dispatch a single-item generate request with a locale.
 	 *
-	 * @since 0.10.3
+	 * @since 0.11.0
 	 *
 	 * @param string $module Endpoint name, e.g. 'users'.
 	 * @param string $locale Locale code to send.

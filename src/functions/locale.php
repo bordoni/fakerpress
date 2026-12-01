@@ -8,26 +8,32 @@
 namespace FakerPress;
 
 /**
- * Returns the curated list of available Faker locales for FakerPress.
+ * Returns the Faker locales FakerPress can generate content in.
  *
- * Each locale code corresponds to a directory under
- * vendor/prefixed/fakerphp/faker/src/Faker/Provider/.
+ * Only locales whose Faker data shipped with the plugin build are listed, so a build
+ * that strips a locale folder never offers it in the forms or accepts it over REST.
  *
- * @since 0.10.3
+ * @since 0.11.0
  *
- * @return array Associative array of locale code => human-readable label.
+ * @return array<string,string> Locale code => translated label.
  */
-function fakerpress_get_available_locales(): array {
-	return [
-		'en_US' => 'English (United States)',
-		'fr_FR' => 'French (France)',
-		'de_DE' => 'German (Germany)',
-		'es_ES' => 'Spanish (Spain)',
-		'pt_BR' => 'Portuguese (Brazil)',
-		'it_IT' => 'Italian (Italy)',
-		'nl_NL' => 'Dutch (Netherlands)',
-		'ja_JP' => 'Japanese (Japan)',
-		'zh_CN' => 'Chinese (Simplified, China)',
-		'ru_RU' => 'Russian (Russia)',
+function get_available_locales(): array {
+	$locales = [
+		'en_US' => __( 'English (United States)', 'fakerpress' ),
+		'fr_FR' => __( 'French (France)', 'fakerpress' ),
+		'de_DE' => __( 'German (Germany)', 'fakerpress' ),
+		'es_ES' => __( 'Spanish (Spain)', 'fakerpress' ),
+		'pt_BR' => __( 'Portuguese (Brazil)', 'fakerpress' ),
+		'it_IT' => __( 'Italian (Italy)', 'fakerpress' ),
+		'nl_NL' => __( 'Dutch (Netherlands)', 'fakerpress' ),
+		'ja_JP' => __( 'Japanese (Japan)', 'fakerpress' ),
+		'zh_CN' => __( 'Chinese (Simplified, China)', 'fakerpress' ),
+		'ru_RU' => __( 'Russian (Russia)', 'fakerpress' ),
 	];
+
+	return array_filter(
+		$locales,
+		static fn( $code ) => class_exists( 'FakerPress\\ThirdParty\\Faker\\Provider\\' . $code . '\\Person' ),
+		ARRAY_FILTER_USE_KEY
+	);
 }
