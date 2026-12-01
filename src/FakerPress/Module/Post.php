@@ -145,6 +145,31 @@ class Post extends Abstract_Module {
 	}
 
 	/**
+	 * Resolves the comment status a generated post may have, honouring the post type supports.
+	 *
+	 * Post types without comments support are always closed, whatever the request says. An empty
+	 * or unexpected status falls back to the WordPress default for the generated post type.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param string $post_type      Generated post type.
+	 * @param mixed  $comment_status Comment status the provider picked for this post.
+	 *
+	 * @return string `open` or `closed`.
+	 */
+	protected function resolve_comment_status( string $post_type, mixed $comment_status ): string {
+		if ( ! post_type_supports( $post_type, 'comments' ) ) {
+			return 'closed';
+		}
+
+		if ( ! in_array( $comment_status, [ 'open', 'closed' ], true ) ) {
+			$comment_status = get_default_comment_status( $post_type );
+		}
+
+		return 'open' === $comment_status ? 'open' : 'closed';
+	}
+
+	/**
 	 * Parse the request data and generate the posts.
 	 *
 	 * @since 0.6.4
@@ -227,11 +252,26 @@ class Post extends Abstract_Module {
 			$this->set( 'post_author', $post_author );
 			$this->set( 'post_type', $post_types );
 			$this->set( 'comment_status', $comment_status );
-			$this->set( 'ping_status' );
 			$this->set( 'tax_input', $taxonomies_configuration );
 
 			$generated = $this->generate();
-			$post_id   = $generated->save();
+
+			// The statuses depend on the post type picked for this item, which can differ inside one batch.
+			$generated_post_type = (string) $generated->get_value( 'post_type' );
+			$generated_comments  = $this->resolve_comment_status(
+				$generated_post_type,
+				$generated->get_value( 'comment_status' )
+			);
+
+			$this->set( 'comment_status', $generated_comments );
+			$this->set(
+				'ping_status',
+				'open' === $generated_comments && post_type_supports( $generated_post_type, 'trackbacks' ) ? 'open' : 'closed'
+			);
+
+			$generated->generate();
+
+			$post_id = $generated->save();
 
 			if ( is_wp_error( $post_id ) ) {
 				$this->errors[] = $post_id;
