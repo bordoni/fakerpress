@@ -1,0 +1,451 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Action callback returns FakerPress\\Plugin but should not return anything\.$#'
+			identifier: return.void
+			count: 1
+			path: fakerpress.php
+
+		-
+			message: '#^Found usage of constant DOING_AJAX\. Use wp_doing_ajax\(\) instead\.$#'
+			identifier: phpstanWP.wpConstant.fetch
+			count: 1
+			path: fakerpress.php
+
+		-
+			message: '#^Result of function register_activation_hook \(void\) is used\.$#'
+			identifier: function.void
+			count: 1
+			path: fakerpress.php
+
+		-
+			message: '#^Action callback returns object\|void but should not return anything\.$#'
+			identifier: return.void
+			count: 3
+			path: src/FakerPress/Ajax.php
+
+		-
+			message: '#^Action callback returns bool but should not return anything\.$#'
+			identifier: return.void
+			count: 1
+			path: src/FakerPress/Hooks.php
+
+		-
+			message: '#^Action callback returns mixed but should not return anything\.$#'
+			identifier: return.void
+			count: 1
+			path: src/FakerPress/Hooks.php
+
+		-
+			message: '#^@param tag must not be named \$this\. Choose a descriptive alias, for example \$instance\.$#'
+			identifier: phpDoc.parseError
+			count: 12
+			path: src/FakerPress/Module/Abstract_Module.php
+
+		-
+			message: '#^PHPDoc tag @param has invalid value \(self   \$this     Module we are currently getting the provider for\.\)\: Unexpected token "\$this", expected variable at offset 180 on line 7$#'
+			identifier: phpDoc.parseError
+			count: 1
+			path: src/FakerPress/Module/Abstract_Module.php
+
+		-
+			message: '#^PHPDoc tag @param has invalid value \(self   \$this     Module we are currently getting the provider for\.\)\: Unexpected token "\$this", expected variable at offset 197 on line 7$#'
+			identifier: phpDoc.parseError
+			count: 1
+			path: src/FakerPress/Module/Abstract_Module.php
+
+		-
+			message: '#^PHPDoc tag @param has invalid value \(self  \$this         Module we are currently getting the provider for\.\)\: Unexpected token "\$this", expected variable at offset 196 on line 7$#'
+			identifier: phpDoc.parseError
+			count: 1
+			path: src/FakerPress/Module/Abstract_Module.php
+
+		-
+			message: '#^PHPDoc tag @param has invalid value \(self  \$this         Module we are currently getting the provider for\.\)\: Unexpected token "\$this", expected variable at offset 213 on line 7$#'
+			identifier: phpDoc.parseError
+			count: 1
+			path: src/FakerPress/Module/Abstract_Module.php
+
+		-
+			message: '#^PHPDoc tag @param has invalid value \(self  \$this     Module we are currently saving\.\)\: Unexpected token "\$this", expected variable at offset 303 on line 9$#'
+			identifier: phpDoc.parseError
+			count: 1
+			path: src/FakerPress/Module/Abstract_Module.php
+
+		-
+			message: '#^PHPDoc tag @param has invalid value \(self  \$this     Module we are currently saving\.\)\: Unexpected token "\$this", expected variable at offset 313 on line 9$#'
+			identifier: phpDoc.parseError
+			count: 1
+			path: src/FakerPress/Module/Abstract_Module.php
+
+		-
+			message: '#^PHPDoc tag @param has invalid value \(self  \$this Module we are currently resetting for\.\)\: Unexpected token "\$this", expected variable at offset 173 on line 7$#'
+			identifier: phpDoc.parseError
+			count: 1
+			path: src/FakerPress/Module/Abstract_Module.php
+
+		-
+			message: '#^PHPDoc tag @param has invalid value \(self  \$this Module we are currently resetting for\.\)\: Unexpected token "\$this", expected variable at offset 195 on line 7$#'
+			identifier: phpDoc.parseError
+			count: 1
+			path: src/FakerPress/Module/Abstract_Module.php
+
+		-
+			message: '#^Call to function is_numeric\(\) with int\<min, \-1\>\|int\<1, max\> will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: src/FakerPress/Module/Comment.php
+
+		-
+			message: '#^Parameter \#1 \$comment_id of function wp_delete_comment expects int\|WP_Comment, string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/FakerPress/Module/Comment.php
+
+		-
+			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(bool\|int\|WP_Error\)\: bool\)\|null, ''absint'' given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/FakerPress/Module/Comment.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:set_meta_object\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Module/Meta.php
+
+		-
+			message: '#^Call to function is_numeric\(\) with int\<min, \-1\>\|int\<1, max\> will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: src/FakerPress/Module/Post.php
+
+		-
+			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(bool\|int\|WP_Error\)\: bool\)\|null, ''absint'' given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/FakerPress/Module/Post.php
+
+		-
+			message: '#^Call to function is_numeric\(\) with int\<min, \-1\>\|int\<1, max\> will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: src/FakerPress/Module/Term.php
+
+		-
+			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(bool\|int\|WP_Error\)\: bool\)\|null, ''absint'' given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/FakerPress/Module/Term.php
+
+		-
+			message: '#^Access to an undefined property WP_User_Query\:\:\$results\.$#'
+			identifier: property.notFound
+			count: 1
+			path: src/FakerPress/Module/User.php
+
+		-
+			message: '#^Call to function is_numeric\(\) with int\<min, \-1\>\|int\<1, max\> will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: src/FakerPress/Module/User.php
+
+		-
+			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(bool\|int\|WP_Error\)\: bool\)\|null, ''absint'' given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/FakerPress/Module/User.php
+
+		-
+			message: '#^Unsafe usage of new static\(\)\.$#'
+			identifier: new.static
+			count: 1
+			path: src/FakerPress/Plugin.php
+
+		-
+			message: '#^Variable \$k might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: src/FakerPress/Plugin.php
+
+		-
+			message: '#^Invalid array key type float\.$#'
+			identifier: offsetAccess.invalidOffset
+			count: 1
+			path: src/FakerPress/Provider/HTML.php
+
+		-
+			message: '#^Offset float on list\<string\> in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: src/FakerPress/Provider/HTML.php
+
+		-
+			message: '#^Parameter \#2 \$int2 of static method FakerPress\\ThirdParty\\Faker\\Provider\\Base\:\:numberBetween\(\) expects int, float given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/FakerPress/Provider/HTML.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 2
+			path: src/FakerPress/Provider/Text/Base.php
+
+		-
+			message: '#^Variable \$text in empty\(\) always exists and is always falsy\.$#'
+			identifier: empty.variable
+			count: 3
+			path: src/FakerPress/Provider/Text/Base.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:html_elements\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_Attachment.php
+
+		-
+			message: '#^Function FakerPress\\carbon not found\.$#'
+			identifier: function.notFound
+			count: 2
+			path: src/FakerPress/Provider/WP_Attachment.php
+
+		-
+			message: '#^Used function FakerPress\\carbon not found\.$#'
+			identifier: function.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_Attachment.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:html_elements\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_Comment.php
+
+		-
+			message: '#^Method FakerPress\\ThirdParty\\Faker\\Generator\:\:randomElement\(\) invoked with 2 parameters, 0\-1 required\.$#'
+			identifier: arguments.count
+			count: 1
+			path: src/FakerPress/Provider/WP_Comment.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:bs\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_Meta.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:catchPhrase\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_Meta.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:cityPrefix\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_Meta.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:html_elements\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_Meta.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:secondaryAddress\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_Meta.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:state\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_Meta.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:stateAbbr\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_Meta.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:suffix\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_Meta.php
+
+		-
+			message: '#^Call to function is_array\(\) with list\<mixed\> will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: src/FakerPress/Provider/WP_Meta.php
+
+		-
+			message: '#^Cannot access property \$id on array\|object\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: src/FakerPress/Provider/WP_Meta.php
+
+		-
+			message: '#^Cannot access property \$name on array\|object\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: src/FakerPress/Provider/WP_Meta.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:html_elements\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_Post.php
+
+		-
+			message: '#^Variable \$excerpt might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: src/FakerPress/Provider/WP_Post.php
+
+		-
+			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:html_elements\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/FakerPress/Provider/WP_User.php
+
+		-
+			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: src/FakerPress/REST/Abstract_Endpoint.php
+
+		-
+			message: '#^Call to function method_exists\(\) with \$this\(FakerPress\\REST\\Abstract_Endpoint\) and ''get_endpoint_args'' will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: src/FakerPress/REST/Abstract_Endpoint.php
+
+		-
+			message: '#^Offset ''example'' on array\{\}\|array\{type\?\: mixed, description\?\: mixed, default\?\: mixed, enum\?\: mixed, minimum\?\: mixed, maximum\?\: mixed, items\?\: mixed, properties\?\: mixed, \.\.\.\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: src/FakerPress/REST/Abstract_Endpoint.php
+
+		-
+			message: '#^Parameter \#2 \$param_name of method FakerPress\\REST\\Abstract_Endpoint\:\:sanitize_array_parameter\(\) expects string, null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/FakerPress/REST/Abstract_Endpoint.php
+
+		-
+			message: '#^Method FakerPress\\REST\\Endpoints\\Terms\:\:check_term_search_permission\(\) has invalid return type FakerPress\\REST\\Endpoints\\WP_Error\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/FakerPress/REST/Endpoints/Terms.php
+
+		-
+			message: '#^Method FakerPress\\REST\\Endpoints\\Terms\:\:check_term_search_permission\(\) should return bool\|FakerPress\\REST\\Endpoints\\WP_Error but returns WP_Error\.$#'
+			identifier: return.type
+			count: 1
+			path: src/FakerPress/REST/Endpoints/Terms.php
+
+		-
+			message: '#^Parameter \#1 \$callback of function call_user_func expects callable\(\)\: mixed, array\{class\-string, ''instance''\} given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/FakerPress/Template.php
+
+		-
+			message: '#^Parameter \#1 \$value of function untrailingslashit expects string, list\<string\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/FakerPress/Template.php
+
+		-
+			message: '#^Property FakerPress\\Template\:\:\$template_base_path \(array\) does not accept string\.$#'
+			identifier: assign.propertyType
+			count: 2
+			path: src/FakerPress/Template.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between true and true will always evaluate to false\.$#'
+			identifier: notIdentical.alwaysFalse
+			count: 1
+			path: src/FakerPress/Utils.php
+
+		-
+			message: '#^Variable \$code might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: src/FakerPress/Utils.php
+
+		-
+			message: '#^Variable \$max might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: src/FakerPress/Utils.php
+
+		-
+			message: '#^Variable \$min might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: src/FakerPress/Utils.php
+
+		-
+			message: '#^Constant WPMU_PLUGIN_URL not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/FakerPress/Utils/Assets.php
+
+		-
+			message: '#^Constant WP_CONTENT_URL not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/FakerPress/Utils/Assets.php
+
+		-
+			message: '#^Constant WP_PLUGIN_URL not found\.$#'
+			identifier: constant.notFound
+			count: 1
+			path: src/FakerPress/Utils/Assets.php
+
+		-
+			message: '#^Found usage of constant WPMU_PLUGIN_URL\. Use plugins_url\(\) instead\.$#'
+			identifier: phpstanWP.wpConstant.fetch
+			count: 1
+			path: src/FakerPress/Utils/Assets.php
+
+		-
+			message: '#^Found usage of constant WP_CONTENT_URL\. Use content_url\(\) instead\.$#'
+			identifier: phpstanWP.wpConstant.fetch
+			count: 1
+			path: src/FakerPress/Utils/Assets.php
+
+		-
+			message: '#^Found usage of constant WP_PLUGIN_URL\. Use plugins_url\(\) or plugin_dir_url\(''''\) instead\.$#'
+			identifier: phpstanWP.wpConstant.fetch
+			count: 1
+			path: src/FakerPress/Utils/Assets.php
+
+		-
+			message: '#^One or more @param tags has an invalid name or invalid syntax\.$#'
+			identifier: phpDoc.parseError
+			count: 1
+			path: src/FakerPress/Utils/Assets.php
+
+		-
+			message: '#^Call to static method is_ip_address\(\) on an unknown class FakerPress\\WP_Http\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/functions/conditionals.php
+
+		-
+			message: '#^Found usage of constant DOING_AJAX\. Use wp_doing_ajax\(\) instead\.$#'
+			identifier: phpstanWP.wpConstant.fetch
+			count: 1
+			path: src/functions/conditionals.php
+
+		-
+			message: '#^Parameter \#2 \$message of class WP_Error constructor expects string, null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/functions/date.php

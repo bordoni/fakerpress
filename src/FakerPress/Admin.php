@@ -219,6 +219,9 @@ class Admin extends Template {
 			return $admin_title;
 		}
 		$view = make( Factory::class )->get_current_view();
+		if ( ! $view ) {
+			return $admin_title;
+		}
 
 		$pos = strpos( $admin_title, $title );
 		if ( false !== $pos ) {
