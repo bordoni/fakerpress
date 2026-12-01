@@ -146,13 +146,6 @@ class Comments extends Abstract_Endpoint {
 				$results->get_error_data()['status'] ?? 400
 			);
 		}
-		if ( is_string( $results ) ) {
-			return $this->error_response(
-				$results,
-				'generation_failed',
-				400
-			);
-		}
 
 		// Format the response.
 		$view            = make( View_Factory::class )->get( 'comments' );

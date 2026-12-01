@@ -260,7 +260,7 @@ class Post extends Abstract_Module {
 			$results[] = $post_id;
 		}
 
-		$results = array_filter( (array) $results, 'absint' );
+		$results = array_filter( (array) $results );
 
 		return $results;
 	}

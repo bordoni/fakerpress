@@ -138,8 +138,8 @@ class Comment extends Abstract_Module {
 		global $wpdb;
 
 		// wpdb can fail an insert without flushing, so an older query's error would otherwise be reported.
-		$wpdb->last_error = '';
-		$comment_id       = wp_insert_comment( $data );
+		$wpdb->flush();
+		$comment_id = wp_insert_comment( $data );
 
 		// wp_insert_comment() has no WP_Error mode, it only returns false when the database insert fails.
 		if ( ! is_numeric( $comment_id ) ) {
@@ -244,7 +244,7 @@ class Comment extends Abstract_Module {
 			}
 			$results[] = $comment_id;
 		}
-		$results = array_filter( $results, 'absint' );
+		$results = array_filter( $results );
 
 		return $results;
 	}

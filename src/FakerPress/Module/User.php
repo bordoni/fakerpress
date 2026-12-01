@@ -253,7 +253,7 @@ class User extends Abstract_Module {
 			}
 			$results[] = $user_id;
 		}
-		$results = array_filter( $results, 'absint' );
+		$results = array_filter( $results );
 
 		return $results;
 	}

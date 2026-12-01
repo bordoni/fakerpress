@@ -283,6 +283,67 @@ class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A module without parse_request() gets an error response instead of a fatal.
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_a_module_that_cannot_generate(): void {
+		$module = new class() extends \FakerPress\Module\Abstract_Module {
+			/**
+			 * @inheritDoc
+			 */
+			public static function get_slug(): string {
+				return 'no-generate';
+			}
+
+			/**
+			 * @inheritDoc
+			 */
+			public function hook(): void {}
+
+			/**
+			 * @inheritDoc
+			 */
+			public static function delete( $item ) {
+				return false;
+			}
+
+			/**
+			 * @inheritDoc
+			 */
+			public static function fetch( array $args = [] ): array {
+				return [];
+			}
+
+			/**
+			 * @inheritDoc
+			 */
+			protected function filter_save_response( $response, array $data, \FakerPress\Module\Abstract_Module $module ) {
+				return false;
+			}
+		};
+		$runner = new class() {
+			use \FakerPress\REST\Traits\Handles_Batching;
+
+			/**
+			 * Runs one batch for the given module.
+			 *
+			 * @param \FakerPress\Module\Abstract_Module $module The module.
+			 *
+			 * @return array|WP_Error
+			 */
+			public function run( $module ) {
+				return $this->run_batched_generation( $module, 1, [] );
+			}
+		};
+
+		$result = $runner->run( $module );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'fakerpress_module_cannot_generate', $result->get_error_code() );
+	}
+
+	/**
 	 * The module keeps throwing when it is called directly, outside the REST layer.
 	 *
 	 * @test

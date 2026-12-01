@@ -83,13 +83,18 @@ trait Handles_Batching {
 	 *
 	 * @since 0.11.0
 	 *
-	 * @param \FakerPress\Module\Interface_Module $module   The module to run.
-	 * @param int                                 $quantity How many items to generate in this batch.
-	 * @param array                               $params   Request parameters for the module.
+	 * @param \FakerPress\Module\Abstract_Module $module   The module to run.
+	 * @param int                                $quantity How many items to generate in this batch.
+	 * @param array                              $params   Request parameters for the module.
 	 *
 	 * @return array|\WP_Error IDs of the generated items, or the error that stopped the batch.
 	 */
-	protected function run_batched_generation( $module, $quantity, $params ) {
+	protected function run_batched_generation( \FakerPress\Module\Abstract_Module $module, int $quantity, array $params ): array|\WP_Error {
+		// Every module defines parse_request(), but with its own signature, so it isn't on the base class.
+		if ( ! method_exists( $module, 'parse_request' ) ) {
+			return new \WP_Error( 'fakerpress_module_cannot_generate', __( 'This module cannot generate items.', 'fakerpress' ), [ 'status' => 500 ] );
+		}
+
 		$terms_were_deferred    = wp_defer_term_counting();
 		$comments_were_deferred = wp_defer_comment_counting();
 
@@ -124,12 +129,12 @@ trait Handles_Batching {
 	 *
 	 * @since 0.11.0
 	 *
-	 * @param \FakerPress\Module\Interface_Module $module The module that ran the batch.
+	 * @param \FakerPress\Module\Abstract_Module $module The module that ran the batch.
 	 *
 	 * @return array[] One `code` and `message` per failed item.
 	 */
-	protected function get_batched_errors( $module ) {
-		$errors = method_exists( $module, 'get_errors' ) ? (array) $module->get_errors() : [];
+	protected function get_batched_errors( \FakerPress\Module\Abstract_Module $module ): array {
+		$errors = $module->get_errors();
 
 		return array_values(
 			array_map(

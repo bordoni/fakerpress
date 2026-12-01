@@ -199,7 +199,7 @@ class Term extends Abstract_Module {
 			$results[] = $term_id;
 		}
 
-		$results = array_filter( (array) $results, 'absint' );
+		$results = array_filter( (array) $results );
 
 		return $results;
 	}
