@@ -40,6 +40,7 @@
     "codeception/module-filesystem": "^3.0",
     "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
     "lucatume/wp-browser": "^4.5",
+    "php-stubs/wp-cli-stubs": "^3.0",
     "phpcompatibility/phpcompatibility-wp": "^2.1",
     "phpstan/phpstan": "^2.1",
     "squizlabs/php_codesniffer": "^3.8",

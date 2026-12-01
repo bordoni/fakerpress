@@ -18,6 +18,9 @@ parameters:
 		- src/resources/
 	bootstrapFiles:
 		- vendor/prefixed/autoload.php
+	scanFiles:
+		# WP-CLI only exists inside the WP-CLI binary, so the command classes need its stubs.
+		- vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
 	dynamicConstantNames:
 		- __FP_FILE__
 	treatPhpDocTypesAsCertain: false

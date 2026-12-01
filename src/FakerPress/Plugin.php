@@ -208,6 +208,7 @@ class Plugin {
 
 		// Register all the Service Providers.
 		register( Assets::class );
+		register( CLI\Provider::class );
 		register( Hooks::class );
 		register( REST\Controller::class );
 
