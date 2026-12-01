@@ -147,7 +147,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 			$view = make( Factory::class )->get_current_view();
 
 			// Only do anything in case we are in a diff view from the current one.
-			if ( $view::get_slug() !== static::get_slug() ) {
+			if ( $view && $view::get_slug() !== static::get_slug() ) {
 				return $view->render_view();
 			}
 		}

@@ -9,6 +9,7 @@
 
 namespace FakerPress\Tests\Admin;
 
+use FakerPress\Admin;
 use FakerPress\Admin\Menu;
 use FakerPress\Admin\View\Factory as View_Factory;
 
@@ -133,5 +134,30 @@ class SmallFixesTest extends \Codeception\TestCase\WPTestCase {
 		$message = $this->post_to_view( 'posts', [ 'post_types' => 'post' ] );
 
 		$this->assertSame( 'error', $message->type );
+	}
+
+	/**
+	 * A FakerPress page with an unknown view falls back instead of fataling on a null view.
+	 *
+	 * @test
+	 */
+	public function it_should_not_fatal_when_the_current_view_is_null(): void {
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$_GET     = [
+			'page' => 'fakerpress',
+			'view' => 'not-a-view',
+		];
+		$_REQUEST = $_GET;
+
+		$this->assertNull( make( View_Factory::class )->get_current_view() );
+
+		$this->assertSame( 'submenu.php', make( Menu::class )->filter_submenu_file( 'submenu.php' ) );
+		$this->assertSame( 'Title', make( Admin::class )->_filter_set_admin_page_title( 'Title', 'Title' ) );
+
+		ob_start();
+		$html = make( View_Factory::class )->get( 'settings' )->render_view();
+		ob_end_clean();
+
+		$this->assertIsString( $html );
 	}
 }
