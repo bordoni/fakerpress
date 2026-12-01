@@ -2,7 +2,7 @@
 /**
  * Tests for the Scramble users request.
  *
- * @since 0.10.3
+ * @since 0.11.0
  *
  * @package FakerPress\Tests\Admin
  */
@@ -20,7 +20,7 @@ use function FakerPress\make;
  * current-admin and FakerPress-user exclusions, idempotent re-runs, and that
  * real (non-admin) users are scrambled without touching login or password.
  *
- * @since 0.10.3
+ * @since 0.11.0
  */
 class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 

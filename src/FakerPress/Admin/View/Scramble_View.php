@@ -2,7 +2,7 @@
 /**
  * Scramble admin view.
  *
- * @since 0.10.3
+ * @since 0.11.0
  * @package FakerPress
  */
 
@@ -20,7 +20,7 @@ use function FakerPress\get_request_var;
  * Replaces the names and emails of existing (real) users with realistic fake
  * data, so a cloned site can be demoed without exposing real customer info.
  *
- * @since 0.10.3
+ * @since 0.11.0
  *
  * @package FakerPress\Admin\View
  */
@@ -30,7 +30,7 @@ class Scramble_View extends Abstract_View {
 	 * Maximum users scrambled in a single run. Protects against timing out on
 	 * very large user tables; remaining users are eligible on the next run.
 	 *
-	 * @since 0.10.3
+	 * @since 0.11.0
 	 */
 	const BATCH_LIMIT = 500;
 
@@ -39,28 +39,28 @@ class Scramble_View extends Abstract_View {
 	 * successful updates; this bounds request time when many candidates cannot
 	 * be processed.
 	 *
-	 * @since 0.10.3
+	 * @since 0.11.0
 	 */
 	const SCAN_LIMIT = self::BATCH_LIMIT * 2;
 
 	/**
 	 * How many times to retry a colliding generated email before giving up on a user.
 	 *
-	 * @since 0.10.3
+	 * @since 0.11.0
 	 */
 	const EMAIL_RETRIES = 5;
 
 	/**
 	 * Meta key used to mark a user as already scrambled so re-runs skip it.
 	 *
-	 * @since 0.10.3
+	 * @since 0.11.0
 	 */
 	const SCRAMBLED_FLAG = '_fakerpress_scrambled';
 
 	/**
 	 * User meta key on the acting admin holding the resume offset.
 	 *
-	 * @since 0.10.3
+	 * @since 0.11.0
 	 */
 	const OFFSET_META = '_fakerpress_scramble_offset';
 
@@ -107,12 +107,22 @@ class Scramble_View extends Abstract_View {
 	}
 
 	/**
+	 * @inheritDoc
+	 */
+	protected function get_page_data(): array {
+		return [
+			'scramble_phrase' => 'Scramble!',
+			'batch_limit'     => static::BATCH_LIMIT,
+		];
+	}
+
+	/**
 	 * Handle the scramble form submission.
 	 *
 	 * Mirrors the destructive-action flow in Settings_View: a typed confirmation
 	 * phrase gates an irreversible operation on real data.
 	 *
-	 * @since 0.10.3
+	 * @since 0.11.0
 	 *
 	 * @return false|string
 	 */
