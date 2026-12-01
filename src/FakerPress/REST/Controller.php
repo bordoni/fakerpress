@@ -160,7 +160,7 @@ class Controller extends Service_Provider {
 	 * Routes register once on `rest_api_init`; running them again here registered them twice.
 	 *
 	 * @since 0.9.0
-	 * @deprecated 0.11.0 Routes register on `rest_api_init` only.
+	 * @deprecated 0.11.0 Routes register on `rest_api_init` only. To be removed in 0.12.
 	 *
 	 * @return void
 	 */
