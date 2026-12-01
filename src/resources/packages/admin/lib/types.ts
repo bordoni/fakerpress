@@ -97,6 +97,7 @@ export interface GenerateResponse {
 	ids: number[];
 	links: ( string | number )[] | Record< number, string | number >;
 	time: number;
+	run_id?: string;
 	is_capped: boolean;
 	total: number;
 	offset?: number;

@@ -10,6 +10,7 @@
 
 namespace FakerPress\REST;
 
+use FakerPress\UUID;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -371,6 +372,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Get common batching arguments for generation endpoints.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.1 Adds `run_id`, minted by the server on the first batch and sent back on later ones.
 	 *
 	 * @return array
 	 */
@@ -389,6 +391,15 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 				'minimum'           => 0,
 				'default'           => 0,
 				'sanitize_callback' => 'absint',
+			],
+			'run_id' => [
+				'description'       => __( 'Run ID returned by the first batch and sent back on later batches (used internally).', 'fakerpress' ),
+				'type'              => 'string',
+				'default'           => '',
+				'sanitize_callback' => 'sanitize_text_field',
+				'validate_callback' => static function ( $value ) {
+					return '' === $value || UUID::is_v7( (string) $value );
+				},
 			],
 		];
 	}

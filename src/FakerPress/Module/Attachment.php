@@ -58,6 +58,13 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
+	 * @inheritDoc
+	 */
+	public function get_meta_type(): string {
+		return 'post';
+	}
+
+	/**
 	 * The attachment module binds no WordPress hooks.
 	 *
 	 * @return void
@@ -483,6 +490,11 @@ class Attachment extends Abstract_Module {
 
 				// Add the Original URL to the meta of the attachment.
 				update_post_meta( $attachment_id, static::$meta_key_original_url, $attachment_data['attachment_url'] );
+
+				// parse_request() sideloads directly, so it never reaches save() and has to store the run ID here.
+				if ( '' !== $this->run_id ) {
+					update_post_meta( $attachment_id, self::RUN_ID_META_KEY, $this->run_id );
+				}
 
 				// Update additional fields.
 				$this->update_attachment_fields( $attachment_id, $attachment_data, $request );

@@ -11,6 +11,11 @@
 
 namespace FakerPress\REST\Traits;
 
+use FakerPress\Run_Index;
+use FakerPress\UUID;
+
+use function FakerPress\make;
+
 /**
  * Trait Handles_Batching
  *
@@ -82,14 +87,17 @@ trait Handles_Batching {
 	 * thrown while generating becomes a WP_Error here, so the module keeps throwing for other callers.
 	 *
 	 * @since 0.11.0
+	 * @since 0.11.1 Sets the run ID on the module for the batch only, so items saved outside a batch are
+	 *               never stamped with an ID from an earlier run.
 	 *
 	 * @param \FakerPress\Module\Abstract_Module $module   The module to run.
 	 * @param int                                $quantity How many items to generate in this batch.
 	 * @param array                              $params   Request parameters for the module.
+	 * @param string                             $run_id   The run ID the items of this batch belong to.
 	 *
 	 * @return array|\WP_Error IDs of the generated items, or the error that stopped the batch.
 	 */
-	protected function run_batched_generation( \FakerPress\Module\Abstract_Module $module, int $quantity, array $params ): array|\WP_Error {
+	protected function run_batched_generation( \FakerPress\Module\Abstract_Module $module, int $quantity, array $params, string $run_id = '' ): array|\WP_Error {
 		// Every module defines parse_request(), but with its own signature, so it isn't on the base class.
 		if ( ! method_exists( $module, 'parse_request' ) ) {
 			return new \WP_Error( 'fakerpress_module_cannot_generate', __( 'This module cannot generate items.', 'fakerpress' ), [ 'status' => 500 ] );
@@ -100,6 +108,9 @@ trait Handles_Batching {
 
 		wp_defer_term_counting( true );
 		wp_defer_comment_counting( true );
+
+		// Modules are singletons, so the run ID only lives on the module while the batch runs.
+		$module->set_run_id( $run_id );
 
 		try {
 			return $module->parse_request( $quantity, $params );
@@ -114,6 +125,8 @@ trait Handles_Batching {
 				[ 'status' => 500 ]
 			);
 		} finally {
+			$module->set_run_id( '' );
+
 			// Turning deferral off updates the counts queued during the batch.
 			if ( ! $terms_were_deferred ) {
 				wp_defer_term_counting( false );
@@ -150,11 +163,67 @@ trait Handles_Batching {
 	}
 
 	/**
+	 * Resolves the run ID for a batch.
+	 *
+	 * The first batch has no ID, so one is minted here. Later batches send the ID back, and it is checked
+	 * before use: it has to be a version 7 UUID and, past the first batch, it has to belong to a run this
+	 * site started.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param array $params Request parameters.
+	 *
+	 * @return string|\WP_Error The run ID, or the error when the sent one is not usable.
+	 */
+	protected function resolve_run_id( array $params ) {
+		$sent = isset( $params['run_id'] ) ? strtolower( (string) $params['run_id'] ) : '';
+
+		if ( '' === $sent ) {
+			return UUID::v7();
+		}
+
+		if ( ! UUID::is_v7( $sent ) ) {
+			return new \WP_Error(
+				'fakerpress_invalid_run_id',
+				__( 'The run ID is not a valid UUID v7.', 'fakerpress' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		// A later batch has to belong to a run this site started.
+		if ( absint( $params['offset'] ?? 0 ) > 0 && null === make( Run_Index::class )->get( $sent ) ) {
+			return new \WP_Error(
+				'fakerpress_run_not_found',
+				__( 'No run matches this ID.', 'fakerpress' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		return $sent;
+	}
+
+	/**
+	 * Adds one batch to the recent runs index.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string $run_id The run ID.
+	 * @param string $module The module slug that generated the batch.
+	 * @param int    $items  How many items the batch generated.
+	 *
+	 * @return void
+	 */
+	protected function record_run_batch( string $run_id, string $module, int $items ): void {
+		make( Run_Index::class )->record( $run_id, $module, $items );
+	}
+
+	/**
 	 * Build batched response data.
 	 *
 	 * @since 0.9.0
 	 * @since 0.10.0 Adds `items` and `list_url` when the item type is given.
 	 * @since 0.11.0 Adds `failed` and `errors` for the items that failed to save.
+	 * @since 0.11.1 Adds the run ID the client sends back on later batches.
 	 *
 	 * @param array       $results         The generation results.
 	 * @param array       $batch_info      Batching information from calculate_batched_quantity.
@@ -162,10 +231,11 @@ trait Handles_Batching {
 	 * @param float       $generation_time Time taken for generation.
 	 * @param string|null $item_type       Type of item (post, user, term, comment or attachment), to describe each one.
 	 * @param array[]     $errors          Failed items from get_batched_errors().
+	 * @param string|null $run_id          The run ID the generated items belong to.
 	 *
 	 * @return array
 	 */
-	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [] ) {
+	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [], $run_id = null ) {
 		$response_data = [
 			'generated' => count( $results ),
 			'failed'    => count( $errors ),
@@ -174,6 +244,10 @@ trait Handles_Batching {
 			'links'     => $formatted_links,
 			'time'      => round( $generation_time, 3 ),
 		];
+
+		if ( null !== $run_id ) {
+			$response_data['run_id'] = $run_id;
+		}
 
 		if ( null !== $item_type ) {
 			$response_data['items']    = $this->describe_generated_items( $item_type, $results );

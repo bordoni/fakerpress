@@ -1,0 +1,190 @@
+<?php
+/**
+ * Tests for the recent runs index.
+ *
+ * @since 0.11.1
+ *
+ * @package FakerPress\Tests
+ */
+
+namespace FakerPress\Tests;
+
+use FakerPress\Run_Index;
+use FakerPress\UUID;
+
+use function FakerPress\make;
+
+/**
+ * Class RunIndexTest
+ *
+ * Tests the option that keeps the most recent runs, newest first.
+ *
+ * @since 0.11.1
+ */
+class RunIndexTest extends \Codeception\TestCase\WPTestCase {
+
+	/**
+	 * Remove the index between tests.
+	 *
+	 * @return void
+	 */
+	public function tear_down(): void {
+		delete_option( Run_Index::OPTION );
+
+		parent::tear_down();
+	}
+
+	/**
+	 * Verify that the first batch creates the entry with its module, start and item count.
+	 *
+	 * @test
+	 */
+	public function it_should_record_the_first_batch(): void {
+		$run_id = UUID::v7( 1725000000123 );
+
+		$run = make( Run_Index::class )->record( $run_id, 'posts', 15 );
+
+		$this->assertIsArray( $run );
+		$this->assertSame( $run_id, $run['run_id'] );
+		$this->assertSame( 'posts', $run['module'] );
+		$this->assertSame( 15, $run['items'] );
+		$this->assertSame( 1, $run['batches'] );
+		$this->assertSame( gmdate( 'Y-m-d\TH:i:s', 1725000000 ) . '.123Z', $run['started'] );
+		$this->assertNull( $run['finished'] );
+	}
+
+	/**
+	 * Verify that later batches add to the same entry instead of creating another one.
+	 *
+	 * @test
+	 */
+	public function it_should_add_batches_to_the_same_run(): void {
+		$run_id = UUID::v7( 1725000000000 );
+		$index  = make( Run_Index::class );
+
+		$index->record( $run_id, 'posts', 15 );
+		$run = $index->record( $run_id, 'posts', 5 );
+
+		$this->assertSame( 20, $run['items'] );
+		$this->assertSame( 2, $run['batches'] );
+		$this->assertCount( 1, $index->get_recent() );
+	}
+
+	/**
+	 * Verify that uppercase IDs are stored under the lowercase form.
+	 *
+	 * @test
+	 */
+	public function it_should_store_ids_in_lowercase(): void {
+		$run_id = UUID::v7( 1725000000000 );
+		$index  = make( Run_Index::class );
+
+		$index->record( strtoupper( $run_id ), 'posts', 1 );
+
+		$this->assertNotNull( $index->get( $run_id ) );
+		$this->assertNotNull( $index->get( strtoupper( $run_id ) ) );
+	}
+
+	/**
+	 * Verify that values that are not version 7 UUIDs are not recorded.
+	 *
+	 * @test
+	 */
+	public function it_should_ignore_values_that_are_not_version_7_uuids(): void {
+		$index = make( Run_Index::class );
+
+		$this->assertNull( $index->record( wp_generate_uuid4(), 'posts', 1 ) );
+		$this->assertNull( $index->record( 'not-a-uuid', 'posts', 1 ) );
+		$this->assertSame( [], $index->get_recent() );
+	}
+
+	/**
+	 * Verify that the index keeps only the newest runs.
+	 *
+	 * @test
+	 */
+	public function it_should_cap_the_history(): void {
+		$index = make( Run_Index::class );
+		$ids   = [];
+
+		for ( $i = 0; $i < Run_Index::MAX_RUNS + 10; $i++ ) {
+			$ids[] = UUID::v7( 1725000000000 + $i );
+			$index->record( $ids[ $i ], 'posts', 1 );
+		}
+
+		$recent = $index->get_recent();
+
+		$this->assertCount( Run_Index::MAX_RUNS, $recent );
+		$this->assertArrayNotHasKey( $ids[0], $recent );
+		$this->assertArrayHasKey( $ids[ Run_Index::MAX_RUNS + 9 ], $recent );
+
+		// Adding a run old enough to be dropped still returns its entry instead of an unset key.
+		$dropped = $index->record( $ids[0], 'posts', 1 );
+
+		$this->assertIsArray( $dropped );
+		$this->assertSame( $ids[0], $dropped['run_id'] );
+	}
+
+	/**
+	 * Verify that runs come back newest first.
+	 *
+	 * @test
+	 */
+	public function it_should_return_runs_newest_first(): void {
+		$index  = make( Run_Index::class );
+		$first  = UUID::v7( 1725000000000 );
+		$second = UUID::v7( 1725000000001 );
+
+		$index->record( $first, 'posts', 1 );
+		$index->record( $second, 'users', 1 );
+
+		$this->assertSame( [ $second, $first ], array_keys( $index->get_recent() ) );
+	}
+
+	/**
+	 * Verify that the order comes from the run ID, not from the order entries were added.
+	 *
+	 * @test
+	 */
+	public function it_should_sort_the_index_by_the_run_id(): void {
+		$index = make( Run_Index::class );
+		$newer = UUID::v7( 1725000000100 );
+		$older = UUID::v7( 1725000000000 );
+
+		$index->record( $newer, 'posts', 1 );
+		$index->record( $older, 'users', 1 );
+
+		$this->assertSame( [ $newer, $older ], array_keys( $index->get_recent() ) );
+	}
+
+	/**
+	 * Verify that finishing a run stores the time and keeps the entry.
+	 *
+	 * @test
+	 */
+	public function it_should_finish_a_run(): void {
+		$run_id = UUID::v7( 1725000000000 );
+		$index  = make( Run_Index::class );
+
+		$index->record( $run_id, 'posts', 3 );
+		$run = $index->finish( $run_id );
+
+		$this->assertIsArray( $run );
+		$this->assertNotEmpty( $run['finished'] );
+
+		// Finishing again is harmless and keeps the entry.
+		$again = $index->finish( $run_id );
+
+		$this->assertIsArray( $again );
+		$this->assertSame( $run['finished'], $again['finished'] );
+	}
+
+	/**
+	 * Verify that finishing a run the index does not know returns null.
+	 *
+	 * @test
+	 */
+	public function it_should_not_finish_an_unknown_run(): void {
+		$this->assertNull( make( Run_Index::class )->finish( UUID::v7() ) );
+	}
+}

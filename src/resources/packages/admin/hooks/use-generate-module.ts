@@ -103,6 +103,8 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 			let offset = 0;
 			// Set from the first capped batch, so later batches don't re-roll the quantity range.
 			let total: number | undefined;
+			// Minted by the server on the first batch and sent back on the rest, so every batch joins one run.
+			let runId: string | undefined;
 			let request: Record< string, unknown > | null = null;
 
 			try {
@@ -113,6 +115,7 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 						...data,
 						offset,
 						...( total !== undefined ? { total } : {} ),
+						...( runId !== undefined ? { run_id: runId } : {} ),
 					};
 					const body = await apiFetch<
 						GenerateResponse | { data: GenerateResponse }
@@ -126,6 +129,9 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 						'data' in body && body.data
 							? body.data
 							: ( body as GenerateResponse );
+
+					// The server mints the run ID on the first batch and returns the same one afterwards.
+					runId = response.run_id ?? runId;
 
 					totalGenerated += response.generated ?? 0;
 					totalFailed += response.failed ?? 0;
@@ -161,6 +167,20 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 						} );
 					} else {
 						hasMore = false;
+					}
+				}
+
+				// Close the run now that every batch was sent. A failure here only leaves the run
+				// open in the index, so it must not turn a finished generation into an error.
+				if ( runId ) {
+					try {
+						await apiFetch( {
+							path: '/fakerpress/v1/runs/finish',
+							method: 'POST',
+							data: { run_id: runId },
+						} );
+					} catch {
+						// The items are already saved; only the run entry stays open.
 					}
 				}
 
