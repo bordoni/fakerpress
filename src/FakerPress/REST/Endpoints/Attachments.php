@@ -201,9 +201,10 @@ class Attachments extends Abstract_Endpoint {
 					'enum'        => [ 'placeholder', 'lorempicsum' ],
 				],
 				'width'                => [
-					'description' => __( 'Image width range or specific value.', 'fakerpress' ),
-					'type'        => [ 'integer', 'object' ],
-					'properties'  => [
+					'description'          => __( 'Image width range or specific value.', 'fakerpress' ),
+					'type'                 => [ 'integer', 'object' ],
+					'additionalProperties' => false,
+					'properties'           => [
 						'min' => [
 							'type'    => 'integer',
 							'minimum' => 50,
@@ -215,9 +216,10 @@ class Attachments extends Abstract_Endpoint {
 					],
 				],
 				'height'               => [
-					'description' => __( 'Image height range or specific value.', 'fakerpress' ),
-					'type'        => [ 'integer', 'object' ],
-					'properties'  => [
+					'description'          => __( 'Image height range or specific value.', 'fakerpress' ),
+					'type'                 => [ 'integer', 'object' ],
+					'additionalProperties' => false,
+					'properties'           => [
 						'min' => [
 							'type'    => 'integer',
 							'minimum' => 50,
@@ -313,7 +315,7 @@ class Attachments extends Abstract_Endpoint {
 				'success' => [
 					'type'        => 'boolean',
 					'description' => 'Indicates if the generation was successful.',
-					'example'     => true,
+					'examples'    => [ true ],
 				],
 				'data'    => [
 					'$ref' => '#/components/schemas/GenerationResult',
@@ -321,7 +323,7 @@ class Attachments extends Abstract_Endpoint {
 				'message' => [
 					'type'        => 'string',
 					'description' => 'Success message.',
-					'example'     => __( 'Successfully generated 10 attachments.', 'fakerpress' ),
+					'examples'    => [ __( 'Successfully generated 10 attachments.', 'fakerpress' ) ],
 				],
 			],
 			'required'   => [ 'success', 'data' ],

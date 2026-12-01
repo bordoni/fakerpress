@@ -295,5 +295,30 @@ describe( 'transform', () => {
 				meta: undefined,
 			} );
 		} );
+
+		it( 'attachments with one size bound send that exact size', () => {
+			const params = transformAttachmentsForm( {
+				qty: { min: 1, max: 1 },
+				date: {
+					preset: 'today',
+					start: '2026-10-17',
+					end: '2026-10-17',
+				},
+				locale: 'en_US',
+				provider: 'placeholder',
+				width: { min: undefined, max: 100 },
+				height: { min: undefined, max: 300 },
+				aspect_ratio: 1.5,
+				parents: [],
+				author: [],
+				alt_text: false,
+				caption: false,
+				description: false,
+				meta: [],
+			} );
+
+			expect( params.width ).toEqual( { min: 100, max: 100 } );
+			expect( params.height ).toEqual( { min: 300, max: 300 } );
+		} );
 	} );
 } );

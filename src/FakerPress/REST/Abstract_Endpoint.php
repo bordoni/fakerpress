@@ -139,19 +139,23 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 *
 	 * @since 0.9.0
 	 * @since 0.11.0 Validates with rest_validate_value_from_schema() and reports errors per field.
+	 * @since 0.11.0 Reads required params from the schema's `required` list.
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
 	 * @return bool|WP_Error True when valid, or a 400 `rest_invalid_param` error with the failing fields under `params`.
 	 */
 	public function validate_request( $request ) {
-		$errors = [];
+		$errors         = [];
+		$request_schema = $this->get_request_schema();
+		$required       = (array) ( $request_schema['required'] ?? [] );
 
-		foreach ( $this->get_request_schema()['properties'] ?? [] as $param => $schema ) {
+		foreach ( $request_schema['properties'] ?? [] as $param => $schema ) {
 			$value = $request->get_param( $param );
 
 			if ( $value === null ) {
-				if ( ! empty( $schema['required'] ) ) {
+				// A `required: true` flag on the property is the WordPress arg form, still honored for schemas built elsewhere.
+				if ( in_array( $param, $required, true ) || ( $schema['required'] ?? false ) === true ) {
 					$errors[ $param ] = sprintf(
 						/* translators: %s: parameter name */
 						__( 'Missing required parameter: %s', 'fakerpress' ),
@@ -189,6 +193,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Validate a parameter type.
 	 *
 	 * @since 0.9.0
+	 * @deprecated 0.11.0 Use rest_validate_value_from_schema(). Will be removed in 0.12.
 	 *
 	 * @param mixed  $value The parameter value.
 	 * @param string $type  The expected type.
@@ -196,6 +201,8 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @return bool
 	 */
 	protected function validate_parameter_type( $value, $type ) {
+		_deprecated_function( __METHOD__, '0.11.0', 'rest_validate_value_from_schema()' );
+
 		switch ( $type ) {
 			case 'integer':
 				return is_numeric( $value );
@@ -292,6 +299,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * - string: Sanitizes using sanitize_text_field()
 	 *
 	 * @since 0.9.0
+	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.12.
 	 *
 	 * @param mixed   $value      The parameter value to sanitize.
 	 * @param string  $type       The parameter type (integer, boolean, array, object, string).
@@ -300,6 +308,8 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @return mixed The sanitized value.
 	 */
 	protected function sanitize_parameter( $value, string $type, ?string $param_name = null ) {
+		_deprecated_function( __METHOD__, '0.11.0', 'rest_sanitize_value_from_schema()' );
+
 		switch ( $type ) {
 			case 'integer':
 				return (int) $value;
@@ -321,6 +331,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Sanitize an array parameter with proper chaining.
 	 *
 	 * @since 0.9.0
+	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.12.
 	 *
 	 * @param mixed  $value      The array value to sanitize.
 	 * @param string $param_name The parameter name for context.
@@ -328,6 +339,8 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @return array
 	 */
 	protected function sanitize_array_parameter( $value, $param_name ) {
+		_deprecated_function( __METHOD__, '0.11.0', 'rest_sanitize_value_from_schema()' );
+
 		if ( ! is_array( $value ) ) {
 			return [];
 		}
@@ -355,6 +368,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Sanitize an object parameter with proper chaining.
 	 *
 	 * @since 0.9.0
+	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.12.
 	 *
 	 * @param mixed  $value      The object value to sanitize.
 	 * @param string $param_name The parameter name for context.
@@ -362,6 +376,8 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @return array|object
 	 */
 	protected function sanitize_object_parameter( $value, $param_name ) {
+		_deprecated_function( __METHOD__, '0.11.0', 'rest_sanitize_value_from_schema()' );
+
 		if ( ! is_array( $value ) && ! is_object( $value ) ) {
 			return (object) [];
 		}
@@ -459,6 +475,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * to OpenAPI/JSON Schema format for request body validation.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.0 Keeps every JSON Schema keyword of the arg, lists required args on the object and turns a default into `examples`.
 	 *
 	 * @return array
 	 */
@@ -472,65 +489,38 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 
 		$endpoint_args = $this->get_endpoint_args();
 		$properties    = [];
+		$required      = [];
 
 		foreach ( $endpoint_args as $param => $config ) {
-			$property = [];
+			// Every JSON Schema keyword the arg declares (additionalProperties, maxItems...) carries over; only WordPress's own keys are dropped.
+			$property = array_diff_key( $config, array_flip( [ 'validate_callback', 'sanitize_callback', 'arg_options', 'required' ] ) );
 
-			// Map type.
-			if ( isset( $config['type'] ) ) {
-				$property['type'] = $config['type'];
+			// JSON Schema lists required properties on the object, not as a flag on each one.
+			if ( ! empty( $config['required'] ) ) {
+				$required[] = $param;
 			}
 
-			// Map description.
-			if ( isset( $config['description'] ) ) {
-				$property['description'] = $config['description'];
+			if ( ! isset( $property['default'] ) ) {
+				unset( $property['default'] );
 			}
 
-			// Map default value.
-			if ( isset( $config['default'] ) ) {
-				$property['default'] = $config['default'];
-			}
-
-			// Map enum values.
-			if ( isset( $config['enum'] ) ) {
-				$property['enum'] = $config['enum'];
-			}
-
-			// Map minimum/maximum for numbers.
-			if ( isset( $config['minimum'] ) ) {
-				$property['minimum'] = $config['minimum'];
-			}
-			if ( isset( $config['maximum'] ) ) {
-				$property['maximum'] = $config['maximum'];
-			}
-
-			// Map array items.
-			if ( isset( $config['items'] ) ) {
-				$property['items'] = $config['items'];
-			}
-
-			// Map object properties.
-			if ( isset( $config['properties'] ) ) {
-				$property['properties'] = $config['properties'];
-			}
-
-			// Map required status.
-			if ( isset( $config['required'] ) && $config['required'] ) {
-				$property['required'] = true;
-			}
-
-			// Add example if not present but default is available.
-			if ( ! isset( $property['example'] ) && isset( $property['default'] ) ) {
-				$property['example'] = $property['default'];
+			if ( ! isset( $property['examples'] ) && isset( $property['default'] ) ) {
+				$property['examples'] = [ $property['default'] ];
 			}
 
 			$properties[ $param ] = $property;
 		}
 
-		return [
+		$schema = [
 			'type'       => 'object',
 			'properties' => $properties,
 		];
+
+		if ( $required ) {
+			$schema['required'] = $required;
+		}
+
+		return $schema;
 	}
 
 	/**
@@ -726,16 +716,16 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 							'type'       => 'object',
 							'properties' => [
 								'success' => [
-									'type'    => 'boolean',
-									'example' => false,
+									'type'     => 'boolean',
+									'examples' => [ false ],
 								],
 								'code'    => [
-									'type'    => 'string',
-									'example' => 'rest_error',
+									'type'     => 'string',
+									'examples' => [ 'rest_error' ],
 								],
 								'message' => [
-									'type'    => 'string',
-									'example' => 'Error message',
+									'type'     => 'string',
+									'examples' => [ 'Error message' ],
 								],
 							],
 						],

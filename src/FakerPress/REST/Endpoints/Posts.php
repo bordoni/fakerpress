@@ -219,7 +219,44 @@ class Posts extends Abstract_Endpoint {
 					'description' => __( 'Taxonomy rules: each one names taxonomies, terms, a rate and a qty range.', 'fakerpress' ),
 					'type'        => 'array',
 					'items'       => [
-						'type' => 'object',
+						'type'       => 'object',
+						'properties' => [
+							'taxonomies' => $this->get_list_arg( __( 'Taxonomy slugs the rule applies to.', 'fakerpress' ) ),
+							'terms'      => [
+								'description' => __( 'Term IDs to pick from; all terms of the taxonomy when empty.', 'fakerpress' ),
+								'type'        => [ 'array', 'string' ],
+								'items'       => [
+									'type' => [ 'integer', 'string' ],
+								],
+							],
+							'rate'       => [
+								'description' => __( 'Percentage of posts that get terms.', 'fakerpress' ),
+								'type'        => 'number',
+								'minimum'     => 0,
+								'maximum'     => 100,
+							],
+							'qty'        => [
+								'description'          => __( 'Number of terms per post: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ),
+								'type'                 => [ 'integer', 'array', 'object' ],
+								'minimum'              => 0,
+								'items'                => [
+									'type'    => 'integer',
+									'minimum' => 0,
+								],
+								'maxItems'             => 2,
+								'properties'           => [
+									'min' => [
+										'type'    => 'integer',
+										'minimum' => 0,
+									],
+									'max' => [
+										'type'    => 'integer',
+										'minimum' => 0,
+									],
+								],
+								'additionalProperties' => false,
+							],
+						],
 					],
 				],
 				'post_type'      => [
@@ -265,7 +302,7 @@ class Posts extends Abstract_Endpoint {
 				'success' => [
 					'type'        => 'boolean',
 					'description' => __( 'Indicates if the generation was successful.', 'fakerpress' ),
-					'example'     => true,
+					'examples'    => [ true ],
 				],
 				'data'    => [
 					'$ref' => '#/components/schemas/GenerationResult',
@@ -273,7 +310,7 @@ class Posts extends Abstract_Endpoint {
 				'message' => [
 					'type'        => 'string',
 					'description' => 'Success message.',
-					'example'     => __( 'Successfully generated 10 posts.', 'fakerpress' ),
+					'examples'    => [ __( 'Successfully generated 10 posts.', 'fakerpress' ) ],
 				],
 			],
 			'required'   => [ 'success', 'data' ],

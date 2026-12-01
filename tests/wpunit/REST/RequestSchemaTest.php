@@ -360,6 +360,10 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $error );
 		$this->assertArrayHasKey( 'post_types', $error->get_error_data()['params'] );
+
+		$schema = $endpoint->get_request_schema();
+		$this->assertSame( [ 'post_types' ], $schema['required'], 'JSON Schema lists required properties on the object.' );
+		$this->assertArrayNotHasKey( 'required', $schema['properties']['post_types'] );
 	}
 
 	/**
@@ -403,6 +407,232 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
 		$this->assertArrayHasKey( 'taxonomy', $response->get_data()['data']['params'] );
+	}
+
+	/**
+	 * Invalid taxonomy rules, as [ rule ].
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return array<string, array{0: array}>
+	 */
+	public function invalid_taxonomy_rules_provider(): array {
+		return [
+			'nested taxonomy list' => [
+				[
+					'taxonomies' => [ [ 'category' ] ],
+					'terms'      => [ 1 ],
+				],
+			],
+			'rate above 100'       => [
+				[
+					'taxonomies' => 'category',
+					'rate'       => 150,
+				],
+			],
+			'qty item not integer' => [
+				[
+					'taxonomies' => 'category',
+					'qty'        => [ 'a' ],
+				],
+			],
+			'qty with three items' => [
+				[
+					'taxonomies' => 'category',
+					'qty'        => [ 1, 2, 3 ],
+				],
+			],
+			'qty with a stray key' => [
+				[
+					'taxonomies' => 'category',
+					'qty'        => [ 'foo' => 1 ],
+				],
+			],
+			'negative qty'         => [
+				[
+					'taxonomies' => 'category',
+					'qty'        => -1,
+				],
+			],
+		];
+	}
+
+	/**
+	 * A taxonomy rule with a malformed field is a 400 naming `taxonomy`, not a 500 from the provider.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 * @dataProvider invalid_taxonomy_rules_provider
+	 *
+	 * @param array $rule The taxonomy rule.
+	 */
+	public function it_should_reject_a_malformed_taxonomy_rule( array $rule ): void {
+		$response = $this->generate(
+			'posts',
+			[
+				'quantity' => 1,
+				'taxonomy' => [ $rule ],
+			]
+		);
+
+		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+		$this->assertArrayHasKey( 'taxonomy', $response->get_data()['data']['params'] );
+	}
+
+	/**
+	 * A taxonomy rule in the shape the admin sends, with comma strings, or with a { min, max } qty
+	 * like the default rule, assigns its terms.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_apply_a_valid_taxonomy_rule(): void {
+		$term_id = static::factory()->term->create( [ 'taxonomy' => 'post_tag' ] );
+		$rules   = [
+			[ [ 'post_tag' ], [ $term_id ], [ 1, 1 ] ],
+			[ 'post_tag', (string) $term_id, 1 ],
+			[
+				[ 'post_tag' ],
+				[ $term_id ],
+				[
+					'min' => 1,
+					'max' => 1,
+				],
+			],
+		];
+
+		foreach ( $rules as [ $taxonomies, $terms, $qty ] ) {
+			$response = $this->generate(
+				'posts',
+				[
+					'quantity' => 1,
+					'taxonomy' => [
+						[
+							'taxonomies' => $taxonomies,
+							'terms'      => $terms,
+							'rate'       => 100,
+							'qty'        => $qty,
+						],
+					],
+				]
+			);
+
+			$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+			$post_id = $response->get_data()['data']['ids'][0];
+			$this->assertSame( [ $term_id ], wp_get_post_terms( $post_id, 'post_tag', [ 'fields' => 'ids' ] ), wp_json_encode( $qty ) );
+		}
+	}
+
+	/**
+	 * Attachment width and height take a { min, max } object or an integer; a list is a field error,
+	 * over REST, called directly, and in the published schema.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_reject_a_list_as_an_attachment_dimension(): void {
+		$endpoint   = make( Attachments::class );
+		$properties = $endpoint->get_openapi_schema()['/attachments/generate']['post']['requestBody']['content']['application/json']['schema']['properties'];
+
+		foreach ( [ 'width', 'height' ] as $dimension ) {
+			$this->assertFalse( $properties[ $dimension ]['additionalProperties'], $dimension );
+
+			$response = $this->generate(
+				'attachments',
+				[
+					'quantity' => 1,
+					$dimension => [ 'a' ],
+				]
+			);
+
+			$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+			$this->assertArrayHasKey( $dimension, $response->get_data()['data']['params'] );
+
+			$request = new WP_REST_Request( 'POST', '/fakerpress/v1/attachments/generate' );
+			$request->set_param( 'quantity', 1 );
+			$request->set_param( $dimension, [ 'a' ] );
+			$response = $endpoint->generate_attachments( $request );
+
+			$this->assertSame( 400, $response->get_status(), $dimension );
+			$this->assertArrayHasKey( $dimension, $response->get_data()['data']['params'] );
+		}
+	}
+
+	/**
+	 * The request schema keeps the JSON Schema keywords of an arg, without WordPress's callbacks, a false required or a null default.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_keep_every_schema_keyword_of_an_arg(): void {
+		$quantity = make( Posts::class )->get_request_schema()['properties']['quantity'];
+
+		$this->assertArrayNotHasKey( 'validate_callback', $quantity );
+		$this->assertArrayNotHasKey( 'sanitize_callback', $quantity );
+		$this->assertArrayNotHasKey( 'required', $quantity, 'An optional arg is not marked required.' );
+		$this->assertArrayNotHasKey( 'default', $quantity, 'A null default is left out.' );
+		$this->assertSame( [ 'publish' ], make( Posts::class )->get_request_schema()['properties']['post_status']['examples'] );
+		$this->assertSame( 1, $quantity['minimum'] );
+	}
+
+	/**
+	 * Attachment dimensions with one bound, as [ dimension, bounds, expected size ].
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return array<string, array{0: string, 1: array, 2: int}>
+	 */
+	public function one_bound_dimensions_provider(): array {
+		return [
+			'width min above the default max' => [ 'width', [ 'min' => 1500 ], 1500 ],
+			'width max below the default min' => [ 'width', [ 'max' => 100 ], 100 ],
+			'height min only'                 => [ 'height', [ 'min' => 300 ], 300 ],
+			'height max only'                 => [ 'height', [ 'max' => 300 ], 300 ],
+		];
+	}
+
+	/**
+	 * An attachment dimension with one bound is that exact size, without a PHP warning.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 * @dataProvider one_bound_dimensions_provider
+	 *
+	 * @param string $dimension width or height.
+	 * @param array  $bounds    The one bound sent.
+	 * @param int    $expected  The size the image should be requested at.
+	 */
+	public function it_should_use_the_one_bound_sent_for_an_attachment_dimension( string $dimension, array $bounds, int $expected ): void {
+		$urls = [];
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) use ( &$urls ) {
+				$urls[] = $url;
+				return $pre;
+			},
+			5,
+			3
+		);
+
+		$response = $this->generate(
+			'attachments',
+			[
+				'quantity' => 1,
+				'provider' => 'placeholder',
+				$dimension => $bounds,
+			]
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotEmpty( $urls );
+		$this->assertMatchesRegularExpression( '/\/(\d+)x(\d+)\.png$/', $urls[0] );
+		preg_match( '/\/(\d+)x(\d+)\.png$/', $urls[0], $size );
+		$this->assertSame( $expected, (int) $size[ $dimension === 'width' ? 1 : 2 ], $urls[0] );
 	}
 
 	/**

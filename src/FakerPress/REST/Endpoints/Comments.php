@@ -247,7 +247,7 @@ class Comments extends Abstract_Endpoint {
 				'success' => [
 					'type'        => 'boolean',
 					'description' => __( 'Indicates if the generation was successful.', 'fakerpress' ),
-					'example'     => true,
+					'examples'    => [ true ],
 				],
 				'data'    => [
 					'$ref' => '#/components/schemas/GenerationResult',
@@ -255,7 +255,7 @@ class Comments extends Abstract_Endpoint {
 				'message' => [
 					'type'        => 'string',
 					'description' => __( 'Success message.', 'fakerpress' ),
-					'example'     => __( 'Successfully generated 10 comments.', 'fakerpress' ),
+					'examples'    => [ __( 'Successfully generated 10 comments.', 'fakerpress' ) ],
 				],
 			],
 			'required'   => [ 'success', 'data' ],

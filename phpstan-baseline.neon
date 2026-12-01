@@ -301,12 +301,6 @@ parameters:
 			path: src/FakerPress/REST/Abstract_Endpoint.php
 
 		-
-			message: '#^Offset ''example'' on array\{\}\|array\{type\?\: mixed, description\?\: mixed, default\?\: mixed, enum\?\: mixed, minimum\?\: mixed, maximum\?\: mixed, items\?\: mixed, properties\?\: mixed, \.\.\.\} in isset\(\) does not exist\.$#'
-			identifier: isset.offset
-			count: 1
-			path: src/FakerPress/REST/Abstract_Endpoint.php
-
-		-
 			message: '#^Parameter \#2 \$param_name of method FakerPress\\REST\\Abstract_Endpoint\:\:sanitize_array_parameter\(\) expects string, null given\.$#'
 			identifier: argument.type
 			count: 1
