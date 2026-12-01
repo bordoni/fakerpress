@@ -167,6 +167,10 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 == Changelog ==
 
+= 0.11.0 &mdash; TBD =
+
+* Feature - New FakerPress > Scramble page replaces the names, emails and author slugs of existing users with realistic fake ones, so a copy of a site can be demoed without exposing them. Logins, passwords, the account running it and users FakerPress generated are left alone, and no email goes to the old addresses. Props @faisalahammad [[#231](https://github.com/bordoni/fakerpress/pull/231)]
+
 = 0.10.3 &mdash; 29 of November 2026 =
 
 * Security - Admin search endpoints now require the FakerPress admin capability and return only the fields the pickers use. [[#270](https://github.com/bordoni/fakerpress/pull/270)]
