@@ -288,10 +288,17 @@ export function transformAttachmentsForm( data: {
 	description: boolean;
 	meta: MetaRule[];
 } ): Record< string, unknown > {
-	const [ widthMin, widthMax ] = rangeToPair( data.width, 200 );
+	// One bound is an exact size, as the endpoint reads it.
+	const [ widthMin, widthMax ] = rangeToPair(
+		data.width,
+		data.width.max ?? 200
+	);
 	const hasHeight =
 		data.height.min !== undefined || data.height.max !== undefined;
-	const [ heightMin, heightMax ] = rangeToPair( data.height, 0 );
+	const [ heightMin, heightMax ] = rangeToPair(
+		data.height,
+		data.height.max ?? 0
+	);
 	return {
 		qty: qtyToParam( data.qty ),
 		...dateToParams( data.date ),

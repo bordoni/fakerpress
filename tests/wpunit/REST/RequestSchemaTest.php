@@ -546,7 +546,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * The request schema keeps the JSON Schema keywords of an arg, without WordPress's callbacks or a false required.
+	 * The request schema keeps the JSON Schema keywords of an arg, without WordPress's callbacks, a false required or a null default.
 	 *
 	 * @since 0.11.0
 	 *
@@ -558,6 +558,8 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertArrayNotHasKey( 'validate_callback', $quantity );
 		$this->assertArrayNotHasKey( 'sanitize_callback', $quantity );
 		$this->assertArrayNotHasKey( 'required', $quantity, 'An optional arg is not marked required.' );
+		$this->assertArrayNotHasKey( 'default', $quantity, 'A null default is left out.' );
+		$this->assertSame( 1, $quantity['minimum'] );
 	}
 
 	/**

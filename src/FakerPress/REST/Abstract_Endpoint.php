@@ -494,6 +494,10 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 				unset( $property['required'] );
 			}
 
+			if ( ! isset( $property['default'] ) ) {
+				unset( $property['default'] );
+			}
+
 			// Add example if not present but default is available.
 			if ( ! isset( $property['example'] ) && isset( $property['default'] ) ) {
 				$property['example'] = $property['default'];

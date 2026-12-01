@@ -60,7 +60,7 @@ class Documentation extends Abstract_Endpoint {
 				'callback'            => [ $this, 'get_openapi_spec' ],
 				'permission_callback' => [ $this, 'check_permission' ],
 				'summary'             => __( 'Get OpenAPI specification', 'fakerpress' ),
-				'description'         => __( 'Returns the OpenAPI 3.0 specification in JSON format.', 'fakerpress' ),
+				'description'         => __( 'Returns the OpenAPI 3.1 specification in JSON format.', 'fakerpress' ),
 			],
 		];
 	}
@@ -133,7 +133,7 @@ class Documentation extends Abstract_Endpoint {
 						'openapi' => [
 							'type'        => 'string',
 							'description' => __( 'OpenAPI version.', 'fakerpress' ),
-							'example'     => '3.0.0',
+							'example'     => '3.1.0',
 						],
 						'info'    => [
 							'type'        => 'object',
