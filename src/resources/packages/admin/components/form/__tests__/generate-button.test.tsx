@@ -253,6 +253,60 @@ describe( 'GenerateButton', () => {
 		expect( within( dialog ).getByText( '403' ) ).toBeInTheDocument();
 	} );
 
+	it( 'lists the items that failed in earlier batches when a later batch errors', async () => {
+		const user = userEvent.setup();
+		render(
+			<GenerateButton
+				{ ...defaultProps }
+				module="posts"
+				error="Generation stopped by an error: Provider exploded."
+				errorDetails={ {
+					message:
+						'Generation stopped by an error: Provider exploded.',
+					code: 'fakerpress_generation_failed',
+					status: 500,
+					request: { offset: 5 },
+					response: { code: 'fakerpress_generation_failed' },
+					batches: [
+						{
+							generated: 3,
+							time: 0.4,
+							request: { offset: 0 },
+							response: {
+								success: true,
+								data: {
+									generated: 3,
+									failed: 2,
+									errors: [
+										{
+											code: 'db_insert_error',
+											message:
+												'Could not insert post into the database.',
+										},
+										{
+											code: 'db_insert_error',
+											message:
+												'Could not insert post into the database.',
+										},
+									],
+								},
+							},
+						},
+					],
+					finishedAt: '2026-10-18T14:00:01.000Z',
+				} }
+			/>
+		);
+
+		await user.click( screen.getByRole( 'button', { name: /details/i } ) );
+		const dialog = screen.getByRole( 'dialog' );
+		expect( dialog ).toHaveTextContent( 'Generation failed' );
+		expect( dialog ).toHaveTextContent( '2 items failed' );
+		expect( dialog ).toHaveTextContent(
+			'Could not insert post into the database.db_insert_error× 2'
+		);
+	} );
+
 	it( 'dismisses the result', async () => {
 		const user = userEvent.setup();
 		const onDismiss = jest.fn();
