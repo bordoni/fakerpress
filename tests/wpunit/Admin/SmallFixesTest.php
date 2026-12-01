@@ -11,7 +11,9 @@ namespace FakerPress\Tests\Admin;
 
 use FakerPress\Admin;
 use FakerPress\Admin\Menu;
+use FakerPress\Admin\View\Error_View;
 use FakerPress\Admin\View\Factory as View_Factory;
+use FakerPress\Admin\View\Post_View;
 
 use function FakerPress\make;
 
@@ -208,17 +210,97 @@ class SmallFixesTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A FakerPress page with an unknown view falls back instead of fataling on a null view.
+	 * Point the request at a FakerPress view that does not exist, as an administrator.
 	 *
-	 * @test
+	 * @return void
 	 */
-	public function it_should_not_fatal_when_the_current_view_is_null(): void {
+	private function visit_unknown_view(): void {
 		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		$_GET     = [
 			'page' => 'fakerpress',
 			'view' => 'not-a-view',
 		];
 		$_REQUEST = $_GET;
+	}
+
+	/**
+	 * An unknown view renders the 404 page, with a 404 status and links to the pages that exist.
+	 *
+	 * @test
+	 */
+	public function it_should_render_the_not_found_page_for_an_unknown_view(): void {
+		$this->visit_unknown_view();
+
+		$error = make( View_Factory::class )->get_current_view();
+		$this->assertInstanceOf( Error_View::class, $error );
+		$this->assertFalse( make( View_Factory::class )->get( 'posts' )->is_current_view() );
+
+		$status = null;
+		add_filter(
+			'status_header',
+			static function ( $header, $code ) use ( &$status ) {
+				$status = $code;
+
+				return $header;
+			},
+			10,
+			2
+		);
+		$error->send_not_found_status();
+		$this->assertSame( 404, $status );
+
+		ob_start();
+		$html = make( View_Factory::class )->get( 'settings' )->render_view();
+		ob_end_clean();
+		$this->assertStringContainsString( 'data-page="error"', $html );
+
+		// Menu items register on admin_menu, which the suite does not run.
+		make( View_Factory::class )->get( 'posts' )->register_menu();
+
+		$data = ( new \ReflectionMethod( $error, 'get_page_data' ) );
+		$data->setAccessible( true );
+		$data = $data->invoke( $error );
+
+		$this->assertSame( 'not-a-view', $data['requested'] );
+		$this->assertContains( 'posts', wp_list_pluck( $data['pages'], 'slug' ) );
+	}
+
+	/**
+	 * A known view still wins over the 404 page.
+	 *
+	 * @test
+	 */
+	public function it_should_not_send_a_not_found_status_for_a_known_view(): void {
+		$_GET     = [
+			'page' => 'fakerpress',
+			'view' => 'posts',
+		];
+		$_REQUEST = $_GET;
+
+		$this->assertFalse( make( View_Factory::class )->get( 'error' )->is_current_view() );
+		$this->assertInstanceOf( Post_View::class, make( View_Factory::class )->get_current_view() );
+	}
+
+	/**
+	 * With no view at all (the 404 view filtered out), the admin title, submenu and top view don't fatal.
+	 *
+	 * @test
+	 */
+	public function it_should_not_fatal_when_the_current_view_is_null(): void {
+		$this->visit_unknown_view();
+		add_filter(
+			'fakerpress.admin.views',
+			static function ( $views ) {
+				return array_values(
+					array_filter(
+						$views,
+						static function ( $view ) {
+							return ! $view instanceof Error_View;
+						}
+					)
+				);
+			}
+		);
 
 		$this->assertNull( make( View_Factory::class )->get_current_view() );
 
