@@ -49,8 +49,8 @@ final class Generation_Service {
 	 *
 	 * @since 0.11.2
 	 *
-	 * @param Factory             $modules          Registry of the generation modules.
-	 * @param Batch_Calculator    $batch_calculator Works out how many items one batch generates.
+	 * @param Factory              $modules          Registry of the generation modules.
+	 * @param Batch_Calculator     $batch_calculator Works out how many items one batch generates.
 	 * @param Generated_Item_Links $links           Builds the admin links for the created items.
 	 */
 	public function __construct(
@@ -81,9 +81,8 @@ final class Generation_Service {
 	 *
 	 * @since 0.11.2
 	 *
-	 * @throws Module_Not_Found_Exception          When no module is registered for the item type.
 	 * @throws Module_Cannot_Generate_Exception    When the module does not generate items.
-	 * @throws Generation_Exception                When the module refuses the request.
+	 * @throws Generation_Exception                When no module is registered for the item type, or the module refuses the request.
 	 * @throws Generation_Failed_Exception         When a module, provider or hook throws.
 	 *
 	 * @param Generation_Request $request The generation request.
@@ -113,11 +112,14 @@ final class Generation_Service {
 			throw new Generation_Failed_Exception( $exception );
 		} finally {
 			// Turning deferral off updates the counts queued during the batch.
-			if ( ! $terms_were_deferred ) {
-				wp_defer_term_counting( false );
-			}
-			if ( ! $comments_were_deferred ) {
-				wp_defer_comment_counting( false );
+			try {
+				if ( ! $terms_were_deferred ) {
+					wp_defer_term_counting( false );
+				}
+			} finally {
+				if ( ! $comments_were_deferred ) {
+					wp_defer_comment_counting( false );
+				}
 			}
 		}
 

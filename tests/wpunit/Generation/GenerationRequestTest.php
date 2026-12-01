@@ -89,4 +89,48 @@ class GenerationRequestTest extends \Codeception\TestCase\WPTestCase {
 
 		Generation_Request::from_params( 'post', [ 'quantity' => 'many' ] );
 	}
+
+	/**
+	 * A decimal quantity is refused, because a batch counts whole items.
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_a_quantity_that_is_not_a_whole_number(): void {
+		$this->expectException( Invalid_Generation_Request_Exception::class );
+
+		Generation_Request::from_params( 'post', [ 'quantity' => '1.9' ] );
+	}
+
+	/**
+	 * A boolean is refused instead of being cast to a quantity.
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_a_boolean_quantity(): void {
+		$this->expectException( Invalid_Generation_Request_Exception::class );
+
+		Generation_Request::from_params( 'post', [ 'quantity' => true ] );
+	}
+
+	/**
+	 * A whole number written with leading zeros keeps its decimal meaning.
+	 *
+	 * @test
+	 */
+	public function it_should_read_a_quantity_with_leading_zeros(): void {
+		$request = Generation_Request::from_params( 'post', [ 'quantity' => '007' ] );
+
+		$this->assertSame( 7, $request->get_quantity() );
+	}
+
+	/**
+	 * A negative quantity is refused instead of reaching the batch calculator.
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_a_negative_quantity(): void {
+		$this->expectException( Invalid_Generation_Request_Exception::class );
+
+		Generation_Request::from_params( 'post', [ 'quantity' => '-5' ] );
+	}
 }

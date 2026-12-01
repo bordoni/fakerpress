@@ -53,7 +53,7 @@ final class Generation_Request {
 	 *
 	 * @since 0.11.2
 	 *
-	 * @throws Invalid_Generation_Request_Exception When the quantity is not a number.
+	 * @throws Invalid_Generation_Request_Exception When the quantity is not a whole number, or is negative.
 	 *
 	 * @param string $item_type Item type: post, user, term, comment or attachment.
 	 * @param array  $params    Parameters the module reads.
@@ -64,11 +64,19 @@ final class Generation_Request {
 		$quantity = null;
 
 		if ( isset( $params['quantity'] ) && '' !== $params['quantity'] ) {
-			if ( ! is_numeric( $params['quantity'] ) ) {
-				throw new Invalid_Generation_Request_Exception( __( 'The quantity must be a number.', 'fakerpress' ) );
+			$value = is_string( $params['quantity'] ) ? trim( $params['quantity'] ) : $params['quantity'];
+
+			if ( is_int( $value ) ) {
+				$quantity = $value;
+			} elseif ( is_string( $value ) && ctype_digit( $value ) ) {
+				$quantity = (int) $value;
+			} else {
+				$quantity = false;
 			}
 
-			$quantity = (int) $params['quantity'];
+			if ( false === $quantity || $quantity < 0 ) {
+				throw new Invalid_Generation_Request_Exception( __( 'The quantity must be a whole number.', 'fakerpress' ) );
+			}
 		}
 
 		$quantity_range = null;
