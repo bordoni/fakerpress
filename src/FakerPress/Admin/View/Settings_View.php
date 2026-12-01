@@ -8,13 +8,13 @@
 namespace FakerPress\Admin\View;
 
 use FakerPress\Admin;
+use FakerPress\Module\Attachment;
 use FakerPress\Module\Comment;
 use FakerPress\Module\Post;
 use FakerPress\Module\Term;
 use FakerPress\Module\User;
 use FakerPress\Plugin;
 use function FakerPress\get_request_var;
-use function FakerPress\make;
 
 /**
  * Admin view for the settings page.
@@ -120,20 +120,72 @@ class Settings_View extends Abstract_View {
 			return Admin::add_message( __( 'You do not have the permissions to let it go!', 'fakerpress' ), 'error' );
 		}
 
-		$modules = [ Post::get_slug(), Term::get_slug(), Comment::get_slug(), User::get_slug() ];
+		$counts  = $this->erase();
+		$labels  = [
+			/* translators: %s: Number of comments. */
+			Comment::get_slug()    => _n_noop( '%s comment', '%s comments', 'fakerpress' ),
+			/* translators: %s: Number of posts. */
+			Post::get_slug()       => _n_noop( '%s post', '%s posts', 'fakerpress' ),
+			/* translators: %s: Number of attachments. */
+			Attachment::get_slug() => _n_noop( '%s attachment', '%s attachments', 'fakerpress' ),
+			/* translators: %s: Number of terms. */
+			Term::get_slug()       => _n_noop( '%s term', '%s terms', 'fakerpress' ),
+			/* translators: %s: Number of users. */
+			User::get_slug()       => _n_noop( '%s user', '%s users', 'fakerpress' ),
+		];
+		$deleted = [];
+		$failed  = [];
 
+		foreach ( $counts as $slug => $count ) {
+			$label     = $labels[ $slug ];
+			$deleted[] = sprintf( translate_nooped_plural( $label, $count['deleted'], 'fakerpress' ), number_format_i18n( $count['deleted'] ) );
 
-		foreach ( $modules as $module_slug ) {
-			$module = make( \FakerPress\Module\Factory::class )->get( $module_slug );
-
-			if ( ! $module ) {
-				continue;
+			if ( $count['failed'] > 0 ) {
+				$failed[] = sprintf( translate_nooped_plural( $label, $count['failed'], 'fakerpress' ), number_format_i18n( $count['failed'] ) );
 			}
-
-			$items   = $module::fetch();
-			$deleted = $module::delete( $items );
 		}
 
-		return Admin::add_message( __( 'All data is gone for good.', 'fakerpress' ), 'success' );
+		if ( $failed ) {
+			/* translators: %l: List of item counts, like "2 posts and 1 attachment". */
+			Admin::add_message( wp_sprintf( __( 'Could not erase %l.', 'fakerpress' ), $failed ), 'error' );
+		}
+
+		/* translators: %l: List of item counts, like "5 posts, 3 attachments and 0 users". */
+		return Admin::add_message( wp_sprintf( __( 'Erased %l.', 'fakerpress' ), $deleted ), 'success' );
+	}
+
+	/**
+	 * Permanently deletes everything FakerPress flagged as generated, and counts the results per module.
+	 *
+	 * Comments go first so the ones on generated posts are counted as comments, not lost with their post.
+	 * Items FakerPress did not flag are never touched.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return array<string,array{deleted:int,failed:int}> Counts keyed by module slug.
+	 */
+	public function erase(): array {
+		$modules = [ Comment::class, Post::class, Attachment::class, Term::class, User::class ];
+		$counts  = [];
+
+		foreach ( $modules as $module ) {
+			$count   = [
+				'deleted' => 0,
+				'failed'  => 0,
+			];
+			$results = (array) $module::delete( $module::fetch() );
+
+			// Term results are grouped by taxonomy, so walk the leaves.
+			array_walk_recursive(
+				$results,
+				static function ( $result ) use ( &$count ) {
+					++$count[ $result && ! is_wp_error( $result ) ? 'deleted' : 'failed' ];
+				}
+			);
+
+			$counts[ $module::get_slug() ] = $count;
+		}
+
+		return $counts;
 	}
 }

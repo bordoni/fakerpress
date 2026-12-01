@@ -9,7 +9,10 @@
 
 namespace FakerPress\Tests\Admin;
 
+use FakerPress\Admin;
 use FakerPress\Admin\View\Settings_View;
+use FakerPress\Module\Attachment;
+use FakerPress\Module\Comment;
 use FakerPress\Module\Post;
 use function FakerPress\make;
 
@@ -94,6 +97,90 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertNull( get_post( $fake_id ), 'The FakerPress post should be erased.' );
 		$this->assertNotNull( get_post( $real_id ), 'Posts FakerPress did not create stay.' );
+	}
+
+	/**
+	 * Erase removes flagged posts, attachments and comments, keeps what the user made, and reports real counts.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_erase_attachments_and_report_counts_per_type(): void {
+		$fake_post       = static::factory()->post->create();
+		$fake_attachment = static::factory()->attachment->create_object( 'fake.png', 0, [ 'post_mime_type' => 'image/png' ] );
+		$fake_comment    = static::factory()->comment->create( [ 'comment_post_ID' => $fake_post ] );
+		update_post_meta( $fake_post, Post::get_flag(), 1 );
+		update_post_meta( $fake_attachment, Attachment::get_flag(), 1 );
+		update_comment_meta( $fake_comment, Comment::get_flag(), 1 );
+		$real_post       = static::factory()->post->create();
+		$real_attachment = static::factory()->attachment->create_object( 'real.png', 0, [ 'post_mime_type' => 'image/png' ] );
+
+		$counts = make( Settings_View::class )->erase();
+
+		$this->assertSame(
+			[
+				'comments'    => [
+					'deleted' => 1,
+					'failed'  => 0,
+				],
+				'posts'       => [
+					'deleted' => 1,
+					'failed'  => 0,
+				],
+				'attachments' => [
+					'deleted' => 1,
+					'failed'  => 0,
+				],
+				'terms'       => [
+					'deleted' => 0,
+					'failed'  => 0,
+				],
+				'users'       => [
+					'deleted' => 0,
+					'failed'  => 0,
+				],
+			],
+			$counts
+		);
+		$this->assertNull( get_post( $fake_attachment ) );
+		$this->assertNotNull( get_post( $real_post ), 'Posts FakerPress did not create stay.' );
+		$this->assertNotNull( get_post( $real_attachment ), 'Attachments FakerPress did not create stay.' );
+	}
+
+	/**
+	 * A deletion WordPress refuses is counted as failed, and the page says so.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_count_and_report_failed_deletions(): void {
+		$fake_attachment = static::factory()->attachment->create_object( 'fake.png', 0, [ 'post_mime_type' => 'image/png' ] );
+		update_post_meta( $fake_attachment, Attachment::get_flag(), 1 );
+		add_filter( 'pre_delete_attachment', '__return_false' );
+
+		$this->post_erase( wp_create_nonce( Settings_View::get_request_nonce_action() ) );
+		$message = make( Settings_View::class )->parse_request();
+
+		$this->assertNotNull( get_post( $fake_attachment ) );
+		$this->assertSame( 'success', $message->type );
+		$this->assertStringContainsString( '0 attachments', $message->html );
+
+		$errors = array_filter(
+			( new \ReflectionProperty( Admin::class, 'messages' ) )->getValue(),
+			static function ( $queued ) {
+				return $queued->type === 'error';
+			}
+		);
+		$this->assertStringContainsString( 'Could not erase 1 attachment.', end( $errors )->html );
+		$this->assertSame(
+			[
+				'deleted' => 0,
+				'failed'  => 1,
+			],
+			make( Settings_View::class )->erase()['attachments']
+		);
 	}
 
 	/**

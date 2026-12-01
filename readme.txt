@@ -167,6 +167,10 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 == Changelog ==
 
+= 0.11.0 &mdash; TBD =
+
+* Fix - Erasing faked data now deletes the attachments FakerPress generated, files included, and the Settings page reports how many items of each type were erased or could not be. Content you made stays.
+
 = 0.10.3 &mdash; 29 of November 2026 =
 
 * Security - Admin search endpoints now require the FakerPress admin capability and return only the fields the pickers use. [[#270](https://github.com/bordoni/fakerpress/pull/270)]

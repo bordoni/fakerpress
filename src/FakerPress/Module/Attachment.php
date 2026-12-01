@@ -106,14 +106,46 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
-	 * Not implemented for attachments yet.
+	 * Permanently deletes an attachment, or a list of attachments, created by FakerPress, files included.
 	 *
-	 * @param mixed $item Unused.
+	 * Attachments without the FakerPress flag are left alone.
 	 *
-	 * @return void
+	 * @since 0.11.0
+	 *
+	 * @param int|\WP_Post|array $item Attachment ID, attachment post, or a list of either.
+	 *
+	 * @return array|\WP_Post|false|null Results keyed by attachment ID for a list, otherwise the `wp_delete_attachment()` result, or false when the attachment is missing or not flagged.
 	 */
 	public static function delete( $item ) {
-		// TODO: Implement delete() method.
+		if ( is_array( $item ) ) {
+			$deleted = [];
+
+			foreach ( $item as $id ) {
+				$id = $id instanceof \WP_Post ? $id->ID : $id;
+
+				if ( ! is_numeric( $id ) ) {
+					continue;
+				}
+
+				$deleted[ $id ] = static::delete( $id );
+			}
+
+			return $deleted;
+		}
+
+		if ( is_numeric( $item ) ) {
+			$item = \WP_Post::get_instance( $item );
+		}
+
+		if ( ! $item instanceof \WP_Post || $item->post_type !== 'attachment' ) {
+			return false;
+		}
+
+		if ( ! get_post_meta( $item->ID, static::get_flag(), true ) ) {
+			return false;
+		}
+
+		return wp_delete_attachment( $item->ID, true );
 	}
 
 	/**
