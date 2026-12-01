@@ -71,9 +71,10 @@ class Menu {
 
 		if ( ! is_callable( $menu->callback ) ) {
 			$menu->callback = static function () use ( $menu ) {
-				$menu = make( Menu::class )->get_current();
+				// Re-read the item, update() replaces it after add().
+				$current = make( Menu::class )->get( $menu->slug ) ?? $menu;
 
-				return make( Admin::class )->render( $menu->slug, [ 'view' => $menu ] );
+				return make( Admin::class )->render( $current->slug, [ 'view' => $current ] );
 			};
 		}
 
