@@ -16,7 +16,7 @@ use function FakerPress\get;
 /**
  * Generates terms with the WP_Term provider and records their IDs in an option, since terms have no flag meta here.
  */
-class Term extends Abstract_Module {
+class Term extends Abstract_Module implements Interface_Generatable_Module {
 	/**
 	 * Faker providers this module needs besides the WP_Term provider.
 	 *
@@ -141,7 +141,7 @@ class Term extends Abstract_Module {
 	 *
 	 * @return array|WP_Error IDs of the created terms, or a WP_Error when the quantity is below one.
 	 */
-	public function parse_request( int $qty, array $request = [] ) {
+	public function parse_request( int $qty, array $request = [] ): array|WP_Error {
 		$this->errors = [];
 
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {

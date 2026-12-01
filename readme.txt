@@ -167,6 +167,10 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 == Changelog ==
 
+= 0.11.2 &mdash; TBD =
+
+* Enhancement - Generating items runs through one service that the REST endpoints, WP-CLI commands, add-ons and tests can call, so the generate endpoints no longer load the admin views. The response includes the run ID when the caller sends one.
+
 = 0.11.0 &mdash; TBD =
 
 * Fix - Items that fail to save while generating are now reported, with the reason, next to the ones that were generated (in the REST response and on the admin pages), instead of going missing silently. An error thrown while generating becomes an error response instead of a fatal error, and term and comment counts are updated once per batch.

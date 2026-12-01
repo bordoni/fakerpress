@@ -429,6 +429,12 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 				'default'           => 0,
 				'sanitize_callback' => 'absint',
 			],
+			'run_id' => [
+				'description'       => __( 'Identifier of the generation run, when the caller tracks one (used internally).', 'fakerpress' ),
+				'type'              => 'string',
+				'default'           => null,
+				'sanitize_callback' => 'sanitize_text_field',
+			],
 		];
 	}
 
@@ -669,13 +675,21 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 		$parameters = [];
 
 		foreach ( $args as $name => $arg ) {
-			$parameters[] = [
+			$parameter = [
 				'name'        => $name,
 				'in'          => 'query',
 				'description' => $arg['description'] ?? '',
 				'required'    => ! empty( $arg['required'] ),
 				'schema'      => array_intersect_key( $arg, array_flip( [ 'type', 'items', 'enum', 'minimum', 'maximum', 'default' ] ) ),
 			];
+
+			// Without this an array goes out as repeated parameters; WordPress reads one comma-separated value.
+			if ( 'array' === ( $arg['type'] ?? null ) ) {
+				$parameter['style']   = 'form';
+				$parameter['explode'] = false;
+			}
+
+			$parameters[] = $parameter;
 		}
 
 		return $parameters;

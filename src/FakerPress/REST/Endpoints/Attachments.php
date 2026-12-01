@@ -10,15 +10,12 @@
 
 namespace FakerPress\REST\Endpoints;
 
+use FakerPress\Generation\Generation_Service;
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Traits\Handles_Batching;
-use FakerPress\Module\Factory;
-use FakerPress\Admin\View\Factory as View_Factory;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
-
-use function FakerPress\make;
 
 /**
  * Class Attachments
@@ -29,6 +26,17 @@ use function FakerPress\make;
  */
 class Attachments extends Abstract_Endpoint {
 	use Handles_Batching;
+
+	/**
+	 * Builds the endpoint.
+	 *
+	 * @since 0.11.2
+	 *
+	 * @param Generation_Service $generation_service The service that runs the generation.
+	 */
+	public function __construct( Generation_Service $generation_service ) {
+		$this->generation_service = $generation_service;
+	}
 
 	/**
 	 * The base route for this endpoint.
@@ -78,8 +86,6 @@ class Attachments extends Abstract_Endpoint {
 	 * @return WP_REST_Response
 	 */
 	public function generate_attachments( $request ) {
-		$start_time = microtime( true );
-
 		// Validate the request.
 		$validation = $this->validate_request( $request );
 		if ( is_wp_error( $validation ) ) {
@@ -94,69 +100,30 @@ class Attachments extends Abstract_Endpoint {
 		// Sanitize the request data.
 		$params = $this->sanitize_request( $request );
 
-		// Get the module.
-		$module = make( Factory::class )->get( 'attachments' );
-		if ( empty( $module ) ) {
-			return $this->error_response(
-				__( 'Attachments module not found.', 'fakerpress' ),
-				'module_not_found',
-				404
-			);
-		}
-
 		// Check module-specific permissions.
-		$permission_required = $module::get_permission_required();
-		if ( ! current_user_can( $permission_required ) ) {
+		$permission_error = $this->get_generation_permission_error( 'attachment' );
+		if ( null !== $permission_error ) {
 			return $this->error_response(
-				sprintf(
-					/* translators: %s: Name of the WordPress capability the current user is missing. */
-					__( 'Your user needs the "%s" permission to generate attachments.', 'fakerpress' ),
-					$permission_required
-				),
-				'insufficient_permissions',
-				403
+				$permission_error->get_error_message(),
+				$permission_error->get_error_code(),
+				$permission_error->get_error_data()['status'] ?? 400
 			);
 		}
-
-		// Calculate quantity with batching support.
-		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the attachments.
-		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params );
-		$errors  = $this->get_batched_errors( $module );
-
-		$end_time = microtime( true );
-
-		// Handle WP Error.
-		if ( is_wp_error( $results ) ) {
+		$result = $this->run_generation( 'attachment', $params );
+		if ( is_wp_error( $result ) ) {
 			return $this->error_response(
-				$results->get_error_message(),
-				$results->get_error_code(),
-				$results->get_error_data()['status'] ?? 400
+				$result->get_error_message(),
+				$result->get_error_code(),
+				$result->get_error_data()['status'] ?? 400
 			);
 		}
 
-		// Format the response.
-		$view            = make( View_Factory::class )->get( 'attachments' );
-		$formatted_links = array_map( [ $view, 'format_link' ], $results );
-
-		$response_data = $this->build_batched_response_data(
-			$results,
-			$batch_info,
-			$formatted_links,
-			$end_time - $start_time,
-			'attachment',
-			$errors
+		return $this->success_response(
+			$this->build_batched_response_data( $result, 'attachment' ),
+			$this->format_batched_success_message( $result, 'attachment' )
 		);
-
-		$message = $this->format_batched_success_message(
-			count( $results ),
-			'attachment',
-			$batch_info,
-			$errors
-		);
-
-		return $this->success_response( $response_data, $message );
 	}
 
 	/**

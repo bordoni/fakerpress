@@ -139,18 +139,25 @@ trait REST_Test_Case {
 	 * Assert the standard generation response structure.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.2 Adds the failure count and the run ID.
 	 *
 	 * @param array $data The response data array.
 	 */
 	protected function assert_generation_response_structure( array $data ): void {
 		$this->assertArrayHasKey( 'generated', $data );
+		$this->assertArrayHasKey( 'failed', $data );
+		$this->assertArrayHasKey( 'errors', $data );
 		$this->assertArrayHasKey( 'ids', $data );
 		$this->assertArrayHasKey( 'links', $data );
 		$this->assertArrayHasKey( 'time', $data );
+		$this->assertArrayHasKey( 'run_id', $data );
 
 		$this->assertIsInt( $data['generated'] );
+		$this->assertIsInt( $data['failed'] );
+		$this->assertIsArray( $data['errors'] );
 		$this->assertIsArray( $data['ids'] );
 		$this->assertIsArray( $data['links'] );
 		$this->assertIsFloat( $data['time'] );
+		$this->assertNull( $data['run_id'] );
 	}
 }

@@ -16,7 +16,7 @@ use function FakerPress\get;
 /**
  * Generates posts with the WP_Post provider, flags them as FakerPress content and adds their meta.
  */
-class Post extends Abstract_Module {
+class Post extends Abstract_Module implements Interface_Generatable_Module {
 	/**
 	 * Faker providers this module needs besides the WP_Post provider.
 	 *
@@ -158,7 +158,7 @@ class Post extends Abstract_Module {
 	 *
 	 * @return array|WP_Error IDs of the created posts, or a WP_Error when the quantity is below one.
 	 */
-	public function parse_request( int $qty, array $request = [] ) {
+	public function parse_request( int $qty, array $request = [] ): array|WP_Error {
 		$this->errors = [];
 
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {

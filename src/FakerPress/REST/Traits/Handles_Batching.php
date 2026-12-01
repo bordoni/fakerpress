@@ -11,6 +11,13 @@
 
 namespace FakerPress\REST\Traits;
 
+use FakerPress\Exceptions\Generation_Exception;
+use FakerPress\Generation\Generation_Request;
+use FakerPress\Generation\Generation_Result;
+use FakerPress\Generation\Generation_Service;
+use FakerPress\Generation\Item_Failure;
+use WP_Error;
+
 /**
  * Trait Handles_Batching
  *
@@ -22,130 +29,71 @@ trait Handles_Batching {
 	use Describes_Generated_Items;
 
 	/**
-	 * Calculate the quantity to generate with batching support.
+	 * The service that runs the generation.
 	 *
-	 * @since 0.9.0
+	 * Each endpoint using this trait receives the service in its constructor and assigns it here.
 	 *
-	 * @param array $params Request parameters.
-	 * @param mixed $module The module instance.
+	 * @since 0.11.2
 	 *
-	 * @return array Array containing quantity, offset, total, and is_capped.
+	 * @var Generation_Service
 	 */
-	protected function calculate_batched_quantity( $params, $module ) {
-		$allowed = $module->get_amount_allowed();
-		$offset  = absint( $params['offset'] ?? 0 );
-		$total   = absint( $params['total'] ?? 0 );
-		$qty     = $total;
-
-		// If no total is set, calculate from quantity or qty range.
-		if ( ! $total ) {
-			$qty = $params['quantity'] ?? 10;
-
-			// Handle quantity range.
-			if ( isset( $params['qty'] ) && is_array( $params['qty'] ) ) {
-				$min = absint( $params['qty']['min'] ?? 1 );
-				$max = max( absint( $params['qty']['max'] ?? $min ), $min );
-				$qty = $module->get_faker()->numberBetween( $min, $max );
-			}
-			$total = $qty;
-		}
-
-		$is_capped = false;
-
-		// Check if we need to cap the quantity.
-		if ( $qty > $allowed ) {
-			$is_capped = true;
-			$qty       = $allowed;
-
-			// Adjust for final batch.
-			if ( $total < $offset + $allowed ) {
-				$qty      += $total - ( $offset + $allowed );
-				$is_capped = false;
-			}
-		}
-
-		// Ensure minimum quantity.
-		$qty = max( 1, $qty );
-
-		return [
-			'quantity'  => $qty,
-			'offset'    => $offset,
-			'total'     => $total,
-			'is_capped' => $is_capped,
-		];
-	}
+	protected Generation_Service $generation_service;
 
 	/**
-	 * Runs the module for one batch.
+	 * Runs a generation request and turns a typed exception into a WP_Error for the response.
 	 *
-	 * Term and comment counts are deferred while the batch runs and updated once at the end. An exception
-	 * thrown while generating becomes a WP_Error here, so the module keeps throwing for other callers.
+	 * @since 0.11.2
 	 *
-	 * @since 0.11.0
+	 * @param string $item_type Item type: post, user, term, comment or attachment.
+	 * @param array  $params    Parameters the module reads.
 	 *
-	 * @param \FakerPress\Module\Abstract_Module $module   The module to run.
-	 * @param int                                $quantity How many items to generate in this batch.
-	 * @param array                              $params   Request parameters for the module.
-	 *
-	 * @return array|\WP_Error IDs of the generated items, or the error that stopped the batch.
+	 * @return Generation_Result|WP_Error The result, or the error to report.
 	 */
-	protected function run_batched_generation( \FakerPress\Module\Abstract_Module $module, int $quantity, array $params ): array|\WP_Error {
-		// Every module defines parse_request(), but with its own signature, so it isn't on the base class.
-		if ( ! method_exists( $module, 'parse_request' ) ) {
-			return new \WP_Error( 'fakerpress_module_cannot_generate', __( 'This module cannot generate items.', 'fakerpress' ), [ 'status' => 500 ] );
-		}
-
-		$terms_were_deferred    = wp_defer_term_counting();
-		$comments_were_deferred = wp_defer_comment_counting();
-
-		wp_defer_term_counting( true );
-		wp_defer_comment_counting( true );
-
+	protected function run_generation( string $item_type, array $params ): Generation_Result|WP_Error {
 		try {
-			return $module->parse_request( $quantity, $params );
-		} catch ( \Throwable $exception ) {
-			return new \WP_Error(
-				'fakerpress_generation_failed',
-				sprintf(
-					/* translators: %s: Message of the error that stopped the generation. */
-					__( 'Generation stopped by an error: %s', 'fakerpress' ),
-					$exception->getMessage()
-				),
-				[ 'status' => 500 ]
+			return $this->generation_service->generate( Generation_Request::from_params( $item_type, $params ) );
+		} catch ( Generation_Exception $exception ) {
+			return new WP_Error(
+				$exception->get_error_code(),
+				$exception->getMessage(),
+				[ 'status' => $exception->get_status() ]
 			);
-		} finally {
-			// Turning deferral off updates the counts queued during the batch.
-			if ( ! $terms_were_deferred ) {
-				wp_defer_term_counting( false );
-			}
-			if ( ! $comments_were_deferred ) {
-				wp_defer_comment_counting( false );
-			}
 		}
 	}
 
 	/**
-	 * Gets the errors of the items that failed to save in the last batch.
+	 * Checks the capability the module needs to generate the item type.
 	 *
-	 * @since 0.11.0
+	 * @since 0.11.2
 	 *
-	 * @param \FakerPress\Module\Abstract_Module $module The module that ran the batch.
+	 * @param string $item_type Item type: post, user, term, comment or attachment.
 	 *
-	 * @return array[] One `code` and `message` per failed item.
+	 * @return WP_Error|null The error to report, or null when the current user can generate the item type.
 	 */
-	protected function get_batched_errors( \FakerPress\Module\Abstract_Module $module ): array {
-		$errors = $module->get_errors();
+	protected function get_generation_permission_error( string $item_type ): ?WP_Error {
+		try {
+			$permission_required = $this->generation_service->get_required_permission( $item_type );
+		} catch ( Generation_Exception $exception ) {
+			return new WP_Error(
+				$exception->get_error_code(),
+				$exception->getMessage(),
+				[ 'status' => $exception->get_status() ]
+			);
+		}
 
-		return array_values(
-			array_map(
-				static function ( $error ) {
-					return [
-						'code'    => (string) $error->get_error_code(),
-						'message' => $error->get_error_message(),
-					];
-				},
-				array_filter( $errors, 'is_wp_error' )
-			)
+		if ( current_user_can( $permission_required ) ) {
+			return null;
+		}
+
+		return new WP_Error(
+			'insufficient_permissions',
+			sprintf(
+				/* translators: 1: Name of the WordPress capability the current user is missing, 2: Translated item type in plural, such as "posts". */
+				__( 'Your user needs the "%1$s" permission to generate %2$s.', 'fakerpress' ),
+				$permission_required,
+				$this->get_batched_item_label( $item_type, 2 )
+			),
+			[ 'status' => 403 ]
 		);
 	}
 
@@ -155,36 +103,38 @@ trait Handles_Batching {
 	 * @since 0.9.0
 	 * @since 0.10.0 Adds `items` and `list_url` when the item type is given.
 	 * @since 0.11.0 Adds `failed` and `errors` for the items that failed to save.
+	 * @since 0.11.2 Reads the result object and adds `run_id`.
 	 *
-	 * @param array       $results         The generation results.
-	 * @param array       $batch_info      Batching information from calculate_batched_quantity.
-	 * @param array       $formatted_links Formatted links for the generated items.
-	 * @param float       $generation_time Time taken for generation.
-	 * @param string|null $item_type       Type of item (post, user, term, comment or attachment), to describe each one.
-	 * @param array[]     $errors          Failed items from get_batched_errors().
+	 * @param Generation_Result $result    The generation result.
+	 * @param string|null       $item_type Type of item (post, user, term, comment or attachment), to describe each one.
 	 *
 	 * @return array
 	 */
-	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [] ) {
+	protected function build_batched_response_data( Generation_Result $result, ?string $item_type = null ): array {
+		$ids = $result->get_ids();
+
 		$response_data = [
-			'generated' => count( $results ),
-			'failed'    => count( $errors ),
-			'errors'    => $errors,
-			'ids'       => $results,
-			'links'     => $formatted_links,
-			'time'      => round( $generation_time, 3 ),
+			'generated' => $result->get_generated(),
+			'failed'    => $result->get_failed(),
+			'errors'    => $this->format_generation_failures( $result->get_failures() ),
+			'ids'       => $ids,
+			'links'     => $result->get_links(),
+			'time'      => round( $result->get_time(), 3 ),
+			'run_id'    => $result->get_run_id(),
 		];
 
 		if ( null !== $item_type ) {
-			$response_data['items']    = $this->describe_generated_items( $item_type, $results );
+			$response_data['items']    = $this->describe_generated_items( $item_type, $ids );
 			$response_data['list_url'] = $this->get_generated_items_list_url( $item_type, $response_data['items'] );
 		}
 
+		$batch = $result->get_batch();
+
 		// Add batching information if this is a batched request.
-		if ( $batch_info['is_capped'] || $batch_info['offset'] > 0 ) {
-			$response_data['is_capped'] = $batch_info['is_capped'];
-			$response_data['offset']    = $batch_info['offset'] + $batch_info['quantity'];
-			$response_data['total']     = $batch_info['total'];
+		if ( $batch->is_capped() || $batch->get_offset() > 0 ) {
+			$response_data['is_capped'] = $batch->is_capped();
+			$response_data['offset']    = $batch->get_next_offset();
+			$response_data['total']     = $batch->get_total();
 		}
 
 		return $response_data;
@@ -195,43 +145,66 @@ trait Handles_Batching {
 	 *
 	 * @since 0.9.0
 	 * @since 0.11.0 Adds how many items failed and why.
+	 * @since 0.11.2 Reads the result object.
 	 *
-	 * @param int     $generated_count Number of items generated in this batch.
-	 * @param string  $item_type       Type of items (posts, users, etc.).
-	 * @param array   $batch_info      Batching information.
-	 * @param array[] $errors          Failed items from get_batched_errors().
+	 * @param Generation_Result $result    The generation result.
+	 * @param string            $item_type Type of items (post, user, etc.).
 	 *
 	 * @return string
 	 */
-	protected function format_batched_success_message( $generated_count, $item_type, $batch_info, $errors = [] ) {
+	protected function format_batched_success_message( Generation_Result $result, string $item_type ): string {
 		$message = sprintf(
 			/* translators: 1: Number of items generated, 2: Item type label (singular or plural). */
 			__( 'Successfully generated %1$d %2$s.', 'fakerpress' ),
-			$generated_count,
-			$this->get_batched_item_label( $item_type, $generated_count )
+			$result->get_generated(),
+			$this->get_batched_item_label( $item_type, $result->get_generated() )
 		);
 
+		$batch = $result->get_batch();
+
 		// Add batching information if this is part of a larger batch.
-		if ( $batch_info['is_capped'] || $batch_info['offset'] > 0 ) {
-			$current_total = $batch_info['offset'] + $batch_info['quantity'];
-			$message      .= ' ' . sprintf(
-				/* translators: 1: Number of items generated so far, 2: Total number of items requested. */
+		if ( $batch->is_capped() || $batch->get_offset() > 0 ) {
+			$message .= ' ' . sprintf(
+				/* translators: 1: Number of items attempted so far, 2: Total number of items requested. */
 				__( '(Batch %1$d of %2$d total)', 'fakerpress' ),
-				$current_total,
-				$batch_info['total']
+				$batch->get_next_offset(),
+				$batch->get_total()
 			);
 		}
 
-		if ( $errors ) {
+		$failures = $result->get_failures();
+
+		if ( $failures ) {
 			$message .= ' ' . sprintf(
 				/* translators: 1: Number of items that failed, 2: Error message of the first failed item. */
-				_n( '%1$d failed: %2$s', '%1$d failed, first error: %2$s', count( $errors ), 'fakerpress' ),
-				count( $errors ),
-				$errors[0]['message']
+				_n( '%1$d failed: %2$s', '%1$d failed, first error: %2$s', count( $failures ), 'fakerpress' ),
+				count( $failures ),
+				$failures[0]->get_message()
 			);
 		}
 
 		return $message;
+	}
+
+	/**
+	 * Formats the failures for the response.
+	 *
+	 * @since 0.11.2
+	 *
+	 * @param Item_Failure[] $failures One entry per item that failed to save.
+	 *
+	 * @return array[] One `code` and `message` per failed item.
+	 */
+	protected function format_generation_failures( array $failures ): array {
+		return array_map(
+			static function ( Item_Failure $failure ) {
+				return [
+					'code'    => $failure->get_code(),
+					'message' => $failure->get_message(),
+				];
+			},
+			$failures
+		);
 	}
 
 	/**
@@ -263,4 +236,4 @@ trait Handles_Batching {
 				return 1 === (int) $count ? $item_type : $item_type . 's';
 		}
 	}
-} 
+}

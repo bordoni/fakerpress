@@ -128,4 +128,27 @@ class DocumentationEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertIsArray( $data['tags'] );
 		$this->assertNotEmpty( $data['tags'] );
 	}
+
+	/**
+	 * Array query parameters are documented as one comma-separated value, the shape WordPress reads.
+	 *
+	 * @test
+	 */
+	public function it_should_document_array_query_parameters_as_csv(): void {
+		$response = $this->dispatch_rest_request( 'GET', $this->route );
+		$data     = $response->get_data();
+
+		$parameters = array_values(
+			array_filter(
+				$data['paths']['/terms/search']['get']['parameters'],
+				static function ( $parameter ) {
+					return 'taxonomies' === $parameter['name'];
+				}
+			)
+		);
+
+		$this->assertNotEmpty( $parameters );
+		$this->assertSame( 'form', $parameters[0]['style'] );
+		$this->assertFalse( $parameters[0]['explode'] );
+	}
 }

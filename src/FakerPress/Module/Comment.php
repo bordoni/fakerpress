@@ -17,7 +17,7 @@ use function FakerPress\is_truthy;
 /**
  * Generates comments with the WP_Comment provider, flags them as FakerPress content and adds their meta.
  */
-class Comment extends Abstract_Module {
+class Comment extends Abstract_Module implements Interface_Generatable_Module {
 	/**
 	 * Faker providers this module needs besides the WP_Comment provider.
 	 *
@@ -169,7 +169,7 @@ class Comment extends Abstract_Module {
 	 *
 	 * @return array|WP_Error IDs of the created comments, or a WP_Error when the quantity is below one.
 	 */
-	public function parse_request( int $qty, array $request = [] ) {
+	public function parse_request( int $qty, array $request = [] ): array|WP_Error {
 		$this->errors = [];
 
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {

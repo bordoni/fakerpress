@@ -283,64 +283,16 @@ class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A module without parse_request() gets an error response instead of a fatal.
+	 * A module without parse_request() gets a typed error instead of a fatal.
 	 *
 	 * @test
 	 */
 	public function it_should_refuse_a_module_that_cannot_generate(): void {
-		$module = new class() extends \FakerPress\Module\Abstract_Module {
-			/**
-			 * @inheritDoc
-			 */
-			public static function get_slug(): string {
-				return 'no-generate';
-			}
+		$service = \FakerPress\make( \FakerPress\Generation\Generation_Service::class );
 
-			/**
-			 * @inheritDoc
-			 */
-			public function hook(): void {}
+		$this->expectException( \FakerPress\Exceptions\Module_Cannot_Generate_Exception::class );
 
-			/**
-			 * @inheritDoc
-			 */
-			public static function delete( $item ) {
-				return false;
-			}
-
-			/**
-			 * @inheritDoc
-			 */
-			public static function fetch( array $args = [] ): array {
-				return [];
-			}
-
-			/**
-			 * @inheritDoc
-			 */
-			protected function filter_save_response( $response, array $data, \FakerPress\Module\Abstract_Module $module ) {
-				return false;
-			}
-		};
-		$runner = new class() {
-			use \FakerPress\REST\Traits\Handles_Batching;
-
-			/**
-			 * Runs one batch for the given module.
-			 *
-			 * @param \FakerPress\Module\Abstract_Module $module The module.
-			 *
-			 * @return array|WP_Error
-			 */
-			public function run( \FakerPress\Module\Abstract_Module $module ): array|WP_Error {
-				return $this->run_batched_generation( $module, 1, [] );
-			}
-		};
-
-		$result = $runner->run( $module );
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'fakerpress_module_cannot_generate', $result->get_error_code() );
+		$service->generate( \FakerPress\Generation\Generation_Request::from_params( 'meta', [] ) );
 	}
 
 	/**

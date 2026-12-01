@@ -209,6 +209,10 @@ class OpenAPI {
 						'description' => __( 'Total number of items to generate across all batches.', 'fakerpress' ),
 						'example'     => 100,
 					],
+					'run_id'    => [
+						'type'        => [ 'string', 'null' ],
+						'description' => __( 'Identifier of the generation run, when the caller sent one.', 'fakerpress' ),
+					],
 				],
 				'required'   => [ 'generated' ],
 			],

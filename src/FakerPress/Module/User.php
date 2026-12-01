@@ -18,7 +18,7 @@ use function FakerPress\is_truthy;
 /**
  * Generates users with the WP_User provider, sets their role, flags them as FakerPress content and adds their meta.
  */
-class User extends Abstract_Module {
+class User extends Abstract_Module implements Interface_Generatable_Module {
 
 	/**
 	 * Faker providers this module needs besides the WP_User provider.
@@ -165,7 +165,7 @@ class User extends Abstract_Module {
 	 *
 	 * @return array|WP_Error IDs of the created users, or a WP_Error when the quantity is below one.
 	 */
-	public function parse_request( int $qty, array $request = [] ) {
+	public function parse_request( int $qty, array $request = [] ): array|WP_Error {
 		$this->errors = [];
 
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {

@@ -10,15 +10,12 @@
 
 namespace FakerPress\REST\Endpoints;
 
+use FakerPress\Generation\Generation_Service;
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Traits\Handles_Batching;
-use FakerPress\Module\Factory;
-use FakerPress\Admin\View\Factory as View_Factory;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
-
-use function FakerPress\make;
 
 /**
  * Class Comments
@@ -29,6 +26,17 @@ use function FakerPress\make;
  */
 class Comments extends Abstract_Endpoint {
 	use Handles_Batching;
+
+	/**
+	 * Builds the endpoint.
+	 *
+	 * @since 0.11.2
+	 *
+	 * @param Generation_Service $generation_service The service that runs the generation.
+	 */
+	public function __construct( Generation_Service $generation_service ) {
+		$this->generation_service = $generation_service;
+	}
 
 	/**
 	 * The base route for this endpoint.
@@ -78,8 +86,6 @@ class Comments extends Abstract_Endpoint {
 	 * @return WP_REST_Response
 	 */
 	public function generate_comments( $request ) {
-		$start_time = microtime( true );
-
 		// Validate the request.
 		$validation = $this->validate_request( $request );
 		if ( is_wp_error( $validation ) ) {
@@ -106,69 +112,30 @@ class Comments extends Abstract_Endpoint {
 			$params['comment_approved'] = $status_map[ $params['comment_status'] ] ?? '1';
 		}
 
-		// Get the module.
-		$module = make( Factory::class )->get( 'comments' );
-		if ( empty( $module ) ) {
-			return $this->error_response(
-				__( 'Comments module not found.', 'fakerpress' ),
-				'module_not_found',
-				404
-			);
-		}
-
 		// Check module-specific permissions.
-		$permission_required = $module::get_permission_required();
-		if ( ! current_user_can( $permission_required ) ) {
+		$permission_error = $this->get_generation_permission_error( 'comment' );
+		if ( null !== $permission_error ) {
 			return $this->error_response(
-				sprintf(
-					/* translators: %s: Name of the WordPress capability the current user is missing. */
-					__( 'Your user needs the "%s" permission to generate comments.', 'fakerpress' ),
-					$permission_required
-				),
-				'insufficient_permissions',
-				403
+				$permission_error->get_error_message(),
+				$permission_error->get_error_code(),
+				$permission_error->get_error_data()['status'] ?? 400
 			);
 		}
-
-		// Calculate quantity with batching support.
-		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the comments.
-		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params );
-		$errors  = $this->get_batched_errors( $module );
-
-		$end_time = microtime( true );
-
-		// Handle results.
-		if ( is_wp_error( $results ) ) {
+		$result = $this->run_generation( 'comment', $params );
+		if ( is_wp_error( $result ) ) {
 			return $this->error_response(
-				$results->get_error_message(),
-				$results->get_error_code(),
-				$results->get_error_data()['status'] ?? 400
+				$result->get_error_message(),
+				$result->get_error_code(),
+				$result->get_error_data()['status'] ?? 400
 			);
 		}
 
-		// Format the response.
-		$view            = make( View_Factory::class )->get( 'comments' );
-		$formatted_links = array_map( [ $view, 'format_link' ], $results );
-
-		$response_data = $this->build_batched_response_data(
-			$results,
-			$batch_info,
-			$formatted_links,
-			$end_time - $start_time,
-			'comment',
-			$errors
+		return $this->success_response(
+			$this->build_batched_response_data( $result, 'comment' ),
+			$this->format_batched_success_message( $result, 'comment' )
 		);
-
-		$message = $this->format_batched_success_message(
-			count( $results ),
-			'comment',
-			$batch_info,
-			$errors
-		);
-
-		return $this->success_response( $response_data, $message );
 	}
 
 

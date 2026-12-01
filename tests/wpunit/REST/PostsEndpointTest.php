@@ -381,4 +381,25 @@ class PostsEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$this->assert_success_response( $response );
 		$this->assertSame( [], $deprecations, 'No explode()/null deprecation should be emitted for a sparse request.' );
 	}
+
+	/**
+	 * A run ID sent by the caller comes back in the response so batches can be correlated.
+	 *
+	 * @test
+	 */
+	public function it_should_return_the_run_id_the_caller_sent(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity' => 1,
+				'run_id'   => 'run-267',
+			]
+		);
+
+		$this->assert_success_response( $response );
+		$this->assertSame( 'run-267', $response->get_data()['data']['run_id'] );
+	}
 }

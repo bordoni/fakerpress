@@ -16,7 +16,7 @@ use FakerPress;
  * Generates attachments: builds image URLs for Placehold.co or Lorem Picsum, sideloads them into the media library,
  * fills in title, caption, alt text and meta, and flags them as FakerPress content.
  */
-class Attachment extends Abstract_Module {
+class Attachment extends Abstract_Module implements Interface_Generatable_Module {
 
 	/**
 	 * Holds the key for the meta value of the original URL from where
@@ -366,7 +366,7 @@ class Attachment extends Abstract_Module {
 	 *
 	 * @return int[] IDs of the created attachments.
 	 */
-	public function parse_request( $qty, $request = [] ) {
+	public function parse_request( $qty, array $request = [] ): array {
 		$this->errors = [];
 
 		// The quantity is already calculated by the REST endpoint or passed directly

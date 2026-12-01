@@ -9,6 +9,7 @@
 
 namespace FakerPress\Tests\REST;
 
+use FakerPress\Generation\Generation_Service;
 use FakerPress\Module\Factory;
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Endpoints\Attachments;
@@ -342,7 +343,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_report_a_missing_required_param(): void {
-		$endpoint = new class() extends Posts {
+		$endpoint = new class( make( Generation_Service::class ) ) extends Posts {
 			/**
 			 * Posts args with post_types required.
 			 *
@@ -469,7 +470,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_build_the_schema_only_when_the_flag_is_on(): void {
 		$this->assertNotEmpty( make( Posts::class )->get_request_schema()['properties'] );
 
-		$endpoint = new class() extends Posts {
+		$endpoint = new class( make( Generation_Service::class ) ) extends Posts {
 			/**
 			 * Turn the schema off.
 			 *
