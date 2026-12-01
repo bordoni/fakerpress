@@ -434,6 +434,27 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify an email owned by an unrelated login also gets a unique local part.
+	 *
+	 * @test
+	 */
+	public function it_should_avoid_an_email_that_belongs_to_another_login(): void {
+		$build = new \ReflectionMethod( User::class, 'build_unique_user_login_for_email' );
+		$build->setAccessible( true );
+		$user = make( User::class );
+
+		self::factory()->user->create(
+			[
+				'user_login' => 'someone.else',
+				'user_email' => 'jane.doe@example.org',
+			]
+		);
+
+		$this->assertSame( 'jane.doe', $build->invoke( $user, 'jane.doe', 'example.net' ) );
+		$this->assertSame( 'jane.doe-1', $build->invoke( $user, 'jane.doe', 'example.org' ) );
+	}
+
+	/**
 	 * Verify email and domain meta stay valid in locales whose names are not Latin.
 	 *
 	 * @test
