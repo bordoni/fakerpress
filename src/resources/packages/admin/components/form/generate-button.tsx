@@ -215,7 +215,15 @@ export function GenerateButton( {
 											) ) }
 										</span>
 									) }
-								<span className="fp:min-w-0 fp:truncate">
+								{ /* A failure has to stay readable on phones, so that line wraps to two lines instead of cutting off. */ }
+								<span
+									className={ cn(
+										'fp:min-w-0',
+										status === 'partial'
+											? 'fp:line-clamp-2'
+											: 'fp:truncate'
+									) }
+								>
 									<strong className="fp:font-semibold">
 										{ generatedHeadline(
 											module,
