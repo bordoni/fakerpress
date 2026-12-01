@@ -11,6 +11,7 @@ namespace FakerPress\Tests\Module;
 
 use FakerPress\Module\Meta;
 use FakerPress\Module\Post;
+use FakerPress\Module\User;
 
 /**
  * Class SmallFixesTest
@@ -47,5 +48,19 @@ class SmallFixesTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_fetch_an_empty_array_for_meta(): void {
 		$this->assertSame( [], Meta::fetch() );
+	}
+
+	/**
+	 * User::delete() removes a FakerPress user and loads wp_delete_user() itself.
+	 *
+	 * @test
+	 */
+	public function it_should_delete_a_fakerpress_user(): void {
+		$user_id = self::factory()->user->create();
+		update_user_meta( $user_id, User::get_flag(), 1 );
+
+		$this->assertTrue( User::delete( $user_id ) );
+		$this->assertTrue( function_exists( 'wp_delete_user' ) );
+		$this->assertFalse( get_userdata( $user_id ) );
 	}
 }
