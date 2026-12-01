@@ -127,13 +127,15 @@ class Post extends Abstract_Module {
 	 * @param array           $data     Generated post fields for `wp_insert_post()`.
 	 * @param Abstract_Module $module   Module being saved.
 	 *
-	 * @return int|false The new post ID, or false when the insert failed.
+	 * @since 0.11.0 Returns the insert error instead of false.
+	 *
+	 * @return int|WP_Error The new post ID, or the error when the insert failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
-		$post_id = wp_insert_post( $data );
+		$post_id = wp_insert_post( $data, true );
 
-		if ( ! is_numeric( $post_id ) ) {
-			return false;
+		if ( is_wp_error( $post_id ) ) {
+			return $post_id;
 		}
 
 		// Flag the Object as FakerPress.
@@ -152,9 +154,13 @@ class Post extends Abstract_Module {
 	 * @param int   $qty      The quantity of posts to generate.
 	 * @param array $request  The request data.
 	 *
+	 * @since 0.11.0 Posts that fail to save are left out and their errors kept, see `get_errors()`.
+	 *
 	 * @return array|WP_Error IDs of the created posts, or a WP_Error when the quantity is below one.
 	 */
 	public function parse_request( int $qty, array $request = [] ) {
+		$this->errors = [];
+
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {
 			return new WP_Error( 'fakerpress_zero_posts', __( 'Zero is not a good number of posts to fake...', 'fakerpress' ) );
 		}
@@ -227,6 +233,11 @@ class Post extends Abstract_Module {
 			$generated = $this->generate();
 			$post_id   = $generated->save();
 
+			if ( is_wp_error( $post_id ) ) {
+				$this->errors[] = $post_id;
+				continue;
+			}
+
 			if ( $post_id && is_numeric( $post_id ) ) {
 				foreach ( $metas as $meta_index => $meta ) {
 					if ( ! isset( $meta['type'], $meta['name'] ) ) {
@@ -251,7 +262,7 @@ class Post extends Abstract_Module {
 			$results[] = $post_id;
 		}
 
-		$results = array_filter( (array) $results, 'absint' );
+		$results = array_filter( (array) $results );
 
 		return $results;
 	}

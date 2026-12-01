@@ -93,7 +93,9 @@ class Term extends Abstract_Module {
 	 * @param array           $data     Generated `name`, `taxonomy`, `description` and `parent_term`.
 	 * @param Abstract_Module $module   Module being saved.
 	 *
-	 * @return int|false The new term ID, or false when the insert failed.
+	 * @since 0.11.0 Returns the insert error instead of false.
+	 *
+	 * @return int|WP_Error The new term ID, or the error when the insert failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
 		$args = [
@@ -103,7 +105,7 @@ class Term extends Abstract_Module {
 
 		$term_object = wp_insert_term( $data['name'], $data['taxonomy'], $args );
 		if ( is_wp_error( $term_object ) ) {
-			return false;
+			return $term_object;
 		}
 
 		$flagged = get_option( 'fakerpress.module_flag.' . $this::get_slug(), [] );
@@ -135,9 +137,13 @@ class Term extends Abstract_Module {
 	 * @param int   $qty      The quantity of terms to generate.
 	 * @param array $request  The request data.
 	 *
+	 * @since 0.11.0 Terms that fail to save are left out and their errors kept, see `get_errors()`.
+	 *
 	 * @return array|WP_Error IDs of the created terms, or a WP_Error when the quantity is below one.
 	 */
 	public function parse_request( int $qty, array $request = [] ) {
+		$this->errors = [];
+
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {
 			return new WP_Error( 'fakerpress_zero_terms', __( 'Zero is not a good number of terms to fake...', 'fakerpress' ) );
 		}
@@ -151,7 +157,8 @@ class Term extends Abstract_Module {
 		$taxonomies = array_map( 'trim', explode( ',', $taxonomies ) );
 		$taxonomies = array_intersect( get_taxonomies( [ 'public' => true ] ), $taxonomies );
 
-		$metas = get( $request, 'meta', [] );
+		$metas   = get( $request, 'meta', [] );
+		$results = [];
 
 		for ( $i = 0; $i < $qty; $i++ ) {
 			$this->set( 'taxonomy', $taxonomies );
@@ -164,6 +171,11 @@ class Term extends Abstract_Module {
 			$this->set( 'parent_term' );
 
 			$term_id = $this->generate()->save();
+
+			if ( is_wp_error( $term_id ) ) {
+				$this->errors[] = $term_id;
+				continue;
+			}
 
 			if ( $term_id && is_numeric( $term_id ) ) {
 				foreach ( $metas as $meta_index => $meta ) {
@@ -189,7 +201,7 @@ class Term extends Abstract_Module {
 			$results[] = $term_id;
 		}
 
-		$results = array_filter( (array) $results, 'absint' );
+		$results = array_filter( (array) $results );
 
 		return $results;
 	}
