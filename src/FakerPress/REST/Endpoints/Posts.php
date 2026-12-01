@@ -236,14 +236,25 @@ class Posts extends Abstract_Endpoint {
 								'maximum'     => 100,
 							],
 							'qty'        => [
-								'description' => __( 'Number of terms per post: an exact number or a [ min, max ] range.', 'fakerpress' ),
-								'type'        => [ 'array', 'integer' ],
-								'minimum'     => 0,
-								'items'       => [
+								'description'          => __( 'Number of terms per post: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ),
+								'type'                 => [ 'array', 'object', 'integer' ],
+								'minimum'              => 0,
+								'items'                => [
 									'type'    => 'integer',
 									'minimum' => 0,
 								],
-								'maxItems'    => 2,
+								'maxItems'             => 2,
+								'properties'           => [
+									'min' => [
+										'type'    => 'integer',
+										'minimum' => 0,
+									],
+									'max' => [
+										'type'    => 'integer',
+										'minimum' => 0,
+									],
+								],
+								'additionalProperties' => false,
 							],
 						],
 					],

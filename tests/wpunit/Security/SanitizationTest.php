@@ -36,7 +36,7 @@ class SanitizationTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @since 0.11.0
 	 *
-	 * @param string $name       The helper name.
+	 * @param string $name         The helper name.
 	 * @param string ...$also_runs Other deprecated helpers the call runs.
 	 *
 	 * @return \ReflectionMethod

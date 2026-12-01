@@ -444,6 +444,8 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A taxonomy rule with a malformed field is a 400 naming `taxonomy`, not a 500 from the provider.
 	 *
+	 * @since 0.11.0
+	 *
 	 * @test
 	 * @dataProvider invalid_taxonomy_rules_provider
 	 *
@@ -463,14 +465,29 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A taxonomy rule in the shape the admin sends, or with comma strings, assigns its terms.
+	 * A taxonomy rule in the shape the admin sends, with comma strings, or with a { min, max } qty
+	 * like the default rule, assigns its terms.
+	 *
+	 * @since 0.11.0
 	 *
 	 * @test
 	 */
 	public function it_should_apply_a_valid_taxonomy_rule(): void {
 		$term_id = static::factory()->term->create( [ 'taxonomy' => 'post_tag' ] );
+		$rules   = [
+			[ [ 'post_tag' ], [ $term_id ], [ 1, 1 ] ],
+			[ 'post_tag', (string) $term_id, 1 ],
+			[
+				[ 'post_tag' ],
+				[ $term_id ],
+				[
+					'min' => 1,
+					'max' => 1,
+				],
+			],
+		];
 
-		foreach ( [ [ [ 'post_tag' ], [ $term_id ], [ 1, 1 ] ], [ 'post_tag', (string) $term_id, 1 ] ] as [ $taxonomies, $terms, $qty ] ) {
+		foreach ( $rules as [ $taxonomies, $terms, $qty ] ) {
 			$response = $this->generate(
 				'posts',
 				[
@@ -488,12 +505,14 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 
 			$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
 			$post_id = $response->get_data()['data']['ids'][0];
-			$this->assertSame( [ $term_id ], wp_get_post_terms( $post_id, 'post_tag', [ 'fields' => 'ids' ] ), wp_json_encode( $taxonomies ) );
+			$this->assertSame( [ $term_id ], wp_get_post_terms( $post_id, 'post_tag', [ 'fields' => 'ids' ] ), wp_json_encode( $qty ) );
 		}
 	}
 
 	/**
 	 * Attachment width and height take a { min, max } object or an integer; a list is a field error.
+	 *
+	 * @since 0.11.0
 	 *
 	 * @test
 	 */
@@ -513,22 +532,59 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * An attachment dimension with only one bound generates without a PHP warning.
+	 * Attachment dimensions with one bound, as [ dimension, bounds, expected size ].
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return array<string, array{0: string, 1: array, 2: int}>
+	 */
+	public function one_bound_dimensions_provider(): array {
+		return [
+			'width min above the default max' => [ 'width', [ 'min' => 1500 ], 1500 ],
+			'width max below the default min' => [ 'width', [ 'max' => 100 ], 100 ],
+			'height min only'                 => [ 'height', [ 'min' => 300 ], 300 ],
+			'height max only'                 => [ 'height', [ 'max' => 300 ], 300 ],
+		];
+	}
+
+	/**
+	 * An attachment dimension with one bound is that exact size, without a PHP warning.
+	 *
+	 * @since 0.11.0
 	 *
 	 * @test
+	 * @dataProvider one_bound_dimensions_provider
+	 *
+	 * @param string $dimension width or height.
+	 * @param array  $bounds    The one bound sent.
+	 * @param int    $expected  The size the image should be requested at.
 	 */
-	public function it_should_accept_an_attachment_dimension_with_one_bound(): void {
-		foreach ( [ 'width', 'height' ] as $dimension ) {
-			$response = $this->generate(
-				'attachments',
-				[
-					'quantity' => 1,
-					$dimension => [ 'min' => 300 ],
-				]
-			);
+	public function it_should_use_the_one_bound_sent_for_an_attachment_dimension( string $dimension, array $bounds, int $expected ): void {
+		$urls = [];
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) use ( &$urls ) {
+				$urls[] = $url;
+				return $pre;
+			},
+			5,
+			3
+		);
 
-			$this->assertSame( 200, $response->get_status(), $dimension );
-		}
+		$response = $this->generate(
+			'attachments',
+			[
+				'quantity' => 1,
+				'provider' => 'placeholder',
+				$dimension => $bounds,
+			]
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotEmpty( $urls );
+		$this->assertMatchesRegularExpression( '/\/(\d+)x(\d+)\.png$/', $urls[0] );
+		preg_match( '/\/(\d+)x(\d+)\.png$/', $urls[0], $size );
+		$this->assertSame( $expected, (int) $size[ 'width' === $dimension ? 1 : 2 ], $urls[0] );
 	}
 
 	/**
