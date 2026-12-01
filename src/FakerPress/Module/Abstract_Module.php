@@ -27,7 +27,7 @@ abstract class Abstract_Module implements Interface_Module {
 	 *
 	 * @since 0.6.0
 	 *
-	 * @var Generator
+	 * @var ?Generator Null until get_faker() builds it, and again after a locale change.
 	 */
 	protected $faker;
 
@@ -159,7 +159,7 @@ abstract class Abstract_Module implements Interface_Module {
 	 *
 	 * @return self
 	 */
-	public function set_locale( $locale ): self {
+	public function set_locale( mixed $locale ): self {
 		// Only an allowlisted code may reach Factory::create(), which builds class names from it.
 		if ( ! is_string( $locale ) || ! isset( get_available_locales()[ $locale ] ) ) {
 			$locale = null;
