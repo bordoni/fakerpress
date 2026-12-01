@@ -437,6 +437,9 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$before_email = get_userdata( $user_id )->user_email;
 		$taken_email  = get_userdata( get_current_user_id() )->user_email;
 
+		// Leave the target as the only candidate, so attempts count one user.
+		update_user_meta( 1, Scramble_View::SCRAMBLED_FLAG, 1 );
+
 		$attempts = 0;
 		$collide  = static function () use ( &$attempts, $taken_email ) {
 			++$attempts;

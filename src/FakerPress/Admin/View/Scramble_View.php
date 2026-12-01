@@ -318,13 +318,14 @@ class Scramble_View extends Abstract_View {
 	 */
 	protected function get_candidate_ids( array $exclude, int $after, int $until, int $limit ): array {
 		// WP_User_Query has no ID range argument, so add it to this one query only.
+		// Only the users table has an ID column, so it needs no table prefix.
 		$id_range = static function ( WP_User_Query $query ) use ( $after, $until ) {
 			global $wpdb;
 
-			$query->query_where .= $wpdb->prepare( " AND {$wpdb->users}.ID > %d", $after );
+			$query->query_where .= $wpdb->prepare( ' AND ID > %d', $after );
 
 			if ( $until > 0 ) {
-				$query->query_where .= $wpdb->prepare( " AND {$wpdb->users}.ID <= %d", $until );
+				$query->query_where .= $wpdb->prepare( ' AND ID <= %d', $until );
 			}
 		};
 
