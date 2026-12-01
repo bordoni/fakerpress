@@ -130,13 +130,21 @@ class Comment extends Abstract_Module {
 	 * @param array           $data     Generated comment fields for `wp_insert_comment()`.
 	 * @param Abstract_Module $module   Module being saved.
 	 *
-	 * @return int|false The new comment ID, or false when the insert failed.
+	 * @since 0.11.0 Returns a WP_Error instead of false when the insert failed.
+	 *
+	 * @return int|WP_Error The new comment ID, or the error when the insert failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
+		global $wpdb;
+
 		$comment_id = wp_insert_comment( $data );
 
+		// wp_insert_comment() has no WP_Error mode, it only returns false when the database insert fails.
 		if ( ! is_numeric( $comment_id ) ) {
-			return false;
+			return new WP_Error(
+				'fakerpress_comment_insert_failed',
+				$wpdb->last_error ? $wpdb->last_error : __( 'The comment could not be saved to the database.', 'fakerpress' )
+			);
 		}
 
 		// Flag the Object as FakerPress.
@@ -155,9 +163,13 @@ class Comment extends Abstract_Module {
 	 * @param int   $qty     The quantity of comments to generate.
 	 * @param array $request The request data.
 	 *
+	 * @since 0.11.0 Comments that fail to save are left out and their errors kept, see `get_errors()`.
+	 *
 	 * @return array|WP_Error IDs of the created comments, or a WP_Error when the quantity is below one.
 	 */
 	public function parse_request( int $qty, array $request = [] ) {
+		$this->errors = [];
+
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {
 			return new WP_Error( 'fakerpress_zero_comments', __( 'Zero is not a good number of comments to fake...', 'fakerpress' ) );
 		}
@@ -202,6 +214,11 @@ class Comment extends Abstract_Module {
 			$this->set( 'comment_author_url' );
 
 			$comment_id = $this->generate()->save();
+
+			if ( is_wp_error( $comment_id ) ) {
+				$this->errors[] = $comment_id;
+				continue;
+			}
 
 			if ( $comment_id && is_numeric( $comment_id ) ) {
 				foreach ( $metas as $meta_index => $meta ) {

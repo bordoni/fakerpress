@@ -41,6 +41,14 @@ export interface GeneratedItem {
 }
 
 /**
+ * An item that failed to save, as the generate endpoints report it.
+ */
+export interface GenerateItemError {
+	code: string;
+	message: string;
+}
+
+/**
  * One request/response round trip of a generate run.
  */
 export interface GenerateBatch {
@@ -55,6 +63,8 @@ export interface GenerateBatch {
  */
 export interface GenerateResult {
 	generated: number;
+	failed: number;
+	errors: GenerateItemError[];
 	ids: number[];
 	links: ( string | number )[];
 	time: number;
@@ -82,6 +92,8 @@ export interface GenerateError {
  */
 export interface GenerateResponse {
 	generated: number;
+	failed?: number;
+	errors?: GenerateItemError[];
 	ids: number[];
 	links: ( string | number )[] | Record< number, string | number >;
 	time: number;

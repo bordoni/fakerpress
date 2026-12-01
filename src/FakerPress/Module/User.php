@@ -126,13 +126,15 @@ class User extends Abstract_Module {
 	 * @param array           $data     Generated user fields for `wp_insert_user()`, plus `role`.
 	 * @param Abstract_Module $module   Module being saved.
 	 *
-	 * @return int|false The new user ID, or false when the insert failed.
+	 * @since 0.11.0 Returns the insert error instead of false.
+	 *
+	 * @return int|WP_Error The new user ID, or the error when the insert failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
 		$user_id = wp_insert_user( $data );
 
-		if ( ! is_numeric( $user_id ) ) {
-			return false;
+		if ( is_wp_error( $user_id ) ) {
+			return $user_id;
 		}
 
 		// Only set role if needed.
@@ -159,9 +161,13 @@ class User extends Abstract_Module {
 	 * @param int   $qty     The quantity of users to generate.
 	 * @param array $request The request data.
 	 *
+	 * @since 0.11.0 Users that fail to save are left out and their errors kept, see `get_errors()`.
+	 *
 	 * @return array|WP_Error IDs of the created users, or a WP_Error when the quantity is below one.
 	 */
 	public function parse_request( int $qty, array $request = [] ) {
+		$this->errors = [];
+
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {
 			return new WP_Error( 'fakerpress_zero_users', __( 'Zero is not a good number of users to fake...', 'fakerpress' ) );
 		}
@@ -219,6 +225,11 @@ class User extends Abstract_Module {
 			$this->set( 'nickname', $username_from_generated_first_last );
 
 			$user_id = $this->generate()->save();
+
+			if ( is_wp_error( $user_id ) ) {
+				$this->errors[] = $user_id;
+				continue;
+			}
 
 			if ( $user_id && is_numeric( $user_id ) ) {
 				foreach ( $metas as $meta_index => $meta ) {

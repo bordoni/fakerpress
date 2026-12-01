@@ -1,0 +1,275 @@
+<?php
+/**
+ * Tests for the per-item insert errors, provider exceptions and deferred counting of the generate endpoints.
+ *
+ * @since 0.11.0
+ *
+ * @package FakerPress\Tests\REST
+ */
+
+namespace FakerPress\Tests\REST;
+
+use FakerPress\Tests\Traits\REST_Test_Case;
+use WP_Error;
+
+/**
+ * Class InsertErrorsTest
+ *
+ * @since 0.11.0
+ */
+class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
+	use REST_Test_Case;
+
+	/**
+	 * Set up each test.
+	 *
+	 * @since 0.11.0
+	 */
+	public function set_up(): void {
+		parent::set_up();
+		$this->init_rest_server();
+		$this->set_admin_user();
+	}
+
+	/**
+	 * Every other post insert fails: the response keeps the saved posts and lists each failure.
+	 *
+	 * @test
+	 */
+	public function it_should_report_each_failed_post_next_to_the_generated_ones(): void {
+		$calls = 0;
+		add_filter(
+			'wp_insert_post_empty_content',
+			static function () use ( &$calls ) {
+				return 0 === $calls++ % 2;
+			}
+		);
+
+		$response = $this->dispatch_rest_request( 'POST', '/fakerpress/v1/posts/generate', [ 'quantity' => 4 ] );
+
+		$this->assert_success_response( $response );
+		$body = $response->get_data();
+		$data = $body['data'];
+
+		$this->assertSame( 2, $data['generated'] );
+		$this->assertCount( 2, $data['ids'] );
+		$this->assertCount( 2, $data['items'] );
+		$this->assertSame( 2, $data['failed'] );
+		$this->assertCount( 2, $data['errors'] );
+		$this->assertSame( 'empty_content', $data['errors'][0]['code'] );
+		$this->assertNotEmpty( $data['errors'][0]['message'] );
+		$this->assertStringContainsString( '2 failed', $body['message'] );
+		$this->assertStringContainsString( $data['errors'][0]['message'], $body['message'] );
+	}
+
+	/**
+	 * A batch with no failures reports zero failed items, even after a batch that had some.
+	 *
+	 * @test
+	 */
+	public function it_should_not_carry_errors_over_to_the_next_batch(): void {
+		$fail = static function () {
+			return true;
+		};
+		add_filter( 'wp_insert_post_empty_content', $fail );
+		$failed = $this->dispatch_rest_request( 'POST', '/fakerpress/v1/posts/generate', [ 'quantity' => 2 ] )->get_data()['data'];
+		remove_filter( 'wp_insert_post_empty_content', $fail );
+
+		$this->assertSame( 0, $failed['generated'] );
+		$this->assertSame( 2, $failed['failed'] );
+
+		$data = $this->dispatch_rest_request( 'POST', '/fakerpress/v1/posts/generate', [ 'quantity' => 2 ] )->get_data()['data'];
+
+		$this->assertSame( 2, $data['generated'] );
+		$this->assertSame( 0, $data['failed'] );
+		$this->assertSame( [], $data['errors'] );
+	}
+
+	/**
+	 * A failed user insert is reported with the WP_Error from `wp_insert_user()`.
+	 *
+	 * @test
+	 */
+	public function it_should_report_failed_users(): void {
+		add_filter( 'pre_user_login', '__return_empty_string' );
+
+		$response = $this->dispatch_rest_request( 'POST', '/fakerpress/v1/users/generate', [ 'quantity' => 2 ] );
+
+		$this->assert_success_response( $response );
+		$data = $response->get_data()['data'];
+
+		$this->assertSame( 0, $data['generated'] );
+		$this->assertSame( 2, $data['failed'] );
+		$this->assertSame( [ 'empty_user_login', 'empty_user_login' ], wp_list_pluck( $data['errors'], 'code' ) );
+	}
+
+	/**
+	 * A failed term insert is reported instead of the generic "no results" error.
+	 *
+	 * @test
+	 */
+	public function it_should_report_failed_terms(): void {
+		add_filter(
+			'pre_insert_term',
+			static function () {
+				return new WP_Error( 'fakerpress_test_term', 'Forced term failure.' );
+			}
+		);
+
+		$response = $this->dispatch_rest_request( 'POST', '/fakerpress/v1/terms/generate', [ 'quantity' => 2 ] );
+
+		$this->assert_success_response( $response );
+		$data = $response->get_data()['data'];
+
+		$this->assertSame( 0, $data['generated'] );
+		$this->assertSame( 2, $data['failed'] );
+		$this->assertSame( 'fakerpress_test_term', $data['errors'][0]['code'] );
+		$this->assertSame( 'Forced term failure.', $data['errors'][0]['message'] );
+	}
+
+	/**
+	 * A comment the database refuses becomes a WP_Error, since `wp_insert_comment()` only returns false.
+	 *
+	 * @test
+	 */
+	public function it_should_report_failed_comments(): void {
+		global $wpdb;
+
+		$post_id = static::factory()->post->create();
+		add_filter(
+			'query',
+			static function ( $query ) use ( $wpdb ) {
+				return 0 === strpos( $query, "INSERT INTO `{$wpdb->comments}`" ) ? '' : $query;
+			}
+		);
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			'/fakerpress/v1/comments/generate',
+			[
+				'quantity' => 1,
+				'post_ids' => [ $post_id ],
+			]
+		);
+
+		$this->assert_success_response( $response );
+		$data = $response->get_data()['data'];
+
+		$this->assertSame( 0, $data['generated'] );
+		$this->assertSame( 1, $data['failed'] );
+		$this->assertSame( 'fakerpress_comment_insert_failed', $data['errors'][0]['code'] );
+		$this->assertNotEmpty( $data['errors'][0]['message'] );
+	}
+
+	/**
+	 * A download that fails is reported instead of skipped silently.
+	 *
+	 * @test
+	 */
+	public function it_should_report_failed_attachment_downloads(): void {
+		add_filter(
+			'pre_http_request',
+			static function () {
+				return new WP_Error( 'http_request_failed', 'Forced download failure.' );
+			}
+		);
+
+		$response = $this->dispatch_rest_request( 'POST', '/fakerpress/v1/attachments/generate', [ 'quantity' => 2 ] );
+
+		$this->assert_success_response( $response );
+		$data = $response->get_data()['data'];
+
+		$this->assertSame( 0, $data['generated'] );
+		$this->assertSame( 2, $data['failed'] );
+		$this->assertSame( 'http_request_failed', $data['errors'][0]['code'] );
+	}
+
+	/**
+	 * An exception thrown while generating becomes an error response instead of a fatal, and counting is restored.
+	 *
+	 * @test
+	 */
+	public function it_should_turn_a_generation_exception_into_an_error_response(): void {
+		add_action(
+			'fakerpress.module.before_save',
+			static function () {
+				throw new \RuntimeException( 'Provider exploded.' );
+			}
+		);
+
+		$response = $this->dispatch_rest_request( 'POST', '/fakerpress/v1/posts/generate', [ 'quantity' => 1 ] );
+
+		$this->assert_error_response( $response, 'fakerpress_generation_failed', 500 );
+		$this->assertStringContainsString( 'Provider exploded.', $response->get_data()['message'] );
+		$this->assertFalse( wp_defer_term_counting() );
+		$this->assertFalse( wp_defer_comment_counting() );
+	}
+
+	/**
+	 * The module keeps throwing when it is called directly, outside the REST layer.
+	 *
+	 * @test
+	 */
+	public function it_should_let_the_module_throw_outside_the_rest_layer(): void {
+		add_action(
+			'fakerpress.module.before_save',
+			static function () {
+				throw new \RuntimeException( 'Provider exploded.' );
+			}
+		);
+
+		$this->expectException( \RuntimeException::class );
+
+		\FakerPress\make( \FakerPress\Module\Post::class )->parse_request( 1, [] );
+	}
+
+	/**
+	 * Term and comment counts are deferred while the batch runs, then updated once it ends.
+	 *
+	 * @test
+	 */
+	public function it_should_defer_counting_during_the_batch_and_flush_it_after(): void {
+		$post_id  = static::factory()->post->create();
+		$deferred = [];
+		add_action(
+			'fakerpress.module.before_save',
+			static function () use ( &$deferred ) {
+				$deferred[] = [ wp_defer_term_counting(), wp_defer_comment_counting() ];
+			}
+		);
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			'/fakerpress/v1/comments/generate',
+			[
+				'quantity'       => 3,
+				'post_ids'       => [ $post_id ],
+				'comment_status' => 'approve',
+			]
+		);
+
+		$this->assert_success_response( $response );
+		$this->assertSame( array_fill( 0, 3, [ true, true ] ), $deferred );
+		$this->assertFalse( wp_defer_term_counting() );
+		$this->assertFalse( wp_defer_comment_counting() );
+		$this->assertSame( '3', get_post( $post_id )->comment_count );
+	}
+
+	/**
+	 * Counting that was already deferred by someone else stays deferred after the batch.
+	 *
+	 * @test
+	 */
+	public function it_should_leave_counting_deferred_when_it_already_was(): void {
+		wp_defer_term_counting( true );
+		wp_defer_comment_counting( true );
+
+		$this->dispatch_rest_request( 'POST', '/fakerpress/v1/posts/generate', [ 'quantity' => 1 ] );
+
+		$this->assertTrue( wp_defer_term_counting() );
+		$this->assertTrue( wp_defer_comment_counting() );
+
+		wp_defer_term_counting( false );
+		wp_defer_comment_counting( false );
+	}
+}

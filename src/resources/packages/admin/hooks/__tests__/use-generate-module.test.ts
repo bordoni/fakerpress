@@ -140,6 +140,57 @@ describe( 'useGenerateModule', () => {
 		);
 	} );
 
+	it( 'collects failed items and counts them toward the next offset', async () => {
+		const error = { code: 'empty_content', message: 'Content is empty.' };
+		mockApiFetch
+			.mockResolvedValueOnce( {
+				success: true,
+				data: {
+					generated: 0,
+					failed: 5,
+					errors: Array( 5 ).fill( error ),
+					ids: [],
+					links: [],
+					time: 0.1,
+					is_capped: true,
+					offset: 5,
+					total: 8,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				success: true,
+				data: {
+					generated: 2,
+					failed: 1,
+					errors: [ error ],
+					ids: [ 1, 2 ],
+					links: [],
+					time: 0.1,
+					is_capped: false,
+					offset: 8,
+					total: 8,
+				},
+			} );
+
+		const { result } = renderHook( () => useGenerateModule( 'posts' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 8 } );
+		} );
+
+		expect( mockApiFetch ).toHaveBeenCalledTimes( 2 );
+		expect( mockApiFetch.mock.calls[ 1 ][ 0 ].data ).toEqual(
+			expect.objectContaining( { offset: 5, total: 8 } )
+		);
+		expect( result.current.results ).toEqual(
+			expect.objectContaining( {
+				generated: 2,
+				failed: 6,
+				errors: Array( 6 ).fill( error ),
+			} )
+		);
+	} );
+
 	it( 'sends the first batch total back on later batches so the range is not re-rolled', async () => {
 		mockApiFetch
 			.mockResolvedValueOnce( {
