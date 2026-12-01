@@ -51,6 +51,7 @@ class Factory extends Service_Provider {
 	 * Creates field instances from configuration.
 	 *
 	 * @since TBD
+	 * @since 0.11.0 Returns a WP_Error for a config with an unknown type.
 	 *
 	 * @param array|Field_Abstract $fields Configuration array or Field instance.
 	 *
@@ -72,6 +73,11 @@ class Factory extends Service_Provider {
 
 			// Now using the class create a new instance and init it with the params.
 			return $field->init( $fields );
+		}
+
+		// A single config with an unknown type, not a list of configs.
+		if ( isset( $fields['type'] ) ) {
+			return new \WP_Error( 'fakerpress-fields-factory-invalid-type', null, [ 'fields' => $fields ] );
 		}
 
 		return array_map( [ $this, 'make' ], $fields );
@@ -117,13 +123,14 @@ class Factory extends Service_Provider {
 	 * Gets the field class name for a given field type.
 	 *
 	 * @since TBD
+	 * @since 0.11.0 Returns an empty string for unknown types instead of a TypeError.
 	 *
 	 * @param string $type The field type slug.
 	 *
-	 * @return string The field class name.
+	 * @return string The field class name, or an empty string when the type is unknown.
 	 */
 	public function get_field_class_for_type( string $type ): string {
-		return get( $this->get_all_types(), $type );
+		return (string) get( $this->get_all_types(), $type, '' );
 	}
 
 	/**
