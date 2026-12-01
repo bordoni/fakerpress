@@ -212,7 +212,6 @@ class Plugin {
 
 		register( Module\Factory::class );
 		register( Admin\View\Factory::class );
-		register( Fields\Factory::class );
 	}
 
 	/**

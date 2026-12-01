@@ -9,8 +9,12 @@ namespace FakerPress\Fields;
 
 use function FakerPress\get;
 
+_deprecated_file( 'src/FakerPress/Fields/Raw_Field.php', '0.11.0', '', 'Use the React admin components instead.' );
+
 /**
  * Field that prints the HTML passed in its `html` argument, using the `raw` template.
+ *
+ * @deprecated 0.11.0 Use the React admin components instead.
  */
 class Raw_Field extends Field_Abstract {
 	/**
