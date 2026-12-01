@@ -180,8 +180,6 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 		$this->setExpectedDeprecated( Ajax::class . '::search_terms' );
 
 		try {
-			wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
-
 			$response = make( Ajax::class )->search_terms(
 				[
 					'search'     => '',

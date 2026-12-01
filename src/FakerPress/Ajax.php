@@ -82,14 +82,14 @@ class Ajax {
 			return ( is_ajax() ? wp_send_json( $response ) : $response );
 		}
 
-		// After the nonce check, so rejected requests stay quiet.
-		_deprecated_function( __METHOD__, '0.11.0', 'the REST API endpoint /fakerpress/v1/terms/search' );
-
 		if ( ! current_user_can( 'publish_posts' ) ) {
 			$response->message = esc_attr__( 'Your user needs the "publish_posts" permissions to search for terms.', 'fakerpress' );
 
 			return ( is_ajax() ? wp_send_json( $response ) : $response );
 		}
+
+		// After the nonce and capability checks, so rejected requests stay quiet.
+		_deprecated_function( __METHOD__, '0.11.0', 'the REST API endpoint /fakerpress/v1/terms/search' );
 
 		if ( empty( $request->post_type ) ) {
 			$request->post_type = get_post_types( [ 'public' => true ] );
