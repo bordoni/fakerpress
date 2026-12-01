@@ -146,6 +146,7 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 ## Changelog ##
 
 ### 0.11.0 &mdash; TBD ###
+* Feature - New FakerPress > Scramble page replaces the names, emails and author slugs of existing users with realistic fake ones, so a copy of a site can be demoed without exposing them. Logins, passwords, the account running it and users FakerPress generated are left alone, and no email goes to the old addresses. Props @faisalahammad [[#231](https://github.com/bordoni/fakerpress/pull/231)]
 * Security - The legacy generate forms require the same capabilities as the REST API, such as `create_users` to generate users. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - A FakerPress admin URL with an unknown view shows a 404 page instead of a critical error. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - Generated comment author emails and URLs keep their last character. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
