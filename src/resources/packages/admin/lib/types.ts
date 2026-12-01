@@ -93,6 +93,33 @@ export interface GenerateResponse {
 }
 
 /**
+ * Counts of the content FakerPress generated, from the erase status endpoint.
+ */
+export interface EraseStatus {
+	counts: Record< string, number >;
+	total: number;
+}
+
+/**
+ * Result for one module in an erase batch.
+ */
+export interface EraseBatchLine {
+	type: string;
+	deleted: number;
+	failed: number;
+}
+
+/**
+ * Response from one erase batch.
+ */
+export interface EraseBatchResult {
+	done: boolean;
+	batch: EraseBatchLine[];
+	deleted: number;
+	failed: number;
+}
+
+/**
  * Search result from an AJAX endpoint.
  */
 export interface SearchResult {

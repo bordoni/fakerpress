@@ -116,6 +116,17 @@ class User extends Abstract_Module {
 			return false;
 		}
 
+		// wp_delete_user() does not check capabilities itself. On Multisite that matters:
+		// a site admin has manage_options but must not delete network users.
+		if ( ! current_user_can( 'delete_user', $user->ID ) ) {
+			return false;
+		}
+
+		// wp_delete_user() lives in wp-admin, which is not loaded during a REST request.
+		if ( ! function_exists( 'wp_delete_user' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+		}
+
 		return wp_delete_user( $user->ID, get_current_user_id() );
 	}
 

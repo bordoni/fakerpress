@@ -112,13 +112,13 @@ interface Interface_Module {
 	public function save( bool $reset = true );
 
 	/**
-	 * Use this method to delete a given item from this Module.
+	 * Use this method to delete a given item, or a list of them, from this Module.
 	 *
 	 * @since 0.6.0
 	 *
-	 * @param int|\WP_Post|string $item What are we deleting.
+	 * @param array|int|string|\WP_Post|\WP_User|\WP_Comment $item What are we deleting.
 	 *
-	 * @return bool|\WP_Error
+	 * @return array|bool|\WP_Error
 	 */
 	public static function delete( $item );
 

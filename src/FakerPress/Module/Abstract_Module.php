@@ -210,13 +210,13 @@ abstract class Abstract_Module implements Interface_Module {
 	}
 
 	/**
-	 * Deletes a given item created by this module.
+	 * Deletes a given item created by this module, or a list of them.
 	 *
 	 * @since 0.6.0
 	 *
-	 * @param int|\WP_Post|string $item What are we deleting.
+	 * @param array|int|string|\WP_Post|\WP_User|\WP_Comment $item What are we deleting.
 	 *
-	 * @return bool|\WP_Error
+	 * @return array|bool|\WP_Error
 	 */
 	abstract public static function delete( $item );
 

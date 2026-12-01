@@ -61,27 +61,60 @@ class Term extends Abstract_Module {
 	 * @return array Term IDs grouped by taxonomy.
 	 */
 	public static function fetch( array $args = [] ): array {
-		return get_option( 'fakerpress.module_flag.' . static::get_slug(), [] );
+		$flagged = get_option( 'fakerpress.module_flag.' . static::get_slug(), [] );
+
+		return is_array( $flagged ) ? $flagged : [];
 	}
 
 	/**
-	 * Deletes the given terms and then clears the option that lists the FakerPress terms.
+	 * Deletes the given terms and removes them from the option that lists the FakerPress terms.
+	 *
+	 * Passing every term fetched from the option clears it; passing a batch keeps the terms
+	 * that were not part of the batch, which is what batched erasing needs.
 	 *
 	 * @param array $items Term IDs grouped by taxonomy, as returned by `fetch()`.
 	 *
 	 * @return array `wp_delete_term()` results grouped by taxonomy and keyed by term ID.
 	 */
 	public static function delete( $items ) {
+		$option  = 'fakerpress.module_flag.' . static::get_slug();
+		$flagged = get_option( $option, [] );
+
+		if ( ! is_array( $flagged ) ) {
+			$flagged = [];
+		}
+
 		$deleted = [];
+
 		foreach ( $items as $taxonomy => $terms ) {
 			$deleted[ $taxonomy ] = [];
 
+			if ( ! is_array( $terms ) ) {
+				continue;
+			}
+
 			foreach ( $terms as $term ) {
-				$deleted[ $taxonomy ][ $term ] = wp_delete_term( $term, $taxonomy );
+				$term_id = absint( $term );
+
+				$deleted[ $taxonomy ][ $term_id ] = wp_delete_term( $term_id, $taxonomy );
+
+				// Remove the attempt even when it failed, otherwise an ID that is already
+				// gone would come back on every batch and never let the run finish.
+				if ( isset( $flagged[ $taxonomy ] ) && is_array( $flagged[ $taxonomy ] ) ) {
+					$flagged[ $taxonomy ] = array_values( array_diff( $flagged[ $taxonomy ], [ $term_id ] ) );
+				}
+			}
+
+			if ( empty( $flagged[ $taxonomy ] ) ) {
+				unset( $flagged[ $taxonomy ] );
 			}
 		}
 
-		delete_option( 'fakerpress.module_flag.' . static::get_slug() );
+		if ( empty( $flagged ) ) {
+			delete_option( $option );
+		} else {
+			update_option( $option, $flagged );
+		}
 
 		return $deleted;
 	}

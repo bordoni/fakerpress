@@ -77,4 +77,41 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertNull( get_term( $tag_id ), 'Generated tag should be deleted.' );
 		$this->assertEmpty( Term::fetch(), 'The flag option should be cleared after delete().' );
 	}
+
+	/**
+	 * delete() must keep the terms that were not part of the batch flagged.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_terms_outside_the_batch_in_the_option(): void {
+		$category_id = $this->create_flagged_term( 'category' );
+		$tag_id      = $this->create_flagged_term( 'post_tag' );
+
+		$flagged = Term::fetch();
+
+		Term::delete( [ 'category' => $flagged['category'] ] );
+
+		$this->assertNull( get_term( $category_id ), 'The terms in the batch should be deleted.' );
+		$this->assertNotNull( get_term( $tag_id ), 'Terms outside the batch should stay.' );
+
+		$remaining = Term::fetch();
+
+		$this->assertArrayNotHasKey( 'category', $remaining );
+		$this->assertContains( $tag_id, $remaining['post_tag'] );
+	}
+
+	/**
+	 * A term that is already gone is still dropped from the option, so batches always finish.
+	 *
+	 * @test
+	 */
+	public function it_should_drop_missing_terms_from_the_option(): void {
+		$term_id = $this->create_flagged_term( 'category' );
+
+		wp_delete_term( $term_id, 'category' );
+
+		Term::delete( [ 'category' => [ $term_id ] ] );
+
+		$this->assertEmpty( Term::fetch(), 'Term IDs that no longer exist should not stay in the option.' );
+	}
 }

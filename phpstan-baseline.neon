@@ -79,18 +79,6 @@ parameters:
 			path: src/FakerPress/Admin/View/Post_View.php
 
 		-
-			message: '#^Method FakerPress\\Admin\\View\\Settings_View\:\:parse_request\(\) should return bool but empty return statement found\.$#'
-			identifier: return.empty
-			count: 1
-			path: src/FakerPress/Admin/View/Settings_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\Settings_View\:\:parse_request\(\) should return bool but returns object\.$#'
-			identifier: return.type
-			count: 3
-			path: src/FakerPress/Admin/View/Settings_View.php
-
-		-
 			message: '#^Call to function is_string\(\) with array will always evaluate to false\.$#'
 			identifier: function.impossibleType
 			count: 1
