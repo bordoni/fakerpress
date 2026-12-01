@@ -192,9 +192,11 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 		$this->enqueue_on_admin_page();
 
 		wp_enqueue_script( 'fakerpress-fields' );
+		make( Assets::class )->setup_script_translations();
 
 		$this->assertTrue( wp_script_is( 'fakerpress-fields', 'enqueued' ) );
 		$this->assertTrue( wp_script_is( 'fakerpress-module', 'registered' ) );
 		$this->assertTrue( wp_script_is( 'fakerpress-select2', 'registered' ) );
+		$this->assertSame( 'fakerpress', wp_scripts()->registered['fakerpress-module']->textdomain, 'The module pulled in as a dependency keeps its translations.' );
 	}
 }
