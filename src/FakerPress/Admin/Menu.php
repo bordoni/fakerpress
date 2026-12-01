@@ -152,7 +152,7 @@ class Menu {
 
 		$view = make( Admin\View\Factory::class )->get_current_view();
 
-		if ( $view && 0 !== $view->get_menu_priority() ) {
+		if ( $view && $view->get_menu_priority() !== 0 ) {
 			$submenu_file = Plugin::$slug . '&view=' . $view::get_slug();
 		}
 
