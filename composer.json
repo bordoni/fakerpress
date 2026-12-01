@@ -41,8 +41,10 @@
     "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
     "lucatume/wp-browser": "^4.5",
     "phpcompatibility/phpcompatibility-wp": "^2.1",
+    "phpstan/phpstan": "^2.1",
     "squizlabs/php_codesniffer": "^3.8",
     "stellarwp/coding-standards": "^2.1",
+    "szepeviktor/phpstan-wordpress": "^2.0",
     "wp-coding-standards/wpcs": "^3.0"
   },
   "authors": [
@@ -105,6 +107,8 @@
     "test:wpunit": "vendor/bin/codecept run wpunit",
     "lint:php": "vendor/bin/phpcs",
     "lint:php:fix": "vendor/bin/phpcbf",
+    "analyse:php": "vendor/bin/phpstan analyse --memory-limit=2G",
+    "analyse:php:baseline": "vendor/bin/phpstan analyse --memory-limit=2G --generate-baseline",
     "post-install-cmd": [
       "@strauss"
     ],
