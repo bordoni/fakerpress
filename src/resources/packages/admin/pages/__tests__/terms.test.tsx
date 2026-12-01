@@ -15,6 +15,10 @@ describe( 'TermsPage', () => {
 					category: { name: 'category', label: 'Categories' },
 					post_tag: { name: 'post_tag', label: 'Tags' },
 				},
+				locales: {
+					en_US: 'English (United States)',
+					fr_FR: 'French (France)',
+				},
 			},
 		};
 	} );
@@ -23,6 +27,7 @@ describe( 'TermsPage', () => {
 		render( <TermsPage /> );
 
 		expect( screen.getByText( 'Quantity' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Locale' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Name Size' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Taxonomies' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Meta Field Rules' ) ).toBeInTheDocument();

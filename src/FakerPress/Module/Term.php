@@ -148,6 +148,8 @@ class Term extends Abstract_Module {
 			return new WP_Error( 'fakerpress_zero_terms', __( 'Zero is not a good number of terms to fake...', 'fakerpress' ) );
 		}
 
+		$this->set_locale( get( $request, 'locale', null ) );
+
 		$name_size = get( $request, 'size' );
 
 		// Fetch taxonomies.
@@ -192,7 +194,7 @@ class Term extends Abstract_Module {
 						$meta['weight'] = 100;
 					}
 
-					make( Meta::class )->object( $term_id, 'term' )->with( $type, $name, $meta )->generate()->save();
+					make( Meta::class )->set_locale( $this->get_locale() )->object( $term_id, 'term' )->with( $type, $name, $meta )->generate()->save();
 				}
 			}
 

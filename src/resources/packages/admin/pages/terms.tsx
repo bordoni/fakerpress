@@ -13,12 +13,14 @@ import {
 } from '../components/form/combobox-multi';
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
+import { LocaleField } from '../components/form/locale-field';
 import type { MetaRule } from '../lib/types';
 
 interface TermsFormData {
 	qty: { min: number | undefined; max: number | undefined };
 	size: { min: number | undefined; max: number | undefined };
 	taxonomies: string[];
+	locale: string;
 	meta: MetaRule[];
 }
 
@@ -56,6 +58,7 @@ export default function TermsPage() {
 			qty: { min: 3, max: 12 },
 			size: { min: 2, max: 5 },
 			taxonomies: defaultTaxonomies,
+			locale: 'en_US',
 			meta: [],
 		},
 	} );
@@ -143,6 +146,17 @@ export default function TermsPage() {
 								) }
 							/>
 						</FormField>
+					) }
+				/>
+
+				<Controller
+					name="locale"
+					control={ control }
+					render={ ( { field } ) => (
+						<LocaleField
+							value={ field.value }
+							onChange={ field.onChange }
+						/>
 					) }
 				/>
 

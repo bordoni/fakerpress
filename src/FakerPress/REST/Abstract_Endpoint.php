@@ -15,6 +15,8 @@ use WP_REST_Response;
 use WP_REST_Server;
 use WP_Error;
 
+use function FakerPress\get_available_locales;
+
 /**
  * Abstract class Abstract_Endpoint
  *
@@ -389,6 +391,24 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 				'minimum'           => 0,
 				'default'           => 0,
 				'sanitize_callback' => 'absint',
+			],
+		];
+	}
+
+	/**
+	 * Get the locale argument definition shared across all generation endpoints.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return array
+	 */
+	protected function get_locale_args(): array {
+		return [
+			'locale' => [
+				'description' => __( 'Faker locale for names, addresses, companies and phone numbers (e.g. fr_FR, de_DE).', 'fakerpress' ),
+				'type'        => 'string',
+				'enum'        => array_keys( get_available_locales() ),
+				'default'     => 'en_US',
 			],
 		];
 	}

@@ -16,6 +16,10 @@ describe( 'UsersPage', () => {
 					{ value: 'subscriber', label: 'Subscriber' },
 				],
 				html_tags: [ 'h3', 'h4', 'p' ],
+				locales: {
+					en_US: 'English (United States)',
+					fr_FR: 'French (France)',
+				},
 			},
 		};
 	} );
@@ -24,6 +28,7 @@ describe( 'UsersPage', () => {
 		render( <UsersPage /> );
 
 		expect( screen.getByText( 'Quantity' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Locale' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Roles' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Description Size' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Use HTML' ) ).toBeInTheDocument();

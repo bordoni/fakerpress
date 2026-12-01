@@ -11,6 +11,7 @@ const usersForm = ( meta: MetaRule[] ) => ( {
 	qty: { min: 1, max: 1 },
 	roles: [],
 	description_size: { min: 1, max: 5 },
+	locale: 'fr_FR',
 	use_html: false,
 	html_tags: [],
 	meta,
@@ -22,6 +23,7 @@ const postsForm = (
 ) => ( {
 	qty: { min: 1, max: 1 },
 	date: { preset: 'today', start: '2026-10-17', end: '2026-10-17' },
+	locale: 'fr_FR',
 	post_type: [ 'post' ],
 	parents: [],
 	comment_status: [ 'open' ],
@@ -176,6 +178,7 @@ describe( 'transform', () => {
 				expect.objectContaining( {
 					qty: { min: 1, max: 1 },
 					interval_date: { min: '2026-10-17', max: '2026-10-17' },
+					locale: 'fr_FR',
 					post_types: 'post,page',
 					post_parent: '4,5',
 					comment_status: 'open,closed',
@@ -204,6 +207,7 @@ describe( 'transform', () => {
 				qty: { min: 3, max: 12 },
 				roles: 'editor,author',
 				description_size: [ 1, 5 ],
+				locale: 'fr_FR',
 				use_html: true,
 				html_tags: 'h3,p',
 				meta: undefined,
@@ -216,12 +220,14 @@ describe( 'transform', () => {
 					qty: { min: 2, max: undefined },
 					size: { min: 1, max: 3 },
 					taxonomies: [ 'category', 'post_tag' ],
+					locale: 'fr_FR',
 					meta: [],
 				} )
 			).toEqual( {
 				qty: { min: 2, max: 2 },
 				size: [ 1, 3 ],
 				taxonomies: 'category,post_tag',
+				locale: 'fr_FR',
 				meta: undefined,
 			} );
 		} );
@@ -233,6 +239,7 @@ describe( 'transform', () => {
 					post_type: [ 'post', 'page' ],
 					qty: { min: 1, max: 4 },
 					date: { preset: 'custom', start: '2026-10-01', end: '' },
+					locale: 'fr_FR',
 					content_size: { min: 1, max: 5 },
 					use_html: false,
 					html_tags: [],
@@ -243,6 +250,7 @@ describe( 'transform', () => {
 				post_types: 'post,page',
 				qty: { min: 1, max: 4 },
 				interval_date: { min: '2026-10-01' },
+				locale: 'fr_FR',
 				content_size: [ 1, 5 ],
 				use_html: false,
 				html_tags: '',
@@ -259,6 +267,7 @@ describe( 'transform', () => {
 						start: '2026-10-17',
 						end: '2026-10-17',
 					},
+					locale: 'fr_FR',
 					provider: 'placeholder',
 					width: { min: 200, max: 1200 },
 					height: { min: undefined, max: undefined },
@@ -273,6 +282,7 @@ describe( 'transform', () => {
 			).toEqual( {
 				qty: { min: 3, max: 12 },
 				interval_date: { min: '2026-10-17', max: '2026-10-17' },
+				locale: 'fr_FR',
 				provider: 'placeholder',
 				width: { min: 200, max: 1200 },
 				height: undefined,

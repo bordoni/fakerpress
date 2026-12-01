@@ -7,7 +7,9 @@
 
 namespace FakerPress\Module;
 
+use FakerPress\ThirdParty\Faker\Factory;
 use FakerPress\ThirdParty\Faker\Generator;
+use function FakerPress\get_available_locales;
 use function FakerPress\is_truthy;
 
 /**
@@ -25,7 +27,7 @@ abstract class Abstract_Module implements Interface_Module {
 	 *
 	 * @since 0.6.0
 	 *
-	 * @var Generator
+	 * @var ?Generator Null until get_faker() builds it, and again after a locale change.
 	 */
 	protected $faker;
 
@@ -46,6 +48,15 @@ abstract class Abstract_Module implements Interface_Module {
 	 * @var string
 	 */
 	protected $provider_class;
+
+	/**
+	 * Faker locale for generated content.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @var ?string
+	 */
+	protected $locale = null; // Untyped so subclasses that already declare $locale keep loading.
 
 	/**
 	 * Stores the generated data.
@@ -123,7 +134,16 @@ abstract class Abstract_Module implements Interface_Module {
 	 */
 	public function get_faker(): Generator {
 		if ( ! $this->faker ) {
-			$this->faker = \FakerPress\ThirdParty\Faker\Factory::create();
+			$this->faker = Factory::create( Factory::DEFAULT_LOCALE );
+
+			// The locale's providers go on top; en_US stays underneath for formatters a locale lacks (suffix(), state(), bs()).
+			if ( $this->locale !== null && $this->locale !== Factory::DEFAULT_LOCALE ) {
+				// Rebuilt on this generator, so nested formatters ({{firstName}} inside name()) see every provider added here.
+				foreach ( array_reverse( Factory::create( $this->locale )->getProviders() ) as $provider ) {
+					$class = get_class( $provider );
+					$this->faker->addProvider( new $class( $this->faker ) );
+				}
+			}
 
 			// We need to merge the Provider to the Dependencies, so everything is loaded.
 			$providers = array_merge( $this->get_dependencies(), (array) $this->get_provider_class() );
@@ -136,6 +156,45 @@ abstract class Abstract_Module implements Interface_Module {
 		}
 
 		return $this->faker;
+	}
+
+	/**
+	 * Set the Faker locale for generated content.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param mixed $locale Locale code (e.g. 'fr_FR'). Anything that is not an available locale
+	 *                      (null, '', an unknown code, a non-string from a raw request) means the default.
+	 *
+	 * @return self
+	 */
+	public function set_locale( mixed $locale ): self {
+		// Only an allowlisted code may reach Factory::create(), which builds class names from it.
+		if ( ! is_string( $locale ) || ! isset( get_available_locales()[ $locale ] ) ) {
+			$locale = null;
+		}
+
+		// Invalidate any cached faker when the locale changes, so the generator is
+		// rebuilt with the new locale on the next get_faker() call. Without this,
+		// the first get_faker() pins the locale for the entire request.
+		if ( $this->locale !== $locale ) {
+			$this->faker = null;
+		}
+
+		$this->locale = $locale;
+
+		return $this;
+	}
+
+	/**
+	 * Get the Faker locale used by this module.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return ?string Locale code, or null when none was set or the value was not an available locale.
+	 */
+	public function get_locale(): ?string {
+		return $this->locale;
 	}
 
 	/**

@@ -11,6 +11,7 @@ use FakerPress\Provider\Image\Placeholder;
 use FakerPress\Provider\Image\LoremPicsum;
 use WP_Error;
 use FakerPress;
+use function FakerPress\get;
 
 /**
  * Generates attachments: builds image URLs for Placehold.co or Lorem Picsum, sideloads them into the media library,
@@ -372,6 +373,8 @@ class Attachment extends Abstract_Module {
 		// The quantity is already calculated by the REST endpoint or passed directly
 		// We should use the $qty parameter, not recalculate from request.
 
+		$this->set_locale( get( $request, 'locale', null ) );
+
 		// Process date range.
 		if ( isset( $request['interval_date'] ) ) {
 			$date_range = [
@@ -658,7 +661,7 @@ class Attachment extends Abstract_Module {
 				$weight         = absint( $meta['weight'] ?? 100 );
 				$meta['weight'] = $weight > 0 ? $weight : 100;
 
-				FakerPress\make( Meta::class )->object( $attachment_id )->with( $type, $name, $meta )->generate()->save();
+				FakerPress\make( Meta::class )->set_locale( $this->get_locale() )->object( $attachment_id )->with( $type, $name, $meta )->generate()->save();
 			}
 		}
 	}
