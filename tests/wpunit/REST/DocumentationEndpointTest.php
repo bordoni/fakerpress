@@ -108,6 +108,7 @@ class DocumentationEndpointTest extends \Codeception\TestCase\WPTestCase {
 			'/terms/generate',
 			'/comments/generate',
 			'/attachments/generate',
+			'/runs/finish',
 		];
 
 		foreach ( $expected_paths as $path ) {
