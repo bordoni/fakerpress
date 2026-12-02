@@ -70,6 +70,35 @@ class CommentTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify that Comment::fetch can find and delete flagged notes.
+	 *
+	 * Notes are a separate comment type, so a query that only asks for comments misses them.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_fetch_and_delete_flagged_notes(): void {
+		$post_id = static::factory()->post->create();
+
+		$comment_data = [
+			'comment_post_ID'      => $post_id,
+			'comment_author'       => 'Test Author',
+			'comment_author_email' => 'test@example.com',
+			'comment_content'      => 'Deletable note.',
+			'comment_approved'     => 1,
+			'comment_type'         => 'note',
+		];
+
+		$module  = new Comment();
+		$note_id = $module->filter_save_response( null, $comment_data, $module );
+
+		$this->assertContains( $note_id, Comment::fetch() );
+		$this->assertTrue( Comment::delete( $note_id ) );
+		$this->assertNull( get_comment( $note_id ) );
+	}
+
+	/**
 	 * Verify that Comment::delete can remove flagged comments.
 	 *
 	 * @test

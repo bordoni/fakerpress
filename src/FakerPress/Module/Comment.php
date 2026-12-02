@@ -50,9 +50,9 @@ class Comment extends Abstract_Module {
 	}
 
 	/**
-	 * Fetches the IDs of every comment flagged as created by FakerPress, in any status (spam and trash included).
+	 * Fetches the IDs of every comment flagged as created by FakerPress, in any status and type (spam, trash, and notes included).
 	 *
-	 * @since 0.11.0 Lists spam and trashed comments too.
+	 * @since 0.11.0 Lists spam, trashed comments, and notes too.
 	 *
 	 * @param array $args WP_Comment_Query arguments that override the defaults.
 	 *
@@ -61,6 +61,7 @@ class Comment extends Abstract_Module {
 	public static function fetch( array $args = [] ): array {
 		$defaults = [
 			'status'     => 'any',
+			'type'       => 'all', // WP 6.9+ excludes notes from default comment queries, so erasing would otherwise miss them.
 			'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Lists every item FakerPress generated, found by its flag meta (bulk delete, reuse of generated images).
 				[
 					'key'   => static::get_flag(),
