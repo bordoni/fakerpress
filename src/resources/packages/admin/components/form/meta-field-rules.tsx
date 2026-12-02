@@ -20,6 +20,7 @@ import type { MetaRule } from '../../lib/types';
 const DEFAULT_PROVIDER_OPTIONS: ComboboxOption[] = [
 	{ value: 'placeholder', label: 'Placehold.co' },
 	{ value: 'lorempicsum', label: 'Lorem Picsum' },
+	{ value: 'openverse', label: 'Openverse' },
 ];
 
 /** Default weight for a new meta rule, as in the stable generator. */

@@ -12,6 +12,7 @@ use FakerPress\Module\Attachment;
 use FakerPress\Plugin;
 use FakerPress\Provider\Image\Placeholder;
 use FakerPress\Provider\Image\LoremPicsum;
+use FakerPress\Provider\Image\Openverse;
 use function FakerPress\get_request_var;
 use function FakerPress\make;
 
@@ -64,6 +65,10 @@ class Attachment_View extends Abstract_View {
 				[
 					'value' => LoremPicsum::ID,
 					'label' => 'Lorem Picsum',
+				],
+				[
+					'value' => Openverse::ID,
+					'label' => 'Openverse',
 				],
 			],
 		];
