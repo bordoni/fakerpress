@@ -14,7 +14,8 @@ use function FakerPress\make;
 use function FakerPress\get;
 
 /**
- * Generates terms with the WP_Term provider and records their IDs in an option, since terms have no flag meta here.
+ * Generates terms with the WP_Term provider and flags each one with term meta, the same way posts,
+ * users and comments are flagged.
  */
 class Term extends Abstract_Module {
 	/**
@@ -54,18 +55,84 @@ class Term extends Abstract_Module {
 	}
 
 	/**
-	 * Fetches the terms created by FakerPress from the `fakerpress.module_flag.terms` option.
+	 * Returns the option that older versions used to list the generated terms.
 	 *
-	 * @param array $args Unused, the list always comes from the option.
+	 * @since TBD
+	 *
+	 * @return string Option name.
+	 */
+	public static function get_legacy_option_name(): string {
+		return 'fakerpress.module_flag.' . static::get_slug();
+	}
+
+	/**
+	 * Fetches the terms created by FakerPress.
+	 *
+	 * Terms are found through the flag term meta. While the legacy option that older versions
+	 * filled with generated term IDs still exists, its entries are merged in so terms created
+	 * before the upgrade stay erasable.
+	 *
+	 * @param array $args Overwrite the default arguments used to query the terms.
 	 *
 	 * @return array Term IDs grouped by taxonomy.
 	 */
 	public static function fetch( array $args = [] ): array {
-		return get_option( 'fakerpress.module_flag.' . static::get_slug(), [] );
+		$defaults = [
+			'taxonomy'   => array_values( get_taxonomies() ),
+			'hide_empty' => false,
+			'fields'     => 'all',
+			'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Lists every term FakerPress generated, found by its flag meta (bulk delete).
+				[
+					'key'   => static::get_flag(),
+					'value' => true,
+					'type'  => 'BINARY',
+				],
+			],
+		];
+
+		$query_args           = wp_parse_args( $args, $defaults );
+		$query_args['fields'] = 'all'; // The IDs are grouped by taxonomy below, which needs the term objects.
+		$terms                = get_terms( $query_args );
+
+		$flagged = [];
+		$seen    = [];
+		if ( ! is_wp_error( $terms ) ) {
+			foreach ( $terms as $term ) {
+				$taxonomy = $term->taxonomy;
+				$term_id  = (int) $term->term_id;
+
+				$flagged[ $taxonomy ][]        = $term_id;
+				$seen[ $taxonomy ][ $term_id ] = true;
+			}
+		}
+
+		$taxonomies = (array) $query_args['taxonomy'];
+		$legacy     = get_option( static::get_legacy_option_name(), [] );
+
+		if ( is_array( $legacy ) ) {
+			foreach ( $legacy as $taxonomy => $term_ids ) {
+				if ( ! in_array( $taxonomy, $taxonomies, true ) || ! is_array( $term_ids ) ) {
+					continue;
+				}
+
+				foreach ( $term_ids as $term_id ) {
+					$term_id = absint( $term_id );
+
+					if ( $term_id > 0 && ! isset( $seen[ $taxonomy ][ $term_id ] ) ) {
+						$flagged[ $taxonomy ][]        = $term_id;
+						$seen[ $taxonomy ][ $term_id ] = true;
+					}
+				}
+			}
+		}
+
+		return $flagged;
 	}
 
 	/**
-	 * Deletes the given terms and then clears the option that lists the FakerPress terms.
+	 * Deletes the given terms and then clears the legacy option that lists the FakerPress terms.
+	 *
+	 * The legacy list is cleared as a whole, so callers should pass the complete result of fetch().
 	 *
 	 * Terms that no longer exist in a registered taxonomy (deleted by hand) are skipped.
 	 *
@@ -90,13 +157,13 @@ class Term extends Abstract_Module {
 			}
 		}
 
-		delete_option( 'fakerpress.module_flag.' . static::get_slug() );
+		delete_option( static::get_legacy_option_name() );
 
 		return $deleted;
 	}
 
 	/**
-	 * Inserts the term with `wp_insert_term()` and adds its ID to the option that lists the FakerPress terms.
+	 * Inserts the term with `wp_insert_term()` and flags it with term meta.
 	 *
 	 * @param mixed           $response Response so far, ignored.
 	 * @param array           $data     Generated `name`, `taxonomy`, `description` and `parent_term`.
@@ -117,20 +184,7 @@ class Term extends Abstract_Module {
 			return $term_object;
 		}
 
-		$flagged = get_option( 'fakerpress.module_flag.' . $this::get_slug(), [] );
-
-		// Ensure that this option is an Array by resetting the variable.
-		if ( ! is_array( $flagged ) ) {
-			$flagged = [];
-		}
-
-		if ( ! isset( $flagged[ $data['taxonomy'] ] ) || ! is_array( $flagged[ $data['taxonomy'] ] ) ) {
-			$flagged[ $data['taxonomy'] ] = [];
-		}
-		$flagged[ $data['taxonomy'] ] = array_merge( $flagged[ $data['taxonomy'] ], (array) $term_object['term_id'] );
-
-		// When in posts relating is harder so we store in the Options Table.
-		update_option( 'fakerpress.module_flag.' . $this::get_slug(), $flagged );
+		update_term_meta( $term_object['term_id'], static::get_flag(), 1 );
 
 		return $term_object['term_id'];
 	}
