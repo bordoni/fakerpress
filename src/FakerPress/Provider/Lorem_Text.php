@@ -39,9 +39,10 @@ final class Lorem_Text extends Lorem {
 	}
 
 	/**
-	 * Whether all the text in a post body could have come from `WP_Post::post_content()`.
+	 * Whether a whole post body could have come from `WP_Post::post_content()`, markup included.
 	 *
-	 * A body without any text, such as a lone image, does not match: it shows nothing either way.
+	 * Only tags written exactly as `HTML::element()` writes them count, so an image, embed or block someone added
+	 * makes the body theirs. A body without any text does not match either: it shows nothing either way.
 	 *
 	 * @since 0.11.0
 	 *
@@ -50,8 +51,15 @@ final class Lorem_Text extends Lorem {
 	 * @return bool
 	 */
 	public static function matches_body( string $content ): bool {
-		// List items follow each other without a space, so tags become one instead of being stripped.
-		return self::only_has_list_words( (string) preg_replace( '/<[^>]*>/', ' ', $content ) );
+		$names = implode( '|', array_diff( array_merge( ...array_values( HTML::$sets ) ), [ 'a', 'img' ] ) );
+		$tags  = [
+			'#<(?:' . $names . ')>|</(?:' . $names . '|a)>#',
+			'#<a title="([^"]*)" href="[^"]*">#',
+			'#<img(?: class="align(?:center|left|right)")?(?: alt="([^"]*)")?(?: src="[^"]*")?>#',
+		];
+
+		// Link titles and alt texts are generated too, so they stay in the text. Any other markup fails the word check.
+		return self::only_has_list_words( (string) preg_replace( $tags, ' $1 ', $content ) );
 	}
 
 	/**
@@ -59,7 +67,7 @@ final class Lorem_Text extends Lorem {
 	 *
 	 * @since 0.11.0
 	 *
-	 * @param string $text Text without HTML.
+	 * @param string $text Text to check.
 	 *
 	 * @return bool
 	 */

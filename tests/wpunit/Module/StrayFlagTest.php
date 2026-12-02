@@ -102,10 +102,34 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 					'post_content' => '<p>Quia et dolor.</p><p>We open on Monday.</p>',
 				],
 			],
+			'Latin text, added image'   => [
+				[
+					'post_title'   => 'Est id nostrum et',
+					'post_content' => '<p>Quia et dolor.</p><img class="alignnone size-medium wp-image-12" src="https://example.com/team.jpg" alt="" />',
+				],
+			],
+			'Latin text, real alt text' => [
+				[
+					'post_title'   => 'Est id nostrum et',
+					'post_content' => '<p>Quia et dolor.</p><img alt="Our team" src="https://example.com/team.jpg">',
+				],
+			],
+			'Latin text, added block'   => [
+				[
+					'post_title'   => 'Est id nostrum et',
+					'post_content' => '<p>Quia et dolor.</p><!-- wp:latest-posts /-->',
+				],
+			],
+			'Latin text, added embed'   => [
+				[
+					'post_title'   => 'Est id nostrum et',
+					'post_content' => "<p>Quia et dolor.</p>\nhttps://example.com/video",
+				],
+			],
 			'Latin title, no text'      => [
 				[
 					'post_title'   => 'Est id nostrum et',
-					'post_content' => '<img src="https://example.com/team.jpg" alt="Quia et">',
+					'post_content' => '<img src="https://example.com/team.jpg">',
 				],
 			],
 		];
@@ -159,6 +183,10 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 			'links'      => [
 				'Dolorum quia nulla consequatur unde est quae',
 				'<p>A id dolor qui et. Aut ex <a title="Et." href="http://kuhic.biz/ea-vitae-nostrum-voluptatum">voluptatem.</a> et ex ab quas eius.</p>',
+			],
+			'images'     => [
+				'Occaecati labore sed mollitia eum odit impedit',
+				'<img class="alignleft" alt="Deleniti voluptatibus natus" src="http://repro.test/wp-content/uploads/2026/12/87137838-f7f9-363d-8305-9de89b133c58.jpg">' . "\n<img class=\"alignright\">\n<p>Quia et dolor.</p>",
 			],
 		];
 	}
