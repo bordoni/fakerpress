@@ -120,6 +120,18 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 					'post_content' => '<p>Quia et dolor.</p><img alt="Our team" src="https://example.com/team.jpg">',
 				],
 			],
+			'text in an unclosed href'  => [
+				[
+					'post_title'   => 'Est id nostrum et',
+					'post_content' => '<p>Quia et dolor.</p><a title="Et." href="https://example.com/>We open on Monday.</a> <b id=">et</b>',
+				],
+			],
+			'text in an unclosed src'   => [
+				[
+					'post_title'   => 'Est id nostrum et',
+					'post_content' => '<p>Quia et dolor.</p><img src="https://example.com/><p>We open on Monday.</p>/87137838-f7f9-363d-8305-9de89b133c58.jpg">',
+				],
+			],
 			'Latin text, added block'   => [
 				[
 					'post_title'   => 'Est id nostrum et',
@@ -184,7 +196,7 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 			],
 			'lists'      => [
 				'Explicabo cumque beatae odio porro',
-				"<ul><li>Sit corrupti aliquid</li><li>Et soluta quam</li></ul>\n<!--more-->\n<p>Non modi quidem. iure ab consequatur iure.</p>",
+				"<ul><li>Sit corrupti aliquid</li><li>Et soluta quam</li></ul>\n<hr>\n<!--more-->\n<p>Non modi quidem. iure ab consequatur iure.</p>",
 			],
 			'links'      => [
 				'Dolorum quia nulla consequatur unde est quae',
@@ -208,8 +220,8 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 		$faker = Factory::create();
 		$faker->addProvider( new HTML( $faker ) );
 		$provider = new WP_Post_Provider( $faker );
-		// Everything but images, which would be downloaded, and lines, which have no text.
-		$elements = array_diff( array_merge( ...array_values( HTML::$sets ) ), [ 'img', 'hr', 'br', '!--more--' ] );
+		// Everything but images, which would be downloaded, and lines, which could leave a body without text.
+		$elements = array_diff( array_merge( ...array_values( HTML::$sets ) ), [ 'img', 'hr' ] );
 
 		for ( $i = 0; $i < 200; $i++ ) {
 			$title = $provider->post_title();
