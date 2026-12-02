@@ -71,6 +71,7 @@ class AttachmentEraseTest extends \Codeception\TestCase\WPTestCase {
 
 		if ( $flagged ) {
 			update_post_meta( $id, Attachment::get_flag(), 1 );
+			update_post_meta( $id, Attachment::$meta_key_original_url, 'https://placehold.co/10' );
 		}
 
 		return (int) $id;

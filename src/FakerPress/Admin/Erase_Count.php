@@ -22,14 +22,16 @@ final class Erase_Count {
 	 *
 	 * @since 0.11.0
 	 *
-	 * @param int $deleted Items erased.
-	 * @param int $kept    Items kept because they have comments without the FakerPress flag.
-	 * @param int $failed  Items WordPress could not delete.
+	 * @param int $deleted     Items erased.
+	 * @param int $kept        Items kept because they have comments without the FakerPress flag.
+	 * @param int $failed      Items WordPress could not delete.
+	 * @param int $unconfirmed Items kept because they have the FakerPress flag but nothing else shows it generated them.
 	 */
 	public function __construct(
 		public readonly int $deleted = 0,
 		public readonly int $kept = 0,
-		public readonly int $failed = 0
+		public readonly int $failed = 0,
+		public readonly int $unconfirmed = 0
 	) {
 	}
 }

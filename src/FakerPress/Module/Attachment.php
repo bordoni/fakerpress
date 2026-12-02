@@ -109,16 +109,37 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
+	 * Whether FakerPress generated an attachment, which the flag alone does not prove, see `Post::is_generated()`.
+	 *
+	 * Generated attachments also have the URL they were downloaded from, since 0.5.0.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param \WP_Post $attachment Attachment.
+	 *
+	 * @return bool
+	 */
+	public static function is_generated( \WP_Post $attachment ): bool {
+		if ( ! get_post_meta( $attachment->ID, static::get_flag(), true ) ) {
+			return false;
+		}
+
+		// Releases before 0.9.0 misspelled the key.
+		return get_post_meta( $attachment->ID, static::$meta_key_original_url, true )
+			|| get_post_meta( $attachment->ID, '_fakerpress_orginal_url', true );
+	}
+
+	/**
 	 * Permanently deletes an attachment, or a list of attachments, created by FakerPress, files included.
 	 *
-	 * Attachments without the FakerPress flag are left alone, and so are flagged ones that have comments
-	 * FakerPress did not create, because deleting an attachment deletes all of its comments.
+	 * Attachments FakerPress did not generate are left alone, see `is_generated()`, and so are generated ones
+	 * that have comments FakerPress did not create, because deleting an attachment deletes all of its comments.
 	 *
 	 * @since 0.11.0
 	 *
 	 * @param int|\WP_Post|array $item Attachment ID, attachment post, or a list of either.
 	 *
-	 * @return array|\WP_Post|false|null Results keyed by attachment ID for a list, otherwise the `wp_delete_attachment()` result, or false when the attachment is missing, not flagged, or has comments FakerPress did not create.
+	 * @return array|\WP_Post|false|null Results keyed by attachment ID for a list, otherwise the `wp_delete_attachment()` result, or false when the attachment is missing, not generated, or has comments FakerPress did not create.
 	 */
 	public static function delete( $item ) {
 		if ( is_array( $item ) ) {
@@ -145,7 +166,7 @@ class Attachment extends Abstract_Module {
 			return false;
 		}
 
-		if ( ! get_post_meta( $item->ID, static::get_flag(), true ) ) {
+		if ( ! static::is_generated( $item ) ) {
 			return false;
 		}
 
