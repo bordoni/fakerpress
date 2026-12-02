@@ -149,22 +149,8 @@ class Attachment extends Abstract_Module {
 			return false;
 		}
 
-		$comment_ids = get_comments(
-			[
-				'post_id' => $item->ID,
-				'status'  => 'any',
-				'type'    => 'all', // Default queries leave out notes (WP 6.9+), which deleting the attachment would take too.
-				'fields'  => 'ids',
-			]
-		);
-
-		update_meta_cache( 'comment', $comment_ids );
-
-		// Same flag check as Comment::delete(), so a comment it would keep is never lost with the attachment.
-		foreach ( $comment_ids as $comment_id ) {
-			if ( ! get_comment_meta( $comment_id, Comment::get_flag(), true ) ) {
-				return false;
-			}
+		if ( Comment::has_unflagged( $item->ID ) ) {
+			return false;
 		}
 
 		return wp_delete_attachment( $item->ID, true );

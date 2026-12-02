@@ -49,11 +49,11 @@ class Post extends Abstract_Module {
 	}
 
 	/**
-	 * Fetches the IDs of every post, of any status, flagged as created by FakerPress.
+	 * Fetches the IDs of every post, of any status, flagged as created by FakerPress, trashed ones included.
 	 *
 	 * Covers the post types `any` covers except attachments, which the Attachment module lists.
 	 *
-	 * @since 0.11.0 Attachments are no longer listed unless `post_type` asks for them.
+	 * @since 0.11.0 Attachments are no longer listed unless `post_type` asks for them, and trashed posts are.
 	 *
 	 * @param array $args WP_Query arguments that override the defaults.
 	 *
@@ -62,7 +62,7 @@ class Post extends Abstract_Module {
 	public static function fetch( array $args = [] ): array {
 		$defaults = [
 			'post_type'      => array_values( array_diff( get_post_types( [ 'exclude_from_search' => false ] ), [ 'attachment' ] ) ),
-			'post_status'    => 'any',
+			'post_status'    => [ 'any', 'trash' ],
 			'nopaging'       => true, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging.nopaging_nopaging -- Callers need every generated item, not one page (bulk delete, reuse of generated images).
 			'posts_per_page' => - 1,
 			'fields'         => 'ids',
@@ -84,11 +84,14 @@ class Post extends Abstract_Module {
 	/**
 	 * Permanently deletes a post, or a list of posts, created by FakerPress.
 	 *
-	 * Posts without the FakerPress flag are left alone.
+	 * Posts without the FakerPress flag are left alone, and so are flagged ones that have comments
+	 * FakerPress did not create, because deleting a post deletes all of its comments.
+	 *
+	 * @since 0.11.0 Keeps posts that have comments FakerPress did not create.
 	 *
 	 * @param int|\WP_Post|array $item Post ID, post object, or a list of either.
 	 *
-	 * @return array|\WP_Post|false|null Results keyed by post ID for a list, otherwise the `wp_delete_post()` result, or false when the post is missing or not flagged.
+	 * @return array|\WP_Post|false|null Results keyed by post ID for a list, otherwise the `wp_delete_post()` result, or false when the post is missing, not flagged, or has comments FakerPress did not create.
 	 */
 	public static function delete( $item ) {
 		if ( is_array( $item ) ) {
@@ -118,6 +121,10 @@ class Post extends Abstract_Module {
 		$flag = (bool) get_post_meta( $item->ID, static::get_flag(), true );
 
 		if ( true !== $flag ) {
+			return false;
+		}
+
+		if ( Comment::has_unflagged( $item->ID ) ) {
 			return false;
 		}
 
