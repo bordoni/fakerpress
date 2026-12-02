@@ -8,6 +8,7 @@
 namespace FakerPress\Admin\View;
 
 use FakerPress\Admin;
+use FakerPress\Admin\Erase_Count;
 use FakerPress\Module\Attachment;
 use FakerPress\Module\Comment;
 use FakerPress\Module\Factory;
@@ -155,15 +156,25 @@ class Settings_View extends Abstract_View {
 			User::get_slug()       => _n_noop( '%s user', '%s users', 'fakerpress' ),
 		];
 		$deleted = [];
+		$kept    = [];
 		$failed  = [];
 
 		foreach ( $counts as $slug => $count ) {
 			$label     = $labels[ $slug ];
-			$deleted[] = sprintf( translate_nooped_plural( $label, $count['deleted'], 'fakerpress' ), number_format_i18n( $count['deleted'] ) );
+			$deleted[] = sprintf( translate_nooped_plural( $label, $count->deleted, 'fakerpress' ), number_format_i18n( $count->deleted ) );
 
-			if ( $count['failed'] > 0 ) {
-				$failed[] = sprintf( translate_nooped_plural( $label, $count['failed'], 'fakerpress' ), number_format_i18n( $count['failed'] ) );
+			if ( $count->kept > 0 ) {
+				$kept[] = sprintf( translate_nooped_plural( $label, $count->kept, 'fakerpress' ), number_format_i18n( $count->kept ) );
 			}
+
+			if ( $count->failed > 0 ) {
+				$failed[] = sprintf( translate_nooped_plural( $label, $count->failed, 'fakerpress' ), number_format_i18n( $count->failed ) );
+			}
+		}
+
+		if ( $kept ) {
+			/* translators: %l: List of item counts, like "2 posts and 1 attachment". */
+			Admin::add_message( wp_sprintf( __( 'Kept %l with comments FakerPress did not create.', 'fakerpress' ), $kept ), 'warning' );
 		}
 
 		if ( $failed ) {
@@ -183,7 +194,7 @@ class Settings_View extends Abstract_View {
 	 *
 	 * @since 0.11.0
 	 *
-	 * @return array<string,array{deleted:int,failed:int}> Counts keyed by module slug; modules that are not registered are left out.
+	 * @return array<string,Erase_Count> Counts keyed by module slug; modules that are not registered are left out.
 	 */
 	public function erase(): array {
 		$slugs  = [ Comment::get_slug(), Post::get_slug(), Attachment::get_slug(), Term::get_slug(), User::get_slug() ];
@@ -196,21 +207,28 @@ class Settings_View extends Abstract_View {
 				continue;
 			}
 
-			$count   = [
+			$count        = [
 				'deleted' => 0,
+				'kept'    => 0,
 				'failed'  => 0,
 			];
-			$results = (array) $module::delete( $module::fetch() );
+			$has_comments = in_array( $slug, [ Post::get_slug(), Attachment::get_slug() ], true );
+			$results      = (array) $module::delete( $module::fetch() );
 
 			// Term results are grouped by taxonomy, so walk the leaves.
 			array_walk_recursive(
 				$results,
-				static function ( $result ) use ( &$count ) {
-					++$count[ $result && ! is_wp_error( $result ) ? 'deleted' : 'failed' ];
+				static function ( $result, $id ) use ( &$count, $has_comments ) {
+					if ( $result && ! is_wp_error( $result ) ) {
+						++$count['deleted'];
+						return;
+					}
+
+					++$count[ $has_comments && Comment::has_unflagged( (int) $id ) ? 'kept' : 'failed' ];
 				}
 			);
 
-			$counts[ $slug ] = $count;
+			$counts[ $slug ] = new Erase_Count( $count['deleted'], $count['kept'], $count['failed'] );
 		}
 
 		return $counts;
