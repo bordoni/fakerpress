@@ -93,6 +93,36 @@ class PostEraseTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Comments a plugin hides from comment queries still keep their post, because deleting it would delete them.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_keep_generated_posts_with_comments_hidden_from_queries(): void {
+		$post_id    = $this->create_flagged_post();
+		$comment_id = static::factory()->comment->create(
+			[
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'order_note',
+			]
+		);
+		add_filter(
+			'comments_clauses',
+			static function ( array $clauses ): array {
+				$clauses['where'] .= " AND comment_type != 'order_note'";
+
+				return $clauses;
+			}
+		);
+
+		$this->assertSame( [], get_comments( [ 'post_id' => $post_id ] ) );
+		$this->assertFalse( Post::delete( $post_id ) );
+		$this->assertNotNull( get_comment( $comment_id ) );
+		$this->assertFalse( Comment::has_unflagged( 0 ), 'No post, no comments.' );
+	}
+
+	/**
 	 * Trashed generated posts are erased; the user's trashed posts, and generated ones people commented on, stay.
 	 *
 	 * @since 0.11.0

@@ -96,14 +96,10 @@ class Comment extends Abstract_Module {
 	 * @return bool
 	 */
 	public static function has_unflagged( int $post_id ): bool {
-		$comment_ids = get_comments(
-			[
-				'post_id' => $post_id,
-				'status'  => 'any',
-				'type'    => 'all', // Default queries leave out notes (WP 6.9+), which deleting the post would take too.
-				'fields'  => 'ids',
-			]
-		);
+		global $wpdb;
+
+		// The query wp_delete_post() uses: get_comments() can be filtered, and would miss comments that get deleted anyway.
+		$comment_ids = $wpdb->get_col( $wpdb->prepare( "SELECT comment_ID FROM {$wpdb->comments} WHERE comment_post_ID = %d", $post_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Has to match what is in the table right before deleting.
 
 		update_meta_cache( 'comment', $comment_ids );
 
