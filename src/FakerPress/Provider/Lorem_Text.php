@@ -53,8 +53,8 @@ final class Lorem_Text extends Lorem {
 		$uuid  = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'; // Every image FakerPress downloads is named with one.
 		$tags  = [
 			'#<(?:' . $names . ')>|</(?:' . $names . '|a)>#',
-			'#<a title="([^"]*)" href="[^"]*">#',
-			'#<img(?: class="align(?:center|left|right)")?(?: alt="([^"]*)")?(?: src="[^"]*/' . $uuid . '(?:-scaled)?\.[a-z]+")?>#',
+			'#<a title="([^">]*)" href="[^">]*">#',
+			'#<img(?: class="align(?:center|left|right)")?(?: alt="([^">]*)")?(?: src="[^">]*/' . $uuid . '(?:-scaled)?\.[a-z]+")?>#',
 		];
 
 		// Link titles and alt texts are generated too, so they stay in the text. Any other markup fails the word check.

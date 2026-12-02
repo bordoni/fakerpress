@@ -208,8 +208,8 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 		$faker = Factory::create();
 		$faker->addProvider( new HTML( $faker ) );
 		$provider = new WP_Post_Provider( $faker );
-		// Everything but images, which would be downloaded and have no text.
-		$elements = array_diff( array_merge( ...array_values( HTML::$sets ) ), [ 'img' ] );
+		// Everything but images, which would be downloaded, and lines, which have no text.
+		$elements = array_diff( array_merge( ...array_values( HTML::$sets ) ), [ 'img', 'hr', 'br', '!--more--' ] );
 
 		for ( $i = 0; $i < 200; $i++ ) {
 			$title = $provider->post_title();
