@@ -120,18 +120,6 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 					'post_content' => '<p>Quia et dolor.</p><img alt="Our team" src="https://example.com/team.jpg">',
 				],
 			],
-			'text in an unclosed href'  => [
-				[
-					'post_title'   => 'Est id nostrum et',
-					'post_content' => '<p>Quia et dolor.</p><a title="Et." href="https://example.com/>We open on Monday.</a> <b id=">et</b>',
-				],
-			],
-			'text in an unclosed src'   => [
-				[
-					'post_title'   => 'Est id nostrum et',
-					'post_content' => '<p>Quia et dolor.</p><img src="https://example.com/><p>We open on Monday.</p>/87137838-f7f9-363d-8305-9de89b133c58.jpg">',
-				],
-			],
 			'Latin text, added block'   => [
 				[
 					'post_title'   => 'Est id nostrum et',
@@ -232,6 +220,24 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertTrue( Lorem_Text::matches_body( $plain ), $plain );
 			$this->assertTrue( Lorem_Text::matches_body( $html ), $html );
 		}
+	}
+
+	/**
+	 * Text inside a broken attribute is not skipped with the tag.
+	 *
+	 * Checked without saving a post, because WordPress cleans this markup up for users without `unfiltered_html`.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_see_text_inside_broken_attributes(): void {
+		$image = 'https://example.com/87137838-f7f9-363d-8305-9de89b133c58.jpg';
+
+		$this->assertTrue( Lorem_Text::matches_body( '<a title="Et." href="https://example.com/">Quia et</a>' ) );
+		$this->assertFalse( Lorem_Text::matches_body( '<a title="Et." href="https://example.com/>We open on Monday.</a><b id=">Quia et</b>' ) );
+		$this->assertTrue( Lorem_Text::matches_body( 'Quia et <img src="' . $image . '">' ) );
+		$this->assertFalse( Lorem_Text::matches_body( 'Quia et <img src="><p>We open on Monday.</p>' . $image . '">' ) );
 	}
 
 	/**
