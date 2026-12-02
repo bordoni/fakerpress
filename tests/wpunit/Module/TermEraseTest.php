@@ -77,4 +77,71 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertNull( get_term( $tag_id ), 'Generated tag should be deleted.' );
 		$this->assertEmpty( Term::fetch(), 'The flag option should be cleared after delete().' );
 	}
+
+	/**
+	 * Terms that could not be deleted stay on the list and are erased once WordPress allows it.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_keep_failed_terms_listed_and_erase_them_later(): void {
+		register_taxonomy( 'fp_plugin_tax', 'post' );
+		$default_id = $this->create_flagged_term( 'category' );
+		$deleted_id = $this->create_flagged_term( 'category' );
+		$by_hand_id = $this->create_flagged_term( 'category' );
+		$plugin_id  = $this->create_flagged_term( 'fp_plugin_tax' );
+		$original   = get_option( 'default_category' );
+
+		// WordPress refuses the default category, and terms of a taxonomy whose plugin is off.
+		update_option( 'default_category', $default_id );
+		wp_delete_term( $by_hand_id, 'category' );
+		unregister_taxonomy( 'fp_plugin_tax' );
+
+		Term::delete( Term::fetch() );
+
+		$this->assertNull( get_term( $deleted_id ) );
+		$this->assertSame(
+			[
+				'category'      => [ $default_id ],
+				'fp_plugin_tax' => [ $plugin_id ],
+			],
+			Term::fetch(),
+			'Only the terms that still exist stay listed.'
+		);
+
+		update_option( 'default_category', $original );
+		register_taxonomy( 'fp_plugin_tax', 'post' );
+
+		Term::delete( Term::fetch() );
+
+		$this->assertNull( get_term( $default_id ) );
+		$this->assertNull( get_term( $plugin_id ) );
+		$this->assertSame( [], Term::fetch() );
+	}
+
+	/**
+	 * Deleting some of the terms leaves the others on the list.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_keep_terms_it_was_not_given_listed(): void {
+		$first_id  = $this->create_flagged_term( 'category' );
+		$second_id = $this->create_flagged_term( 'category' );
+		$tag_id    = $this->create_flagged_term( 'post_tag' );
+
+		Term::delete( [ 'category' => [ $first_id ] ] );
+
+		$this->assertSame(
+			[
+				'category' => [ $second_id ],
+				'post_tag' => [ $tag_id ],
+			],
+			Term::fetch()
+		);
+		$this->assertNotNull( get_term( $second_id ) );
+		$this->assertNotNull( get_term( $tag_id ) );
+	}
 }
