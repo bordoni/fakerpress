@@ -36,6 +36,7 @@ interface AttachmentsFormData {
 	date: { preset: string; start: string; end: string };
 	locale: string;
 	provider: string;
+	openverse_query: string;
 	width: { min: number | undefined; max: number | undefined };
 	height: { min: number | undefined; max: number | undefined };
 	aspect_ratio: number;
@@ -92,7 +93,7 @@ export default function AttachmentsPage() {
 	const defaultPreset = 'yesterday';
 	const defaultDateRange = getPresetRange( defaultPreset );
 
-	const { control, handleSubmit } = useForm< AttachmentsFormData >( {
+	const { control, handleSubmit, watch } = useForm< AttachmentsFormData >( {
 		defaultValues: {
 			qty: { min: 3, max: 12 },
 			date: {
@@ -102,6 +103,7 @@ export default function AttachmentsPage() {
 			},
 			locale: 'en_US',
 			provider: providerOptions[ 0 ]?.value || 'placeholder',
+			openverse_query: '',
 			width: { min: 200, max: 1200 },
 			height: { min: undefined, max: undefined },
 			aspect_ratio: 1.5,
@@ -113,6 +115,8 @@ export default function AttachmentsPage() {
 			meta: [],
 		},
 	} );
+
+	const selectedProvider = watch( 'provider' );
 
 	const onSubmit = ( formData: AttachmentsFormData ) => {
 		reset();
@@ -222,6 +226,40 @@ export default function AttachmentsPage() {
 						</FormField>
 					) }
 				/>
+
+				{ selectedProvider === 'openverse' && (
+					<Controller
+						name="openverse_query"
+						control={ control }
+						render={ ( { field } ) => (
+							<FormField
+								label={ __( 'Openverse Search', 'fakerpress' ) }
+								description={ __(
+									'Optional text to filter the Openverse images. Leave empty for a random selection.',
+									'fakerpress'
+								) }
+								tooltip={ __(
+									'Openverse is a search engine for openly licensed media. Enter a term such as "landscape" or "office" to narrow the images, or leave it empty to draw from any image.',
+									'fakerpress'
+								) }
+							>
+								<Input
+									type="text"
+									value={ field.value }
+									onChange={ ( e ) =>
+										field.onChange( e.target.value )
+									}
+									maxLength={ 100 }
+									placeholder={ __(
+										'E.g. mountain landscape',
+										'fakerpress'
+									) }
+									className="fp:w-64"
+								/>
+							</FormField>
+						) }
+					/>
+				) }
 
 				<Controller
 					name="width"

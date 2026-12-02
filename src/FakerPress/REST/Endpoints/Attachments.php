@@ -198,7 +198,14 @@ class Attachments extends Abstract_Endpoint {
 					'description' => __( 'Image provider to use for generating images.', 'fakerpress' ),
 					'type'        => 'string',
 					'default'     => 'placeholder',
-					'enum'        => [ 'placeholder', 'lorempicsum' ],
+					'enum'        => [ 'placeholder', 'lorempicsum', 'openverse' ],
+				],
+				'openverse_query'      => [
+					'description'       => __( 'Optional search text used when the provider is Openverse.', 'fakerpress' ),
+					'type'              => 'string',
+					'default'           => '',
+					'maxLength'         => 100,
+					'sanitize_callback' => 'sanitize_text_field',
 				],
 				'width'                => [
 					'description'          => __( 'Image width range or specific value.', 'fakerpress' ),

@@ -111,6 +111,12 @@ trait Handles_Batching {
 
 		try {
 			return $module->parse_request( $quantity, $params );
+		} catch ( \FakerPress\Exceptions\Openverse_Exception $exception ) {
+			return new \WP_Error(
+				$exception->get_error_code(),
+				$exception->getMessage(),
+				[ 'status' => $exception->get_http_status() ]
+			);
 		} catch ( \Throwable $exception ) {
 			return new \WP_Error(
 				'fakerpress_generation_failed',

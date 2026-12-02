@@ -83,6 +83,26 @@ class PageConfigTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify that Openverse is offered on the attachment and post pages.
+	 *
+	 * @test
+	 */
+	public function it_should_include_openverse_in_image_provider_lists(): void {
+		$views = [ Attachment_View::class, Post_View::class ];
+
+		foreach ( $views as $view_class ) {
+			$view = make( $view_class );
+			$data = $this->invoke_get_page_data( $view );
+
+			$this->assertContains(
+				'openverse',
+				array_column( $data['image_providers'], 'value' ),
+				$view_class . ' should list Openverse as an image provider.'
+			);
+		}
+	}
+
+	/**
 	 * Verify that Settings_View page data includes erase_phrase.
 	 *
 	 * @test
