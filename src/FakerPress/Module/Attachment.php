@@ -227,7 +227,7 @@ class Attachment extends Abstract_Module {
 	 * @since 0.9.2
 	 *
 	 * @param string $url  The URL to request.
-	 * @param array  $args Optional. Request arguments passed to `wp_remote_get()`. Default empty array.
+	 * @param array  $args Optional. Request arguments passed to `wp_safe_remote_get()`. Default empty array.
 	 *
 	 * @return array|WP_Error The response array, or a WP_Error on failure.
 	 */
@@ -236,8 +236,7 @@ class Attachment extends Abstract_Module {
 
 		return $this->without_iri_deprecations(
 			static function () use ( $url, $args ) {
-				// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.wp_remote_get_wp_remote_get -- vip_safe_wp_remote_get() is unavailable outside VIP; the caller bounds the timeout.
-				return wp_remote_get( $url, $args );
+				return wp_safe_remote_get( $url, $args );
 			}
 		);
 	}
@@ -368,7 +367,9 @@ class Attachment extends Abstract_Module {
 			return false;
 		}
 
-		$attachment_id = $this->handle_download( $data['attachment_url'] );
+		// A random Picsum URL is resolved to a fixed photo ID first, so the download and its credit match.
+		$download_url  = $this->resolve_picsum_image_url( (string) $data['attachment_url'] );
+		$attachment_id = $this->handle_download( $download_url );
 
 		if ( is_wp_error( $attachment_id ) ) {
 			return $attachment_id;
@@ -378,9 +379,265 @@ class Attachment extends Abstract_Module {
 		update_post_meta( $attachment_id, static::get_flag(), 1 );
 
 		// Add the Original URL to the meta of the attachment.
-		update_post_meta( $attachment_id, static::$meta_key_original_url, $data['attachment_url'] );
+		update_post_meta( $attachment_id, static::$meta_key_original_url, $download_url );
+
+		$this->add_picsum_credit_to_description( $attachment_id, $download_url );
 
 		return $attachment_id;
+	}
+
+	/**
+	 * Resolves a random Picsum URL to the specific image it selected.
+	 *
+	 * The ranged request returns the image ID. The ID-specific URL is then used for the actual download,
+	 * so the stored image and the later credit lookup refer to the same photograph.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param string $url Generated image URL.
+	 *
+	 * @return string ID-specific Picsum URL, or the original URL when no ID can be resolved.
+	 */
+	protected function resolve_picsum_image_url( string $url ): string {
+		$url  = esc_url_raw( $url );
+		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+
+		if ( 'picsum.photos' !== $host || str_starts_with( $path, '/id/' ) ) {
+			return $url;
+		}
+
+		if ( ! preg_match( '#^/(\d+)(?:/(\d+))?#', $path, $matches ) ) {
+			return $url;
+		}
+
+		$width  = absint( $matches[1] );
+		$height = absint( $matches[2] ?? $matches[1] );
+
+		if ( ! $width || ! $height ) {
+			return $url;
+		}
+
+		$response = $this->safe_remote_get(
+			$url,
+			[
+				'timeout' => 5, // phpcs:ignore WordPressVIPMinimum.Performance.RemoteRequestTimeout.timeout_timeout -- Bounded lookup for generated image credit.
+				'headers' => [ 'Range' => 'bytes=0-1' ],
+			]
+		);
+
+		if ( is_wp_error( $response ) || ! in_array( wp_remote_retrieve_response_code( $response ), [ 200, 206 ], true ) ) {
+			return $url;
+		}
+
+		$image_id = wp_remote_retrieve_header( $response, 'picsum-id' );
+
+		if ( '' === $image_id ) {
+			return $url;
+		}
+
+		return sprintf( 'https://picsum.photos/id/%d/%d/%d', absint( $image_id ), $width, $height );
+	}
+
+	/**
+	 * Adds a linked Lorem Picsum credit to an attachment description.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $url           Downloaded image URL.
+	 *
+	 * @return void
+	 */
+	protected function add_picsum_credit_to_description( int $attachment_id, string $url ): void {
+		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+
+		if ( 'picsum.photos' !== $host || ! str_starts_with( $path, '/id/' ) ) {
+			return;
+		}
+
+		$picsum = $this->get_picsum_image_data( $url );
+		$credit = $this->get_attachment_credit_link( LoremPicsum::ID, $picsum['author'], $picsum['source_url'] );
+
+		if ( '' === $credit ) {
+			return;
+		}
+
+		$description = (string) get_post_field( 'post_content', $attachment_id, 'raw' );
+		$updated     = $this->append_credit_to_description( $description, $credit );
+
+		if ( $updated === $description ) {
+			return;
+		}
+
+		wp_update_post(
+			wp_slash(
+				[
+					'ID'           => $attachment_id,
+					'post_content' => $updated,
+				]
+			),
+			true
+		);
+	}
+
+	/**
+	 * Gets the author and original photo URL for a Lorem Picsum image.
+	 *
+	 * Random Picsum URLs have no ID, so the image ID is read from a small ranged request.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param string $url Image URL.
+	 *
+	 * @return array{author: string, source_url: string}
+	 */
+	protected function get_picsum_image_data( string $url ): array {
+		$data = [
+			'author'     => '',
+			'source_url' => '',
+		];
+
+		$url  = esc_url_raw( $url );
+		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+
+		if ( 'picsum.photos' !== $host ) {
+			return $data;
+		}
+
+		$image_id = null;
+
+		if ( preg_match( '#/id/(\d+)/#', (string) wp_parse_url( $url, PHP_URL_PATH ), $matches ) ) {
+			$image_id = absint( $matches[1] );
+		}
+
+		if ( null === $image_id ) {
+			$response = $this->safe_remote_get(
+				$url,
+				[
+					'timeout' => 5, // phpcs:ignore WordPressVIPMinimum.Performance.RemoteRequestTimeout.timeout_timeout -- Bounded lookup for generated image credit.
+					'headers' => [ 'Range' => 'bytes=0-1' ],
+				]
+			);
+
+			if ( ! is_wp_error( $response ) && in_array( wp_remote_retrieve_response_code( $response ), [ 200, 206 ], true ) ) {
+				$header = wp_remote_retrieve_header( $response, 'picsum-id' );
+
+				if ( '' !== $header ) {
+					$image_id = absint( $header );
+				}
+			}
+		}
+
+		if ( null === $image_id ) {
+			return $data;
+		}
+
+		$response = $this->safe_remote_get(
+			sprintf( 'https://picsum.photos/id/%d/info', $image_id ),
+			[ 'timeout' => 5 ] // phpcs:ignore WordPressVIPMinimum.Performance.RemoteRequestTimeout.timeout_timeout -- Bounded lookup for generated image credit.
+		);
+
+		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
+			return $data;
+		}
+
+		$metadata = json_decode( wp_remote_retrieve_body( $response ), true );
+
+		if ( ! is_array( $metadata ) ) {
+			return $data;
+		}
+
+		if ( isset( $metadata['author'] ) && is_string( $metadata['author'] ) ) {
+			$data['author'] = sanitize_text_field( $metadata['author'] );
+		}
+
+		if ( isset( $metadata['url'] ) && is_string( $metadata['url'] ) ) {
+			$data['source_url'] = $this->validate_unsplash_url( $metadata['url'] );
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Validates an Unsplash photo URL before it is added to generated content.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param string $url URL from the Lorem Picsum API.
+	 *
+	 * @return string The valid HTTPS URL, or an empty string.
+	 */
+	protected function validate_unsplash_url( string $url ): string {
+		$url    = esc_url_raw( $url );
+		$host   = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		$scheme = wp_parse_url( $url, PHP_URL_SCHEME );
+
+		if ( 'https' !== $scheme || ! in_array( $host, [ 'unsplash.com', 'www.unsplash.com' ], true ) ) {
+			return '';
+		}
+
+		return $url;
+	}
+
+	/**
+	 * Builds the photographer credit for an attachment description.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param string $provider   Image provider ID.
+	 * @param string $author     Photographer name.
+	 * @param string $source_url Original photo URL.
+	 *
+	 * @return string Credit HTML, or an empty string when the image has no photographer.
+	 */
+	protected function get_attachment_credit_link( string $provider, string $author, string $source_url ): string {
+		$author     = esc_html( $author );
+		$source_url = esc_url( $source_url );
+
+		if ( LoremPicsum::ID !== $provider ) {
+			return '';
+		}
+
+		if ( '' !== $author && '' !== $source_url ) {
+			/* translators: 1: Photographer name, 2: Original photo URL. */
+			$credit = sprintf( __( 'Photo by <a href="%2$s">%1$s</a> on Unsplash', 'fakerpress' ), $author, $source_url );
+		} elseif ( '' !== $author ) {
+			/* translators: %s: Photographer name. */
+			$credit = sprintf( __( 'Photo by %s on Unsplash', 'fakerpress' ), $author );
+		} elseif ( '' !== $source_url ) {
+			/* translators: %s: Original photo URL. */
+			$credit = sprintf( __( 'Photo from <a href="%s">Unsplash</a>', 'fakerpress' ), $source_url );
+		} else {
+			$credit = __( 'Photo from Unsplash via Lorem Picsum', 'fakerpress' );
+		}
+
+		return wp_kses_post( $credit );
+	}
+
+	/**
+	 * Appends a credit to an existing description.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param string $description Existing description.
+	 * @param string $credit      Credit HTML.
+	 *
+	 * @return string Description with the credit.
+	 */
+	protected function append_credit_to_description( string $description, string $credit ): string {
+		$description = trim( $description );
+
+		if ( '' === $description ) {
+			return $credit;
+		}
+
+		if ( false !== strpos( $description, $credit ) ) {
+			return $description;
+		}
+
+		return $description . "\n\n" . $credit;
 	}
 
 	/**
@@ -574,28 +831,20 @@ class Attachment extends Abstract_Module {
 		}
 
 		// Select provider.
-		$provider       = $request['provider'];
-		$attachment_url = '';
-		$image_author   = null;
+		$provider         = $request['provider'];
+		$attachment_url   = '';
+		$image_author     = '';
+		$image_source_url = '';
 
 		switch ( $provider ) {
 			case 'lorempicsum':
 				// Use a specific image ID so we can fetch metadata.
 				$image_id       = $faker->numberBetween( 0, 1084 ); // Lorem Picsum has ~1084 images.
 				$attachment_url = sprintf( 'https://picsum.photos/id/%d/%d/%d', $image_id, $width, $height );
-				
-				// Fetch image metadata to get author info.
-				$metadata_url = sprintf( 'https://picsum.photos/id/%d/info', $image_id );
-				$response     = $this->safe_remote_get( $metadata_url, [ 'timeout' => 5 ] ); // phpcs:ignore WordPressVIPMinimum.Performance.RemoteRequestTimeout.timeout_timeout -- Existing 5 second bound on the admin-only attribution lookup.
-				
-				if ( ! is_wp_error( $response ) && wp_remote_retrieve_response_code( $response ) === 200 ) {
-					$body     = wp_remote_retrieve_body( $response );
-					$metadata = json_decode( $body, true );
-					
-					if ( ! empty( $metadata['author'] ) && is_string( $metadata['author'] ) ) {
-						$image_author = sanitize_text_field( $metadata['author'] );
-					}
-				}
+				$picsum         = $this->get_picsum_image_data( $attachment_url );
+
+				$image_author     = $picsum['author'];
+				$image_source_url = $picsum['source_url'];
 				break;
 			case 'placeholder':
 			default:
@@ -606,11 +855,12 @@ class Attachment extends Abstract_Module {
 
 		// Generate text content.
 		$data = [
-			'attachment_url' => $attachment_url,
-			'post_title'     => $faker->sentence( $faker->numberBetween( 3, 8 ) ),
-			'post_author'    => $faker->randomElement( (array) $request['author_ids'] ),
-			'post_date'      => $faker->dateTimeBetween( $request['date_range']['min'], $request['date_range']['max'] )->format( 'Y-m-d H:i:s' ),
-			'image_author'   => $image_author, // Store author for later use.
+			'attachment_url'   => $attachment_url,
+			'post_title'       => $faker->sentence( $faker->numberBetween( 3, 8 ) ),
+			'post_author'      => $faker->randomElement( (array) $request['author_ids'] ),
+			'post_date'        => $faker->dateTimeBetween( $request['date_range']['min'], $request['date_range']['max'] )->format( 'Y-m-d H:i:s' ),
+			'image_author'     => $image_author, // Store author for later use.
+			'image_source_url' => $image_source_url,
 		];
 
 		// Add description if requested.
@@ -639,6 +889,13 @@ class Attachment extends Abstract_Module {
 		
 		// Combine caption with attribution.
 		$data['post_excerpt'] = $caption ? $caption . ' ' . $attribution : $attribution;
+
+		// Add the linked credit to the description.
+		$credit = $this->get_attachment_credit_link( $provider, $image_author, $image_source_url );
+
+		if ( '' !== $credit ) {
+			$data['post_content'] = $this->append_credit_to_description( $data['post_content'] ?? '', $credit );
+		}
 
 		// Add parent post if specified.
 		if ( ! empty( $request['post_parent'] ) ) {

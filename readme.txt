@@ -78,7 +78,7 @@ FakerPress now includes a comprehensive REST API for programmatic content genera
 
 = Generate Attachments =
 
-Create realistic image attachments with customizable dimensions, multiple image providers (Placehold.co, Lorem Picsum), and automatic generation of alt text, captions, and descriptions. All images include proper attribution - Lorem Picsum images credit the original Unsplash photographers.
+Create realistic image attachments with customizable dimensions, multiple image providers (Placehold.co, Lorem Picsum), and automatic generation of alt text, captions, and descriptions. All images include proper attribution - Lorem Picsum images link to the original Unsplash photographer in the attachment description when Picsum provides the credit.
 
 = Types of Meta Included =
 
@@ -180,6 +180,7 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 * Fix - REST routes are registered once, and the module flag filters receive the module class that asked. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - Items that fail to save while generating are now reported, with the reason, next to the ones that were generated (in the REST response and on the admin pages), instead of going missing silently. An error thrown while generating becomes an error response instead of a fatal error, and term and comment counts are updated once per batch. [[#281](https://github.com/bordoni/fakerpress/pull/281)]
 * Fix - Erasing faked data now covers generated attachments on their own, files and trashed ones included, and the Settings page reports how many items of each type were erased or could not be, instead of always saying everything is gone. Only items FakerPress flagged are erased. [[#276](https://github.com/bordoni/fakerpress/pull/276)]
+* Fix - Lorem Picsum photos include a link to the original Unsplash photo and photographer in the attachment description, including images generated for posts and featured images. A plain-text credit is used when Picsum does not return the original photo. [[#174](https://github.com/bordoni/fakerpress/issues/174)]
 * Fix - The generate REST endpoints accept every list argument as an array or a comma-separated string, and answer invalid input with a 400 error that names the field instead of a server error. [[#278](https://github.com/bordoni/fakerpress/pull/278)]
 * Fix - Posts taxonomy rules and attachment `width` and `height` are validated over REST, so a malformed one gets a 400 that names the field instead of a server error or a PHP warning. A size with only a `min` or a `max` is now exactly that size. [[#289](https://github.com/bordoni/fakerpress/pull/289)]
 * Tweak - FakerPress admin pages no longer load the legacy jQuery UI, Select2 and field scripts the React pages replaced. Add-ons that still need them can turn them back on with the `fakerpress.admin.enqueue_legacy_assets` filter. [[#273](https://github.com/bordoni/fakerpress/pull/273)]
