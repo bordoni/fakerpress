@@ -84,6 +84,36 @@ class Comment extends Abstract_Module {
 	}
 
 	/**
+	 * Whether a post has comments without the FakerPress flag, in any status and of any type.
+	 *
+	 * Deleting a post deletes all of its comments, so posts and attachments with such comments are not erased.
+	 * Comments generated before 0.9.0 have no comment flag, so they count as comments people wrote.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param int $post_id Post or attachment ID.
+	 *
+	 * @return bool
+	 */
+	public static function has_unflagged( int $post_id ): bool {
+		global $wpdb;
+
+		// The query wp_delete_post() uses: get_comments() can be filtered, and would miss comments that get deleted anyway.
+		$comment_ids = $wpdb->get_col( $wpdb->prepare( "SELECT comment_ID FROM {$wpdb->comments} WHERE comment_post_ID = %d", $post_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Has to match what is in the table right before deleting.
+
+		update_meta_cache( 'comment', $comment_ids );
+
+		// Same flag check as delete(), so a comment it would keep is never lost with its post.
+		foreach ( $comment_ids as $comment_id ) {
+			if ( ! get_comment_meta( $comment_id, static::get_flag(), true ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Permanently deletes a comment, or a list of comments, created by FakerPress.
 	 *
 	 * Comments without the FakerPress flag are left alone.

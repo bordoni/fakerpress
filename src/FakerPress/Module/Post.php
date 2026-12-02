@@ -8,6 +8,7 @@
 namespace FakerPress\Module;
 
 use FakerPress;
+use FakerPress\Provider\Lorem_Text;
 use WP_Error;
 
 use function FakerPress\make;
@@ -17,6 +18,17 @@ use function FakerPress\get;
  * Generates posts with the WP_Post provider, flags them as FakerPress content and adds their meta.
  */
 class Post extends Abstract_Module {
+	/**
+	 * Meta key that stores the slug of the module that generated a post.
+	 *
+	 * The flag alone is not proof: see `is_generated()`.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @var string
+	 */
+	public const META_KEY_MODULE = '_fakerpress_module';
+
 	/**
 	 * Faker providers this module needs besides the WP_Post provider.
 	 *
@@ -49,11 +61,11 @@ class Post extends Abstract_Module {
 	}
 
 	/**
-	 * Fetches the IDs of every post, of any status, flagged as created by FakerPress.
+	 * Fetches the IDs of every post, of any status, flagged as created by FakerPress, trashed ones included.
 	 *
 	 * Covers the post types `any` covers except attachments, which the Attachment module lists.
 	 *
-	 * @since 0.11.0 Attachments are no longer listed unless `post_type` asks for them.
+	 * @since 0.11.0 Attachments are no longer listed unless `post_type` asks for them, and trashed posts are.
 	 *
 	 * @param array $args WP_Query arguments that override the defaults.
 	 *
@@ -62,7 +74,7 @@ class Post extends Abstract_Module {
 	public static function fetch( array $args = [] ): array {
 		$defaults = [
 			'post_type'      => array_values( array_diff( get_post_types( [ 'exclude_from_search' => false ] ), [ 'attachment' ] ) ),
-			'post_status'    => 'any',
+			'post_status'    => [ 'any', 'trash' ],
 			'nopaging'       => true, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging.nopaging_nopaging -- Callers need every generated item, not one page (bulk delete, reuse of generated images).
 			'posts_per_page' => - 1,
 			'fields'         => 'ids',
@@ -82,13 +94,45 @@ class Post extends Abstract_Module {
 	}
 
 	/**
+	 * Whether FakerPress generated a post or attachment, which the flag alone does not prove.
+	 *
+	 * Releases before 0.9.0 flagged generated comments by writing post meta with the comment ID, so any post or
+	 * attachment that has, or later got, the same ID as one of those comments carries the flag too.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param \WP_Post $post Post or attachment.
+	 *
+	 * @return bool
+	 */
+	public static function is_generated( \WP_Post $post ): bool {
+		if ( $post->post_type === 'attachment' ) {
+			return Attachment::is_generated( $post );
+		}
+
+		if ( ! get_post_meta( $post->ID, static::get_flag(), true ) ) {
+			return false;
+		}
+
+		if ( get_post_meta( $post->ID, self::META_KEY_MODULE, true ) ) {
+			return true;
+		}
+
+		// Posts generated before 0.11.0 have no module meta, but all of their text is Faker's Latin words.
+		return Lorem_Text::matches_title( $post->post_title ) && Lorem_Text::matches_body( $post->post_content );
+	}
+
+	/**
 	 * Permanently deletes a post, or a list of posts, created by FakerPress.
 	 *
-	 * Posts without the FakerPress flag are left alone.
+	 * Posts FakerPress did not generate are left alone, see `is_generated()`, and so are generated ones that have
+	 * comments FakerPress did not create, because deleting a post deletes all of its comments.
+	 *
+	 * @since 0.11.0 Keeps flagged posts FakerPress did not generate, and posts that have comments it did not create.
 	 *
 	 * @param int|\WP_Post|array $item Post ID, post object, or a list of either.
 	 *
-	 * @return array|\WP_Post|false|null Results keyed by post ID for a list, otherwise the `wp_delete_post()` result, or false when the post is missing or not flagged.
+	 * @return array|\WP_Post|false|null Results keyed by post ID for a list, otherwise the `wp_delete_post()` result, or false when the post is missing, not generated, or has comments FakerPress did not create.
 	 */
 	public static function delete( $item ) {
 		if ( is_array( $item ) ) {
@@ -115,9 +159,11 @@ class Post extends Abstract_Module {
 			return false;
 		}
 
-		$flag = (bool) get_post_meta( $item->ID, static::get_flag(), true );
+		if ( ! static::is_generated( $item ) ) {
+			return false;
+		}
 
-		if ( true !== $flag ) {
+		if ( Comment::has_unflagged( $item->ID ) ) {
 			return false;
 		}
 
@@ -144,6 +190,7 @@ class Post extends Abstract_Module {
 
 		// Flag the Object as FakerPress.
 		update_post_meta( $post_id, static::get_flag(), 1 );
+		update_post_meta( $post_id, self::META_KEY_MODULE, static::get_slug() );
 
 		return $post_id;
 	}

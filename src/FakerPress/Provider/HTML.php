@@ -240,7 +240,13 @@ class HTML extends Base {
 	 * @return false|string|\WP_Error The attachment URL, false when it has none, or the error from creating it.
 	 */
 	public function get_img_src( $sources = [ Placeholder::ID, LoremPicsum::ID ] ) {
-		$images       = \FakerPress\Module\Post::fetch( [ 'post_type' => 'attachment' ] );
+		// 'any' leaves out trashed images, which would break in the content once the trash is emptied.
+		$images       = \FakerPress\Module\Post::fetch(
+			[
+				'post_type'   => 'attachment',
+				'post_status' => 'any',
+			]
+		);
 		$image        = false;
 		$count_images = count( $images );
 

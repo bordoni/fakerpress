@@ -109,16 +109,37 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
+	 * Whether FakerPress generated an attachment, which the flag alone does not prove, see `Post::is_generated()`.
+	 *
+	 * Generated attachments also have the URL they were downloaded from, since 0.5.0.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param \WP_Post $attachment Attachment.
+	 *
+	 * @return bool
+	 */
+	public static function is_generated( \WP_Post $attachment ): bool {
+		if ( ! get_post_meta( $attachment->ID, static::get_flag(), true ) ) {
+			return false;
+		}
+
+		// Releases before 0.9.0 misspelled the key.
+		return get_post_meta( $attachment->ID, static::$meta_key_original_url, true )
+			|| get_post_meta( $attachment->ID, '_fakerpress_orginal_url', true );
+	}
+
+	/**
 	 * Permanently deletes an attachment, or a list of attachments, created by FakerPress, files included.
 	 *
-	 * Attachments without the FakerPress flag are left alone, and so are flagged ones that have comments
-	 * FakerPress did not create, because deleting an attachment deletes all of its comments.
+	 * Attachments FakerPress did not generate are left alone, see `is_generated()`, and so are generated ones
+	 * that have comments FakerPress did not create, because deleting an attachment deletes all of its comments.
 	 *
 	 * @since 0.11.0
 	 *
 	 * @param int|\WP_Post|array $item Attachment ID, attachment post, or a list of either.
 	 *
-	 * @return array|\WP_Post|false|null Results keyed by attachment ID for a list, otherwise the `wp_delete_attachment()` result, or false when the attachment is missing, not flagged, or has comments FakerPress did not create.
+	 * @return array|\WP_Post|false|null Results keyed by attachment ID for a list, otherwise the `wp_delete_attachment()` result, or false when the attachment is missing, not generated, or has comments FakerPress did not create.
 	 */
 	public static function delete( $item ) {
 		if ( is_array( $item ) ) {
@@ -145,26 +166,12 @@ class Attachment extends Abstract_Module {
 			return false;
 		}
 
-		if ( ! get_post_meta( $item->ID, static::get_flag(), true ) ) {
+		if ( ! static::is_generated( $item ) ) {
 			return false;
 		}
 
-		$comment_ids = get_comments(
-			[
-				'post_id' => $item->ID,
-				'status'  => 'any',
-				'type'    => 'all', // Default queries leave out notes (WP 6.9+), which deleting the attachment would take too.
-				'fields'  => 'ids',
-			]
-		);
-
-		update_meta_cache( 'comment', $comment_ids );
-
-		// Same flag check as Comment::delete(), so a comment it would keep is never lost with the attachment.
-		foreach ( $comment_ids as $comment_id ) {
-			if ( ! get_comment_meta( $comment_id, Comment::get_flag(), true ) ) {
-				return false;
-			}
+		if ( Comment::has_unflagged( $item->ID ) ) {
+			return false;
 		}
 
 		return wp_delete_attachment( $item->ID, true );
