@@ -116,6 +116,13 @@ class User extends Abstract_Module {
 			return false;
 		}
 
+		// wp_delete_user() does not check capabilities itself. On Multisite that matters:
+		// a site admin has manage_options but must not delete network users. No current
+		// user means WP-CLI or cron, where the caller is trusted with the site itself.
+		if ( is_user_logged_in() && ! current_user_can( 'delete_user', $user->ID ) ) {
+			return false;
+		}
+
 		// Outside wp-admin (REST, cron, WP-CLI) wp_delete_user() is not loaded yet.
 		if ( ! function_exists( 'wp_delete_user' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/user.php';

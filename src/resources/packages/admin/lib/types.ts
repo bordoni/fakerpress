@@ -105,6 +105,48 @@ export interface GenerateResponse {
 }
 
 /**
+ * Counts of the content FakerPress generated, from the erase status endpoint.
+ */
+export interface EraseStatus {
+	counts: Record< string, number >;
+	total: number;
+}
+
+/**
+ * Where an erase run resumes when one request runs out of its scan budget.
+ */
+export interface EraseCursor {
+	module: string;
+	offset: number;
+}
+
+/**
+ * Result for one module in an erase batch.
+ */
+export interface EraseBatchLine {
+	type: string;
+	deleted: number;
+	kept: number;
+	unconfirmed: number;
+	kept_ids: number[];
+	unconfirmed_ids: number[];
+	failed: number;
+}
+
+/**
+ * Response from one erase batch.
+ */
+export interface EraseBatchResult {
+	done: boolean;
+	next: EraseCursor | null;
+	batch: EraseBatchLine[];
+	deleted: number;
+	kept: number;
+	unconfirmed: number;
+	failed: number;
+}
+
+/**
  * Search result from an AJAX endpoint.
  */
 export interface SearchResult {

@@ -1,7 +1,21 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
+import apiFetch from '@wordpress/api-fetch';
 import SettingsPage from '../settings';
+
+const apiFetchMock = apiFetch as unknown as jest.Mock;
+
+const openConfirmDialog = async () => {
+	await userEvent.type(
+		screen.getByPlaceholderText( 'The cold never bothered me anyway!' ),
+		'Let it Go!'
+	);
+	await userEvent.click( screen.getByRole( 'button', { name: /Delete!/i } ) );
+	await userEvent.click(
+		screen.getByRole( 'button', { name: /Delete All Data/i } )
+	);
+};
 
 describe( 'SettingsPage', () => {
 	beforeEach( () => {
@@ -16,6 +30,8 @@ describe( 'SettingsPage', () => {
 				erase_phrase: 'Let it Go!',
 			},
 		};
+
+		apiFetchMock.mockReset();
 	} );
 
 	it( 'renders erase phrase input', () => {
@@ -50,35 +66,230 @@ describe( 'SettingsPage', () => {
 		expect( deleteButton ).not.toBeDisabled();
 	} );
 
-	it( 'posts the settings request nonce, not the REST nonce, when deleting', async () => {
-		let submitted: HTMLFormElement | null = null;
-		const submit = jest
-			.spyOn( HTMLFormElement.prototype, 'submit' )
-			.mockImplementation( function ( this: HTMLFormElement ) {
-				submitted = this;
+	it( 'erases in batches until the endpoint reports done', async () => {
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 2 }, total: 2 },
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: false,
+					batch: [ { type: 'posts', deleted: 1, failed: 0 } ],
+					deleted: 1,
+					failed: 0,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: true,
+					batch: [ { type: 'posts', deleted: 1, failed: 0 } ],
+					deleted: 1,
+					failed: 0,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				data: { counts: {}, total: 0 },
 			} );
 
 		render( <SettingsPage /> );
+		await openConfirmDialog();
 
-		await userEvent.type(
-			screen.getByPlaceholderText( 'The cold never bothered me anyway!' ),
-			'Let it Go!'
-		);
-		await userEvent.click(
-			screen.getByRole( 'button', { name: /Delete!/i } )
-		);
-		await userEvent.click(
-			screen.getByRole( 'button', { name: /Delete All Data/i } )
-		);
+		expect(
+			await screen.findByText( '2 items erased.' )
+		).toBeInTheDocument();
 
-		expect( submit ).toHaveBeenCalledTimes( 1 );
-		const data = new FormData( submitted! );
-		expect( data.getAll( '_wpnonce' ) ).toEqual( [
-			'settings-request-nonce',
-		] );
-		expect( data.get( 'fakerpress[erase_phrase]' ) ).toBe( 'Let it Go!' );
-		expect( data.get( 'fakerpress[actions][delete]' ) ).toBe( '1' );
+		expect( apiFetchMock ).toHaveBeenNthCalledWith(
+			1,
+			expect.objectContaining( {
+				path: '/fakerpress/v1/erase/status',
+				method: 'GET',
+			} )
+		);
+		expect( apiFetchMock ).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining( {
+				path: '/fakerpress/v1/erase',
+				method: 'POST',
+				data: { batch_size: 100 },
+			} )
+		);
+		expect( apiFetchMock ).toHaveBeenCalledTimes( 4 );
+	} );
 
-		submit.mockRestore();
+	it( 'reports partial failures', async () => {
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 2 }, total: 2 },
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: true,
+					batch: [
+						{
+							type: 'posts',
+							deleted: 1,
+							kept: 0,
+							unconfirmed: 0,
+							failed: 1,
+						},
+					],
+					deleted: 1,
+					kept: 0,
+					unconfirmed: 0,
+					failed: 1,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 1 }, total: 1 },
+			} );
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText(
+				'1 item erased. 1 item could not be erased.'
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'reports items kept because of comments people wrote', async () => {
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 2 }, total: 2 },
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: true,
+					next: null,
+					batch: [
+						{
+							type: 'posts',
+							deleted: 1,
+							kept: 1,
+							unconfirmed: 0,
+							kept_ids: [ 42 ],
+							unconfirmed_ids: [],
+							failed: 0,
+						},
+					],
+					deleted: 1,
+					kept: 1,
+					unconfirmed: 0,
+					failed: 0,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 1 }, total: 1 },
+			} );
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText(
+				'1 item erased. 1 item kept because it has comments FakerPress did not create.'
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'resumes from the cursor when a request runs out of its scan budget', async () => {
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 3 }, total: 3 },
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: false,
+					next: { module: 'posts', offset: 1000 },
+					batch: [],
+					deleted: 0,
+					kept: 0,
+					unconfirmed: 0,
+					failed: 0,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: true,
+					next: null,
+					batch: [
+						{
+							type: 'posts',
+							deleted: 3,
+							kept: 0,
+							unconfirmed: 0,
+							kept_ids: [],
+							unconfirmed_ids: [],
+							failed: 0,
+						},
+					],
+					deleted: 3,
+					kept: 0,
+					unconfirmed: 0,
+					failed: 0,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				data: { counts: {}, total: 0 },
+			} );
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText( '3 items erased.' )
+		).toBeInTheDocument();
+
+		expect( apiFetchMock ).toHaveBeenNthCalledWith(
+			3,
+			expect.objectContaining( {
+				path: '/fakerpress/v1/erase',
+				method: 'POST',
+				data: {
+					batch_size: 100,
+					next_module: 'posts',
+					next_offset: 1000,
+				},
+			} )
+		);
+	} );
+
+	it( 'does not report failures for items another admin erased meanwhile', async () => {
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 2 }, total: 2 },
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: true,
+					batch: [ { type: 'posts', deleted: 1, failed: 0 } ],
+					deleted: 1,
+					failed: 0,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				data: { counts: {}, total: 0 },
+			} );
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText( '1 item erased.' )
+		).toBeInTheDocument();
+	} );
+
+	it( 'shows the error returned by the REST endpoint', async () => {
+		apiFetchMock.mockRejectedValueOnce( {
+			message: 'Sorry, you are not allowed to do that.',
+		} );
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText( 'Sorry, you are not allowed to do that.' )
+		).toBeInTheDocument();
 	} );
 } );

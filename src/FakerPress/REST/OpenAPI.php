@@ -346,6 +346,10 @@ class OpenAPI {
 				'name'        => 'meta',
 				'description' => __( 'Generate fake meta data.', 'fakerpress' ),
 			],
+			[
+				'name'        => 'erase',
+				'description' => __( 'Count and erase the data FakerPress generated.', 'fakerpress' ),
+			],
 		];
 	}
 } 
