@@ -73,6 +73,7 @@ class AttachmentsEndpointTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function tear_down(): void {
 		remove_filter( 'pre_http_request', [ $this, 'mock_http_request' ], 10 );
+		remove_filter( 'pre_http_request', [ $this, 'mock_picsum_http_request' ], 10 );
 		parent::tear_down();
 	}
 
@@ -107,6 +108,33 @@ class AttachmentsEndpointTest extends \Codeception\TestCase\WPTestCase {
 			'body'     => $this->fake_jpeg,
 			'filename' => $args['filename'] ?? '',
 		];
+	}
+
+	/**
+	 * Mock Picsum metadata and the generated JPEG response.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param false|array $preempt Whether to preempt the request.
+	 * @param array       $args    HTTP request arguments.
+	 * @param string      $url     The request URL.
+	 *
+	 * @return array Fake HTTP response.
+	 */
+	public function mock_picsum_http_request( $preempt, $args, $url ): array {
+		if ( false !== strpos( $url, '/info' ) ) {
+			return [
+				'response' => [ 'code' => 200 ],
+				'body'     => wp_json_encode(
+					[
+						'author' => 'Alejandro Escamilla',
+						'url'    => 'https://unsplash.com/photos/LNRyGwIJr5c',
+					]
+				),
+			];
+		}
+
+		return $this->mock_http_request( $preempt, $args, $url );
 	}
 
 	/**
@@ -233,5 +261,41 @@ class AttachmentsEndpointTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertNotNull( $post, "Attachment ID {$attachment_id} should exist in the database." );
 			$this->assertSame( 'attachment', $post->post_type );
 		}
+	}
+
+	/**
+	 * Verify that Picsum attachments store a linked credit in the description.
+	 *
+	 * @test
+	 */
+	public function it_should_link_the_picsum_credit_in_the_description(): void {
+		$this->set_admin_user();
+
+		remove_filter( 'pre_http_request', [ $this, 'mock_http_request' ], 10 );
+		add_filter( 'pre_http_request', [ $this, 'mock_picsum_http_request' ], 10, 3 );
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'  => 1,
+				'provider'  => 'lorempicsum',
+				'width'     => [ 'min' => 200, 'max' => 200 ],
+				'height'    => [ 'min' => 300, 'max' => 300 ],
+			]
+		);
+
+		$this->assert_success_response( $response );
+
+		$attachment_id = $response->get_data()['data']['ids'][0];
+		$description   = get_post_field( 'post_content', $attachment_id );
+		$caption       = get_post_field( 'post_excerpt', $attachment_id );
+
+		$this->assertStringContainsString(
+			'Photo by <a href="https://unsplash.com/photos/LNRyGwIJr5c">Alejandro Escamilla</a> on Unsplash',
+			$description
+		);
+		$this->assertStringContainsString( 'Photo by Alejandro Escamilla on Unsplash', $caption );
+		$this->assertStringNotContainsString( '<a href=', $caption );
 	}
 }
