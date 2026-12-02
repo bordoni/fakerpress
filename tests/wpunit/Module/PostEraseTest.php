@@ -34,6 +34,7 @@ class PostEraseTest extends \Codeception\TestCase\WPTestCase {
 	private function create_flagged_post(): int {
 		$post_id = static::factory()->post->create();
 		update_post_meta( $post_id, Post::get_flag(), 1 );
+		update_post_meta( $post_id, Post::META_KEY_MODULE, Post::get_slug() );
 
 		return $post_id;
 	}

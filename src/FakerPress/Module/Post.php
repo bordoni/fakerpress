@@ -8,6 +8,7 @@
 namespace FakerPress\Module;
 
 use FakerPress;
+use FakerPress\Provider\Lorem_Title;
 use WP_Error;
 
 use function FakerPress\make;
@@ -17,6 +18,17 @@ use function FakerPress\get;
  * Generates posts with the WP_Post provider, flags them as FakerPress content and adds their meta.
  */
 class Post extends Abstract_Module {
+	/**
+	 * Meta key that stores the slug of the module that generated a post.
+	 *
+	 * The flag alone is not proof: see `is_generated()`.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @var string
+	 */
+	public const META_KEY_MODULE = '_fakerpress_module';
+
 	/**
 	 * Faker providers this module needs besides the WP_Post provider.
 	 *
@@ -82,16 +94,41 @@ class Post extends Abstract_Module {
 	}
 
 	/**
+	 * Whether FakerPress generated a post or attachment, which the flag alone does not prove.
+	 *
+	 * Releases before 0.9.0 flagged generated comments by writing post meta with the comment ID, so any post or
+	 * attachment that has, or later got, the same ID as one of those comments carries the flag too.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param \WP_Post $post Post or attachment.
+	 *
+	 * @return bool
+	 */
+	public static function is_generated( \WP_Post $post ): bool {
+		if ( $post->post_type === 'attachment' ) {
+			return Attachment::is_generated( $post );
+		}
+
+		if ( ! get_post_meta( $post->ID, static::get_flag(), true ) ) {
+			return false;
+		}
+
+		// Posts generated before 0.11.0 have no module meta, but their titles only use Faker's Latin words.
+		return get_post_meta( $post->ID, self::META_KEY_MODULE, true ) || Lorem_Title::matches( $post->post_title );
+	}
+
+	/**
 	 * Permanently deletes a post, or a list of posts, created by FakerPress.
 	 *
-	 * Posts without the FakerPress flag are left alone, and so are flagged ones that have comments
-	 * FakerPress did not create, because deleting a post deletes all of its comments.
+	 * Posts FakerPress did not generate are left alone, see `is_generated()`, and so are generated ones that have
+	 * comments FakerPress did not create, because deleting a post deletes all of its comments.
 	 *
-	 * @since 0.11.0 Keeps posts that have comments FakerPress did not create.
+	 * @since 0.11.0 Keeps flagged posts FakerPress did not generate, and posts that have comments it did not create.
 	 *
 	 * @param int|\WP_Post|array $item Post ID, post object, or a list of either.
 	 *
-	 * @return array|\WP_Post|false|null Results keyed by post ID for a list, otherwise the `wp_delete_post()` result, or false when the post is missing, not flagged, or has comments FakerPress did not create.
+	 * @return array|\WP_Post|false|null Results keyed by post ID for a list, otherwise the `wp_delete_post()` result, or false when the post is missing, not generated, or has comments FakerPress did not create.
 	 */
 	public static function delete( $item ) {
 		if ( is_array( $item ) ) {
@@ -118,9 +155,7 @@ class Post extends Abstract_Module {
 			return false;
 		}
 
-		$flag = (bool) get_post_meta( $item->ID, static::get_flag(), true );
-
-		if ( true !== $flag ) {
+		if ( ! static::is_generated( $item ) ) {
 			return false;
 		}
 
@@ -151,6 +186,7 @@ class Post extends Abstract_Module {
 
 		// Flag the Object as FakerPress.
 		update_post_meta( $post_id, static::get_flag(), 1 );
+		update_post_meta( $post_id, self::META_KEY_MODULE, static::get_slug() );
 
 		return $post_id;
 	}

@@ -95,6 +95,7 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_erase_flagged_posts_with_the_request_nonce(): void {
 		$fake_id = static::factory()->post->create();
 		update_post_meta( $fake_id, Post::get_flag(), 1 );
+		update_post_meta( $fake_id, Post::META_KEY_MODULE, Post::get_slug() );
 		$real_id = static::factory()->post->create();
 
 		$this->post_erase( wp_create_nonce( Settings_View::get_request_nonce_action() ) );
@@ -120,7 +121,9 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 		$fake_user       = static::factory()->user->create();
 		$fake_term       = $this->create_flagged_term();
 		update_post_meta( $fake_post, Post::get_flag(), 1 );
+		update_post_meta( $fake_post, Post::META_KEY_MODULE, Post::get_slug() );
 		update_post_meta( $fake_attachment, Attachment::get_flag(), 1 );
+		update_post_meta( $fake_attachment, Attachment::$meta_key_original_url, 'https://placehold.co/10' );
 		update_comment_meta( $fake_comment, Comment::get_flag(), 1 );
 		update_comment_meta( $spam_comment, Comment::get_flag(), 1 );
 		update_user_meta( $fake_user, User::get_flag(), 1 );
@@ -163,6 +166,7 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_count_and_report_failed_deletions(): void {
 		$fake_attachment = static::factory()->attachment->create_object( 'fake.png', 0, [ 'post_mime_type' => 'image/png' ] );
 		update_post_meta( $fake_attachment, Attachment::get_flag(), 1 );
+		update_post_meta( $fake_attachment, Attachment::$meta_key_original_url, 'https://placehold.co/10' );
 		add_filter( 'pre_delete_attachment', '__return_false' );
 		// WordPress refuses to delete the default category; a term already deleted by hand is skipped, not failed.
 		$default_term = $this->create_flagged_term();
@@ -205,7 +209,9 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 		$fake_post       = static::factory()->post->create();
 		$fake_attachment = static::factory()->attachment->create_object( 'fake.png', 0, [ 'post_mime_type' => 'image/png' ] );
 		update_post_meta( $fake_post, Post::get_flag(), 1 );
+		update_post_meta( $fake_post, Post::META_KEY_MODULE, Post::get_slug() );
 		update_post_meta( $fake_attachment, Attachment::get_flag(), 1 );
+		update_post_meta( $fake_attachment, Attachment::$meta_key_original_url, 'https://placehold.co/10' );
 		$comments = [
 			static::factory()->comment->create( [ 'comment_post_ID' => $fake_post ] ),
 			static::factory()->comment->create( [ 'comment_post_ID' => $fake_attachment ] ),
@@ -234,6 +240,35 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 		$counts = make( Settings_View::class )->erase();
 		$this->assertEquals( new Erase_Count( 0, 1, 0 ), $counts['posts'] );
 		$this->assertEquals( new Erase_Count( 0, 1, 0 ), $counts['attachments'] );
+	}
+
+	/**
+	 * Content with nothing but the flag is kept, and reported with that reason, even when it has comments.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_say_why_items_with_a_stray_flag_were_kept(): void {
+		$page_id       = static::factory()->post->create( [ 'post_type' => 'page' ] );
+		$post_id       = static::factory()->post->create();
+		$attachment_id = static::factory()->attachment->create_object( 'real.png', 0, [ 'post_mime_type' => 'image/png' ] );
+		static::factory()->comment->create( [ 'comment_post_ID' => $post_id ] );
+
+		foreach ( [ $page_id, $post_id, $attachment_id ] as $id ) {
+			update_post_meta( $id, Post::get_flag(), 1 );
+		}
+
+		$this->post_erase( wp_create_nonce( Settings_View::get_request_nonce_action() ) );
+		make( Settings_View::class )->parse_request();
+
+		$messages = ( new \ReflectionProperty( Admin::class, 'messages' ) )->getValue();
+		$this->assertEqualsCanonicalizing( [ 'warning', 'success' ], array_column( $messages, 'type' ) );
+		$this->assertStringContainsString( 'Kept 2 posts and 1 attachment that FakerPress may not have generated.', implode( '', array_column( $messages, 'html' ) ) );
+
+		foreach ( [ $page_id, $post_id, $attachment_id ] as $id ) {
+			$this->assertNotNull( get_post( $id ) );
+		}
 	}
 
 	/**
