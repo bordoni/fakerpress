@@ -108,6 +108,12 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 					'post_content' => '<p>Quia et dolor.</p><img class="alignnone size-medium wp-image-12" src="https://example.com/team.jpg" alt="" />',
 				],
 			],
+			'Latin text, plain image'   => [
+				[
+					'post_title'   => 'Est id nostrum et',
+					'post_content' => '<p>Quia et dolor.</p><img src="https://example.com/team.jpg">',
+				],
+			],
 			'Latin text, real alt text' => [
 				[
 					'post_title'   => 'Est id nostrum et',
@@ -217,19 +223,20 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Posts generated from now on are erased whatever their title is, such as one in another language.
+	 * Posts generated from now on are erased whatever their text is, such as one in another language.
 	 *
 	 * @since 0.11.0
 	 *
 	 * @test
 	 */
-	public function it_should_erase_newly_generated_posts_with_any_title(): void {
+	public function it_should_erase_newly_generated_posts_with_any_text(): void {
 		$module  = new Post();
 		$post_id = $module->filter_save_response(
 			null,
 			[
-				'post_title'  => 'Um título em português',
-				'post_status' => 'publish',
+				'post_title'   => 'Um título em português',
+				'post_content' => 'Um texto em português.',
+				'post_status'  => 'publish',
 			],
 			$module
 		);

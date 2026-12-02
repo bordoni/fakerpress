@@ -198,7 +198,7 @@ class Settings_View extends Abstract_View {
 	}
 
 	/**
-	 * Permanently deletes everything FakerPress flagged as generated, and counts the results per module.
+	 * Permanently deletes everything FakerPress can confirm it generated, and counts the results per module.
 	 *
 	 * Comments go first so the ones on generated posts are counted as comments, not lost with their post.
 	 * Items FakerPress did not generate are never touched. Callers check the nonce and the capability first.

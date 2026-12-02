@@ -33,9 +33,7 @@ final class Lorem_Text extends Lorem {
 	 * @return bool
 	 */
 	public static function matches_title( string $title ): bool {
-		$count = count( explode( ' ', $title ) );
-
-		return $count >= 4 && $count <= 8 && ucfirst( $title ) === $title && self::only_has_list_words( $title );
+		return preg_match( '/^[A-Z][a-z]*(?: [a-z]+){3,7}$/D', $title ) && self::only_has_list_words( $title );
 	}
 
 	/**
@@ -52,10 +50,11 @@ final class Lorem_Text extends Lorem {
 	 */
 	public static function matches_body( string $content ): bool {
 		$names = implode( '|', array_diff( array_merge( ...array_values( HTML::$sets ) ), [ 'a', 'img' ] ) );
+		$uuid  = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'; // Every image FakerPress downloads is named with one.
 		$tags  = [
 			'#<(?:' . $names . ')>|</(?:' . $names . '|a)>#',
 			'#<a title="([^"]*)" href="[^"]*">#',
-			'#<img(?: class="align(?:center|left|right)")?(?: alt="([^"]*)")?(?: src="[^"]*")?>#',
+			'#<img(?: class="align(?:center|left|right)")?(?: alt="([^"]*)")?(?: src="[^"]*/' . $uuid . '(?:-scaled)?\.[a-z]+")?>#',
 		];
 
 		// Link titles and alt texts are generated too, so they stay in the text. Any other markup fails the word check.
