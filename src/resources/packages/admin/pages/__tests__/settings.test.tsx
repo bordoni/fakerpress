@@ -124,8 +124,18 @@ describe( 'SettingsPage', () => {
 			.mockResolvedValueOnce( {
 				data: {
 					done: true,
-					batch: [ { type: 'posts', deleted: 1, failed: 1 } ],
+					batch: [
+						{
+							type: 'posts',
+							deleted: 1,
+							kept: 0,
+							unconfirmed: 0,
+							failed: 1,
+						},
+					],
 					deleted: 1,
+					kept: 0,
+					unconfirmed: 0,
 					failed: 1,
 				},
 			} )
@@ -137,8 +147,112 @@ describe( 'SettingsPage', () => {
 		await openConfirmDialog();
 
 		expect(
-			await screen.findByText( '1 item erased, 1 could not be erased.' )
+			await screen.findByText(
+				'1 item erased. 1 item could not be erased.'
+			)
 		).toBeInTheDocument();
+	} );
+
+	it( 'reports items kept because of comments people wrote', async () => {
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 2 }, total: 2 },
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: true,
+					next: null,
+					batch: [
+						{
+							type: 'posts',
+							deleted: 1,
+							kept: 1,
+							unconfirmed: 0,
+							kept_ids: [ 42 ],
+							unconfirmed_ids: [],
+							failed: 0,
+						},
+					],
+					deleted: 1,
+					kept: 1,
+					unconfirmed: 0,
+					failed: 0,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 1 }, total: 1 },
+			} );
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText(
+				'1 item erased. 1 item kept because it has comments FakerPress did not create.'
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'resumes from the cursor when a request runs out of its scan budget', async () => {
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 3 }, total: 3 },
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: false,
+					next: { module: 'posts', offset: 1000 },
+					batch: [],
+					deleted: 0,
+					kept: 0,
+					unconfirmed: 0,
+					failed: 0,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: true,
+					next: null,
+					batch: [
+						{
+							type: 'posts',
+							deleted: 3,
+							kept: 0,
+							unconfirmed: 0,
+							kept_ids: [],
+							unconfirmed_ids: [],
+							failed: 0,
+						},
+					],
+					deleted: 3,
+					kept: 0,
+					unconfirmed: 0,
+					failed: 0,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				data: { counts: {}, total: 0 },
+			} );
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText( '3 items erased.' )
+		).toBeInTheDocument();
+
+		expect( apiFetchMock ).toHaveBeenNthCalledWith(
+			3,
+			expect.objectContaining( {
+				path: '/fakerpress/v1/erase',
+				method: 'POST',
+				data: {
+					batch_size: 100,
+					next_module: 'posts',
+					next_offset: 1000,
+				},
+			} )
+		);
 	} );
 
 	it( 'does not report failures for items another admin erased meanwhile', async () => {

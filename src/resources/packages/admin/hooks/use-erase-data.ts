@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import apiFetch from '@wordpress/api-fetch';
 import { __ } from '@wordpress/i18n';
-import type { EraseBatchResult, EraseStatus } from '../lib/types';
+import type { EraseBatchResult, EraseCursor, EraseStatus } from '../lib/types';
 
 /**
  * Number of items erased per request. The endpoint caps it at 500.
@@ -20,6 +20,8 @@ export interface EraseProgress {
 
 export interface EraseResult {
 	deleted: number;
+	kept: number;
+	unconfirmed: number;
 	failed: number;
 }
 
@@ -92,10 +94,13 @@ export function useEraseData(): UseEraseDataReturn {
 			} );
 
 			const total = status.data?.total ?? 0;
+			const keptIds = new Set< number >();
+			const unconfirmedIds = new Set< number >();
 			let deleted = 0;
+			let next: EraseCursor | null = null;
 
 			if ( total < 1 ) {
-				return { deleted, failed: 0 };
+				return { deleted, kept: 0, unconfirmed: 0, failed: 0 };
 			}
 
 			setProgress( { current: 0, total } );
@@ -113,10 +118,21 @@ export function useEraseData(): UseEraseDataReturn {
 					);
 				}
 
+				const data: {
+					batch_size: number;
+					next_module?: string;
+					next_offset?: number;
+				} = { batch_size: BATCH_SIZE };
+
+				if ( next ) {
+					data.next_module = next.module;
+					data.next_offset = next.offset;
+				}
+
 				const batch = await apiFetch< { data: EraseBatchResult } >( {
 					path: '/fakerpress/v1/erase',
 					method: 'POST',
-					data: { batch_size: BATCH_SIZE },
+					data,
 				} );
 
 				const result = batch.data;
@@ -131,10 +147,26 @@ export function useEraseData(): UseEraseDataReturn {
 				}
 
 				deleted += result.deleted ?? 0;
+
+				// A resumed run sees the same kept items again, so count unique IDs
+				// instead of adding the per-request numbers up.
+				( result.batch ?? [] ).forEach( ( line ) => {
+					( line.kept_ids ?? [] ).forEach( ( id ) =>
+						keptIds.add( id )
+					);
+					( line.unconfirmed_ids ?? [] ).forEach( ( id ) =>
+						unconfirmedIds.add( id )
+					);
+				} );
+
+				next = result.next ?? null;
 				done = result.done;
 
 				setProgress( { current: Math.min( total, deleted ), total } );
 			}
+
+			const kept = keptIds.size;
+			const unconfirmed = unconfirmedIds.size;
 
 			let remaining = Math.max( 0, total - deleted );
 
@@ -151,7 +183,14 @@ export function useEraseData(): UseEraseDataReturn {
 				// Keep the inferred count when the recount cannot be read.
 			}
 
-			return { deleted, failed: remaining };
+			// Items kept on purpose are still counted by the status endpoint, so they are
+			// not failures. Anything else left over could not be erased.
+			return {
+				deleted,
+				kept,
+				unconfirmed,
+				failed: Math.max( 0, remaining - kept - unconfirmed ),
+			};
 		} catch ( err: unknown ) {
 			setProgress( null );
 			setError( describeError( err ) );

@@ -46,7 +46,12 @@ export default function SettingsPage() {
 			return;
 		}
 
-		if ( result.deleted < 1 && result.failed < 1 ) {
+		if (
+			result.deleted < 1 &&
+			result.kept < 1 &&
+			result.unconfirmed < 1 &&
+			result.failed < 1
+		) {
 			setNotice( {
 				type: 'success',
 				message: __( 'There was nothing to erase.', 'fakerpress' ),
@@ -54,36 +59,71 @@ export default function SettingsPage() {
 			return;
 		}
 
-		if ( result.failed > 0 ) {
-			setNotice( {
-				type: 'error',
-				message: sprintf(
-					/* translators: 1: Number of items erased, 2: Number of items that could not be erased. */
+		const sentences: string[] = [];
+
+		if ( result.deleted > 0 ) {
+			sentences.push(
+				sprintf(
+					/* translators: %d: Number of items erased. */
 					_n(
-						'%1$d item erased, %2$d could not be erased.',
-						'%1$d items erased, %2$d could not be erased.',
+						'%d item erased.',
+						'%d items erased.',
 						result.deleted,
 						'fakerpress'
 					),
-					result.deleted,
+					result.deleted
+				)
+			);
+		}
+
+		if ( result.kept > 0 ) {
+			sentences.push(
+				sprintf(
+					/* translators: %d: Number of items kept because they have comments FakerPress did not create. */
+					_n(
+						'%d item kept because it has comments FakerPress did not create.',
+						'%d items kept because they have comments FakerPress did not create.',
+						result.kept,
+						'fakerpress'
+					),
+					result.kept
+				)
+			);
+		}
+
+		if ( result.unconfirmed > 0 ) {
+			sentences.push(
+				sprintf(
+					/* translators: %d: Number of items FakerPress may not have generated. */
+					_n(
+						'%d item kept because FakerPress may not have generated it.',
+						'%d items kept because FakerPress may not have generated them.',
+						result.unconfirmed,
+						'fakerpress'
+					),
+					result.unconfirmed
+				)
+			);
+		}
+
+		if ( result.failed > 0 ) {
+			sentences.push(
+				sprintf(
+					/* translators: %d: Number of items that could not be erased. */
+					_n(
+						'%d item could not be erased.',
+						'%d items could not be erased.',
+						result.failed,
+						'fakerpress'
+					),
 					result.failed
-				),
-			} );
-			return;
+				)
+			);
 		}
 
 		setNotice( {
-			type: 'success',
-			message: sprintf(
-				/* translators: %d: Number of items erased. */
-				_n(
-					'%d item erased.',
-					'%d items erased.',
-					result.deleted,
-					'fakerpress'
-				),
-				result.deleted
-			),
+			type: result.failed > 0 ? 'error' : 'success',
+			message: sentences.join( ' ' ),
 		} );
 	}, [ erase ] );
 

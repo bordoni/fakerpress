@@ -113,11 +113,23 @@ export interface EraseStatus {
 }
 
 /**
+ * Where an erase run resumes when one request runs out of its scan budget.
+ */
+export interface EraseCursor {
+	module: string;
+	offset: number;
+}
+
+/**
  * Result for one module in an erase batch.
  */
 export interface EraseBatchLine {
 	type: string;
 	deleted: number;
+	kept: number;
+	unconfirmed: number;
+	kept_ids: number[];
+	unconfirmed_ids: number[];
 	failed: number;
 }
 
@@ -126,8 +138,11 @@ export interface EraseBatchLine {
  */
 export interface EraseBatchResult {
 	done: boolean;
+	next: EraseCursor | null;
 	batch: EraseBatchLine[];
 	deleted: number;
+	kept: number;
+	unconfirmed: number;
 	failed: number;
 }
 
