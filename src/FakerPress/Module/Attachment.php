@@ -11,6 +11,7 @@ use FakerPress\Provider\Image\Placeholder;
 use FakerPress\Provider\Image\LoremPicsum;
 use WP_Error;
 use FakerPress;
+use function FakerPress\get;
 
 /**
  * Generates attachments: builds image URLs for Placehold.co or Lorem Picsum, sideloads them into the media library,
@@ -425,6 +426,8 @@ class Attachment extends Abstract_Module {
 		// The quantity is already calculated by the REST endpoint or passed directly
 		// We should use the $qty parameter, not recalculate from request.
 
+		$this->set_locale( get( $request, 'locale', null ) );
+
 		// Process date range.
 		if ( isset( $request['interval_date'] ) ) {
 			$date_range = [
@@ -454,17 +457,18 @@ class Attachment extends Abstract_Module {
 			'max' => 1200,
 		];
 		if ( isset( $request['width'] ) && is_array( $request['width'] ) ) {
+			// A range with one bound is that exact size.
 			$width = [
-				'min' => absint( $request['width']['min'] ),
-				'max' => absint( $request['width']['max'] ),
+				'min' => absint( $request['width']['min'] ?? $request['width']['max'] ?? 200 ),
+				'max' => absint( $request['width']['max'] ?? $request['width']['min'] ?? 1200 ),
 			];
 		}
 
 		// Process height range.
 		$height = null;
 		if ( isset( $request['height'] ) && is_array( $request['height'] ) ) {
-			$min_height = absint( $request['height']['min'] );
-			$max_height = absint( $request['height']['max'] );
+			$min_height = absint( $request['height']['min'] ?? $request['height']['max'] ?? 0 );
+			$max_height = absint( $request['height']['max'] ?? $request['height']['min'] ?? 0 );
 			
 			// Only set height if at least one value is non-zero.
 			if ( $min_height > 0 || $max_height > 0 ) {
@@ -711,7 +715,7 @@ class Attachment extends Abstract_Module {
 				$weight         = absint( $meta['weight'] ?? 100 );
 				$meta['weight'] = $weight > 0 ? $weight : 100;
 
-				FakerPress\make( Meta::class )->object( $attachment_id )->with( $type, $name, $meta )->generate()->save();
+				FakerPress\make( Meta::class )->set_locale( $this->get_locale() )->object( $attachment_id )->with( $type, $name, $meta )->generate()->save();
 			}
 		}
 	}
@@ -733,9 +737,10 @@ class Attachment extends Abstract_Module {
 
 		if ( is_array( $dimension ) || is_object( $dimension ) ) {
 			$dimension = (array) $dimension;
-			$min       = isset( $dimension['min'] ) ? absint( $dimension['min'] ) : $fallback;
-			$max       = isset( $dimension['max'] ) ? absint( $dimension['max'] ) : $min;
-			
+			// A range with one bound is that exact size.
+			$min = absint( $dimension['min'] ?? $dimension['max'] ?? $fallback );
+			$max = absint( $dimension['max'] ?? $min );
+
 			return $this->get_faker()->numberBetween( $min, $max );
 		}
 

@@ -9,6 +9,7 @@ namespace FakerPress\Provider;
 
 use FakerPress\ThirdParty\Cake\Chronos\Chronos;
 use FakerPress\ThirdParty\Faker\Provider\Base;
+use FakerPress\ThirdParty\Faker\Provider\en_US\Address as English_Address;
 use FakerPress;
 use FakerPress\Utils;
 use function FakerPress\make;
@@ -503,11 +504,12 @@ class WP_Meta extends Base {
 					case 'country':
 						$text[] = $this->generator->country();
 						break;
+					// The code lookup only knows English names, so these two pick from en_US whatever the locale.
 					case 'country_code':
-						$text[] = Utils::get_country_alpha_code( $this->generator->country(), 2 );
+						$text[] = Utils::get_country_alpha_code( English_Address::country(), 2 );
 						break;
 					case 'country_abbr':
-						$text[] = Utils::get_country_alpha_code( $this->generator->country(), 3 );
+						$text[] = Utils::get_country_alpha_code( English_Address::country(), 3 );
 						break;
 					case 'city_prefix':
 						$text[] = $this->generator->cityPrefix();

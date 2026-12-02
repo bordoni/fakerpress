@@ -157,6 +157,40 @@ class User extends Abstract_Module {
 	}
 
 	/**
+	 * Build a unique ASCII user login from a generated name.
+	 *
+	 * Locales with non-ASCII names (ja_JP, zh_CN, ru_RU) leave nothing usable after
+	 * WordPress strict sanitization, and repeated names produce the same login and email.
+	 * Fall back to a random `user.` login, and append a counter until the login is unique.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param string $name Generated first and last name.
+	 *
+	 * @return string Unique login that survives `sanitize_user()` in strict mode.
+	 */
+	protected function build_unique_user_login( string $name ): string {
+		// Strict sanitizing keeps spaces and transliterates accents to uppercase ASCII, so lowercase after it and turn spaces into dots.
+		$login = strtolower( sanitize_user( $name, true ) );
+		$login = trim( preg_replace( [ '/\s+/', '/\.{2,}/' ], '.', $login ), '.-_ ' );
+
+		// A random base keeps the uniqueness loop short; a shared fixed base costs one query per earlier user.
+		if ( preg_replace( '/[^a-z0-9]/', '', $login ) === '' ) {
+			$login = 'user.' . strtolower( wp_generate_password( 8, false ) );
+		}
+
+		$base  = $login;
+		$index = 1;
+
+		while ( username_exists( $login ) ) {
+			$login = $base . '-' . $index;
+			++$index;
+		}
+
+		return $login;
+	}
+
+	/**
 	 * Parse the request data and generate the users.
 	 *
 	 * @since 0.6.4
@@ -176,6 +210,8 @@ class User extends Abstract_Module {
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {
 			return new WP_Error( 'fakerpress_zero_users', __( 'Zero is not a good number of users to fake...', 'fakerpress' ) );
 		}
+
+		$this->set_locale( get( $request, 'locale', null ) );
 
 		// use_html: the legacy form posts 'on'; the REST API and the React admin send a boolean.
 		$description_size      = get( $request, 'description_size', [ 1, 5 ] );
@@ -222,12 +258,13 @@ class User extends Abstract_Module {
 			$this->generate();
 
 			$username_from_generated_first_last = strtolower( implode( '.', [ $this->get_value( 'first_name' ), $this->get_value( 'last_name' ) ] ) );
+			$user_login                         = $this->build_unique_user_login( $username_from_generated_first_last );
 
-			$this->set( 'user_login', $username_from_generated_first_last );
-			$this->set( 'user_nicename', $username_from_generated_first_last );
-			$this->set( 'user_email', $username_from_generated_first_last . '@' . FakerPress\ThirdParty\Faker\Provider\Internet::safeEmailDomain() );
+			$this->set( 'user_login', $user_login );
+			$this->set( 'user_nicename', $user_login );
+			$this->set( 'user_email', $user_login . '@' . FakerPress\ThirdParty\Faker\Provider\Internet::safeEmailDomain() );
 			$this->set( 'display_name', $this->get_value( 'first_name' ) );
-			$this->set( 'nickname', $username_from_generated_first_last );
+			$this->set( 'nickname', $user_login );
 
 			$user_id = $this->generate()->save();
 
@@ -253,7 +290,7 @@ class User extends Abstract_Module {
 						$meta['weight'] = 100;
 					}
 
-					make( Meta::class )->object( $user_id, 'user' )->with( $type, $name, $meta )->generate()->save();
+					make( Meta::class )->set_locale( $this->get_locale() )->object( $user_id, 'user' )->with( $type, $name, $meta )->generate()->save();
 				}
 			}
 			$results[] = $user_id;

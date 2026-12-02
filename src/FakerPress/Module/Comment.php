@@ -179,11 +179,13 @@ class Comment extends Abstract_Module {
 			return new WP_Error( 'fakerpress_zero_comments', __( 'Zero is not a good number of comments to fake...', 'fakerpress' ) );
 		}
 
+		$this->set_locale( get( $request, 'locale', null ) );
+
 		$comment_content_size      = get( $request, 'content_size', [ 1, 5 ] );
 		$comment_content_use_html  = is_truthy( get( $request, 'use_html', 'off' ) );
-		$comment_content_html_tags = array_map( 'trim', explode( ',', get( $request, 'html_tags' ) ) );
-		$comment_type              = array_map( 'trim', explode( ',', get( $request, 'type' ) ) );
-		$post_types                = array_map( 'trim', explode( ',', get( $request, 'post_types' ) ) );
+		$comment_content_html_tags = array_map( 'trim', explode( ',', get( $request, 'html_tags', '' ) ) );
+		$comment_type              = array_map( 'trim', explode( ',', get( $request, 'type', '' ) ) );
+		$post_types                = array_map( 'trim', explode( ',', get( $request, 'post_types', '' ) ) );
 
 		$min_date = get( $request, [ 'interval_date', 'min' ] );
 		$max_date = get( $request, [ 'interval_date', 'max' ] );
@@ -242,7 +244,7 @@ class Comment extends Abstract_Module {
 						$meta['weight'] = 100;
 					}
 
-					make( Meta::class )->object( $comment_id, 'comment' )->with( $type, $name, $meta )->generate()->save();
+					make( Meta::class )->set_locale( $this->get_locale() )->object( $comment_id, 'comment' )->with( $type, $name, $meta )->generate()->save();
 				}
 			}
 			$results[] = $comment_id;
