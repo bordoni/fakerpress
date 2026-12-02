@@ -117,7 +117,7 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertNull( get_term( $default_id ) );
 		$this->assertNull( get_term( $plugin_id ) );
-		$this->assertSame( [], Term::fetch() );
+		$this->assertFalse( get_option( 'fakerpress.module_flag.' . Term::get_slug() ), 'Nothing is left to erase, so the option goes too.' );
 	}
 
 	/**

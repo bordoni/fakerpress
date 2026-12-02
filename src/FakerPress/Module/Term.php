@@ -93,7 +93,7 @@ class Term extends Abstract_Module {
 
 				$deleted[ $taxonomy ][ $term ] = wp_delete_term( $term, $taxonomy );
 
-				if ( true === $deleted[ $taxonomy ][ $term ] ) {
+				if ( $deleted[ $taxonomy ][ $term ] === true ) {
 					$gone[] = $term;
 				}
 			}
