@@ -8,15 +8,36 @@
 namespace FakerPress\Module;
 
 use FakerPress;
+use FakerPress\Exceptions\Wikipedia_Exception;
+use FakerPress\Utils\Wikipedia;
 use WP_Error;
 
 use function FakerPress\make;
 use function FakerPress\get;
+use function FakerPress\is_truthy;
 
 /**
  * Generates posts with the WP_Post provider, flags them as FakerPress content and adds their meta.
  */
 class Post extends Abstract_Module {
+	/**
+	 * Fetches Wikipedia summaries when the request asks for that content source.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @var Wikipedia
+	 */
+	protected Wikipedia $wikipedia;
+
+	/**
+	 * @since 0.11.0
+	 *
+	 * @param Wikipedia $wikipedia Wikipedia client.
+	 */
+	public function __construct( Wikipedia $wikipedia ) {
+		$this->wikipedia = $wikipedia;
+	}
+
 	/**
 	 * Faker providers this module needs besides the WP_Post provider.
 	 *
@@ -205,6 +226,35 @@ class Post extends Abstract_Module {
 
 		$images_origin = array_map( 'trim', explode( ',', get( $request, 'images_origin', '' ) ) );
 
+		// Fetch the optional Wikipedia source.
+		$use_wikipedia      = is_truthy( get( $request, 'use_wikipedia', false ) );
+		$wikipedia_language = (string) get( $request, 'wikipedia_language', 'en' );
+		$wikipedia_topics   = get( $request, 'wikipedia_topics', [] );
+
+		if ( is_string( $wikipedia_topics ) ) {
+			$wikipedia_topics = explode( ',', $wikipedia_topics );
+		}
+
+		$wikipedia_topics = array_filter(
+			array_map(
+				static function ( $topic ): string {
+					return trim( (string) $topic );
+				},
+				(array) $wikipedia_topics
+			)
+		);
+
+		$wikipedia_summaries = [];
+
+		if ( $use_wikipedia ) {
+			try {
+				$wikipedia_summaries = $this->wikipedia->get_pool( $wikipedia_topics, $wikipedia_language, $qty );
+			} catch ( Wikipedia_Exception $exception ) {
+				// The content falls back to lorem ipsum when Wikipedia is unreachable.
+				$wikipedia_summaries = [];
+			}
+		}
+
 		// Fetch Taxonomies.
 		$taxonomies_configuration = get( $request, 'taxonomy' );
 
@@ -214,7 +264,18 @@ class Post extends Abstract_Module {
 		$results = [];
 
 		for ( $i = 0; $i < $qty; $i++ ) {
-			$this->set( 'post_title' );
+			$wikipedia_summary = [];
+
+			if ( ! empty( $wikipedia_summaries ) ) {
+				$wikipedia_summary = $wikipedia_summaries[ $i % count( $wikipedia_summaries ) ];
+			}
+
+			if ( ! empty( $wikipedia_summary ) ) {
+				$this->set( 'post_title', 5, $wikipedia_summary );
+			} else {
+				$this->set( 'post_title' );
+			}
+
 			$this->set( 'post_status', get( $request, 'post_status', 'publish' ) );
 			$this->set( 'post_date', $date );
 			$this->set( 'post_parent', $post_parents );
@@ -222,9 +283,10 @@ class Post extends Abstract_Module {
 				'post_content',
 				$post_content_use_html,
 				[
-					'qty'      => $post_content_size,
-					'elements' => $post_content_html_tags,
-					'sources'  => $images_origin,
+					'qty'       => $post_content_size,
+					'elements'  => $post_content_html_tags,
+					'sources'   => $images_origin,
+					'wikipedia' => $wikipedia_summary,
 				]
 			);
 			$this->set( 'post_excerpt', $post_excerpt_size );

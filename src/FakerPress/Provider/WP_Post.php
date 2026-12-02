@@ -34,13 +34,23 @@ class WP_Post extends Base {
 	];
 
 	/**
-	 * Generates a title: a random sentence without its final full stop.
+	 * Generates a title: a Wikipedia article title when a summary is given, otherwise a random
+	 * sentence without its final full stop.
 	 *
-	 * @param int $qty_words Approximate number of words.
+	 * @param int                  $qty_words Approximate number of words.
+	 * @param array<string, mixed> $summary   Optional Wikipedia summary; its title is used when present.
+	 *
+	 * @since 0.11.0 Accepts an optional Wikipedia summary.
 	 *
 	 * @return string The title.
 	 */
-	public function post_title( $qty_words = 5 ) {
+	public function post_title( $qty_words = 5, array $summary = [] ) {
+		$title = isset( $summary['title'] ) ? trim( wp_strip_all_tags( (string) $summary['title'] ) ) : '';
+
+		if ( '' !== $title ) {
+			return $title;
+		}
+
 		$title = $this->generator->sentence( $qty_words );
 		$title = substr( $title, 0, strlen( $title ) - 1 );
 
@@ -136,12 +146,27 @@ class WP_Post extends Base {
 	/**
 	 * Generates the post content.
 	 *
-	 * @param bool  $html Whether to build HTML elements (true) or plain paragraphs.
-	 * @param array $args Arguments for HTML::html_elements(); `qty` (default [ 5, 15 ]) also sets the paragraph count for plain text.
+	 * When `$args['wikipedia']` holds a summary, its extract becomes the content and the rest of
+	 * the arguments are ignored. The extract is escaped and wrapped in paragraphs for HTML, and
+	 * followed by the attribution the CC BY-SA 4.0 license requires.
+	 *
+	 * @param bool                 $html Whether to build HTML elements (true) or plain paragraphs.
+	 * @param array<string, mixed> $args Arguments for HTML::html_elements(); `qty` (default [ 5, 15 ]) also
+	 *                                   sets the paragraph count for plain text, `wikipedia` replaces the content.
+	 *
+	 * @since 0.11.0 Accepts a Wikipedia summary in `$args['wikipedia']`.
 	 *
 	 * @return string The content.
 	 */
-	public function post_content( $html = true, $args = [] ) {
+	public function post_content( $html = true, array $args = [] ) {
+		if ( isset( $args['wikipedia'] ) && is_array( $args['wikipedia'] ) ) {
+			$content = $this->wikipedia_content( $args['wikipedia'], $html );
+
+			if ( '' !== $content ) {
+				return $content;
+			}
+		}
+
 		$defaults = [
 			'qty' => [ 5, 15 ],
 		];
@@ -154,6 +179,125 @@ class WP_Post extends Base {
 		}
 
 		return $content;
+	}
+
+	/**
+	 * Builds post content from a Wikipedia summary, followed by its attribution.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param array<string, mixed> $summary Normalized Wikipedia summary.
+	 * @param bool                 $html    Whether to build HTML paragraphs or plain text.
+	 *
+	 * @return string The content, or an empty string when the summary has no extract.
+	 */
+	protected function wikipedia_content( array $summary, bool $html ): string {
+		$extract = isset( $summary['extract'] ) ? trim( wp_strip_all_tags( (string) $summary['extract'] ) ) : '';
+
+		if ( '' === $extract ) {
+			return '';
+		}
+
+		$paragraphs = preg_split( '/\R{2,}/', $extract );
+		$paragraphs = array_filter( array_map( 'trim', (array) $paragraphs ) );
+
+		if ( empty( $paragraphs ) ) {
+			return '';
+		}
+
+		if ( true === $html ) {
+			$content     = implode(
+				"\n",
+				array_map(
+					static function ( string $paragraph ): string {
+						return '<p>' . esc_html( $paragraph ) . '</p>';
+					},
+					$paragraphs
+				)
+			);
+			$attribution = $this->wikipedia_attribution( $summary, true );
+			$separator   = "\n";
+		} else {
+			$content     = implode( "\r\n\r\n", $paragraphs );
+			$attribution = $this->wikipedia_attribution( $summary, false );
+			$separator   = "\r\n\r\n";
+		}
+
+		if ( '' === $attribution ) {
+			return $content;
+		}
+
+		return $content . $separator . $attribution;
+	}
+
+	/**
+	 * Builds the attribution line required by the Wikipedia CC BY-SA 4.0 license.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param array<string, mixed> $summary Normalized Wikipedia summary.
+	 * @param bool                 $html    Whether to return HTML or plain text.
+	 *
+	 * @return string The attribution, or an empty string when the summary has no title.
+	 */
+	protected function wikipedia_attribution( array $summary, bool $html ): string {
+		$title = isset( $summary['title'] ) ? trim( wp_strip_all_tags( (string) $summary['title'] ) ) : '';
+
+		if ( '' === $title ) {
+			return '';
+		}
+
+		$url         = isset( $summary['url'] ) ? esc_url_raw( (string) $summary['url'] ) : '';
+		$license_url = 'https://creativecommons.org/licenses/by-sa/4.0/';
+
+		if ( true === $html && '' !== $url ) {
+			$attribution = sprintf(
+				'<p class="fakerpress-wikipedia-source">%s</p>',
+				sprintf(
+					/* translators: 1: Wikipedia article title, 2: article URL, 3: license URL. */
+					__( 'Adapted from the Wikipedia article <a href="%2$s">%1$s</a>, available under the <a href="%3$s" rel="license noopener noreferrer" target="_blank">CC BY-SA 4.0 license</a>.', 'fakerpress' ),
+					esc_html( $title ),
+					esc_url( $url ),
+					esc_url( $license_url )
+				)
+			);
+		} elseif ( true === $html ) {
+			$attribution = sprintf(
+				'<p class="fakerpress-wikipedia-source">%s</p>',
+				sprintf(
+					/* translators: 1: Wikipedia article title, 2: license URL. */
+					__( 'Adapted from the Wikipedia article "%1$s", available under the <a href="%2$s" rel="license noopener noreferrer" target="_blank">CC BY-SA 4.0 license</a>.', 'fakerpress' ),
+					esc_html( $title ),
+					esc_url( $license_url )
+				)
+			);
+		} elseif ( '' !== $url ) {
+			$attribution = sprintf(
+				/* translators: 1: Wikipedia article title, 2: article URL. */
+				__( 'Source: Wikipedia, "%1$s" (%2$s). Adapted text available under CC BY-SA 4.0.', 'fakerpress' ),
+				$title,
+				$url
+			);
+		} else {
+			$attribution = sprintf(
+				/* translators: %s: Wikipedia article title. */
+				__( 'Source: Wikipedia, "%s". Adapted text available under CC BY-SA 4.0.', 'fakerpress' ),
+				$title
+			);
+		}
+
+		/**
+		 * Filters the attribution appended to post content built from Wikipedia.
+		 *
+		 * Return an empty string to omit it.
+		 *
+		 * @since 0.11.0
+		 *
+		 * @param string               $attribution Attribution line or paragraph.
+		 * @param array<string, mixed> $summary     Normalized Wikipedia summary.
+		 * @param bool                 $html        Whether the attribution is HTML.
+		 */
+		return (string) apply_filters( 'fakerpress/wikipedia/attribution', $attribution, $summary, $html );
 	}
 
 	/**

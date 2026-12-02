@@ -199,6 +199,7 @@ class Plugin {
 		singleton( Admin\Menu::class, Admin\Menu::class );
 		singleton( Ajax::class, Ajax::class );
 		singleton( Utils\Assets::class, Utils\Assets::class );
+		singleton( Utils\Wikipedia::class, Utils\Wikipedia::class );
 		singleton( Utils::class, Utils::class );
 
 		bind( REST\Endpoints\Comments::class, REST\Endpoints\Comments::class );

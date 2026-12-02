@@ -282,6 +282,26 @@ class Posts extends Abstract_Endpoint {
 					'type'        => 'object',
 				],
 			],
+			[
+				'use_wikipedia'      => [
+					'description' => __( 'Use Wikipedia article summaries as post titles and content.', 'fakerpress' ),
+					'type'        => 'boolean',
+					'default'     => false,
+				],
+				'wikipedia_topics'   => [
+					'description' => __( 'Wikipedia articles to pull summaries from. Accepts an array of titles or a comma-separated string. Leave empty to use random articles.', 'fakerpress' ),
+					'type'        => [ 'array', 'string' ],
+					'items'       => [
+						'type' => 'string',
+					],
+				],
+				'wikipedia_language' => [
+					'description' => __( 'Wikipedia language code, for example en or pt.', 'fakerpress' ),
+					'type'        => 'string',
+					'default'     => 'en',
+					'pattern'     => '^[a-z]{2,12}(?:-[a-z0-9]{2,12}){0,2}$',
+				],
+			],
 			$this->get_batching_args(),
 			$this->get_locale_args()
 		);

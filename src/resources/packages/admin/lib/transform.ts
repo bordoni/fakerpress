@@ -319,7 +319,7 @@ export function transformAttachmentsForm( data: {
 /**
  * Transform Posts form data for the REST API.
  *
- * @param data                 Posts form values.
+ * @param data                    Posts form values.
  * @param data.qty
  * @param data.date
  * @param data.locale
@@ -328,6 +328,9 @@ export function transformAttachmentsForm( data: {
  * @param data.comment_status
  * @param data.authors
  * @param data.use_html
+ * @param data.use_wikipedia
+ * @param data.wikipedia_topics
+ * @param data.wikipedia_language
  * @param data.content_size
  * @param data.html_tags
  * @param data.image_providers
@@ -344,6 +347,9 @@ export function transformPostsForm( data: {
 	comment_status: string[];
 	authors: number[];
 	use_html: boolean;
+	use_wikipedia: boolean;
+	wikipedia_topics: string[];
+	wikipedia_language: string;
 	content_size: RangeValue;
 	html_tags: string[];
 	image_providers: string[];
@@ -364,6 +370,9 @@ export function transformPostsForm( data: {
 		comment_status: list( data.comment_status ),
 		author: list( data.authors ),
 		use_html: data.use_html,
+		use_wikipedia: data.use_wikipedia,
+		wikipedia_topics: data.wikipedia_topics,
+		wikipedia_language: ( data.wikipedia_language ?? '' ).trim() || 'en',
 		content_size: rangeToPair( data.content_size ),
 		html_tags: list( data.html_tags ),
 		images_origin: list( data.image_providers ),

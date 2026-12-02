@@ -169,6 +169,7 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 = 0.11.0 &mdash; TBD =
 
+* Feature - Posts can use Wikipedia article summaries as their title and content, from the topics you choose or from random articles, with the attribution the CC BY-SA 4.0 license requires. When Wikipedia cannot be reached the posts fall back to lorem ipsum. [[#159](https://github.com/bordoni/fakerpress/issues/159)]
 * Feature - A Locale field on every generation form and a `locale` REST parameter generate names, addresses, companies and phone numbers in one of ten languages. Props @faisalahammad [[#280](https://github.com/bordoni/fakerpress/pull/280)]
 * Feature - New FakerPress > Scramble page replaces the names, emails and author slugs of existing users with realistic fake ones, so a copy of a site can be demoed without exposing them. Logins, passwords, the account running it and users FakerPress generated are left alone, and no email goes to the old addresses. Props @faisalahammad [[#231](https://github.com/bordoni/fakerpress/pull/231)]
 * Security - The legacy generate forms require the same capabilities as the REST API, such as `create_users` to generate users. [[#275](https://github.com/bordoni/fakerpress/pull/275)]

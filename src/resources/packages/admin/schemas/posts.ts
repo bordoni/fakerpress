@@ -18,6 +18,9 @@ export const postsSchema = z.object( {
 	comment_status: z.array( z.string() ).default( [] ),
 	authors: z.array( z.number() ).default( [] ),
 	use_html: z.boolean().default( true ),
+	use_wikipedia: z.boolean().default( false ),
+	wikipedia_topics: z.array( z.string() ).default( [] ),
+	wikipedia_language: z.string().trim().default( 'en' ),
 	content_size: z.object( {
 		min: z.number().min( 0 ).default( 5 ),
 		max: z.number().min( 0 ).default( 15 ),
