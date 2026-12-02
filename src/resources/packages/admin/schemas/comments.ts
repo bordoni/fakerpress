@@ -17,6 +17,7 @@ export const commentsSchema = z.object( {
 		min: z.number().min( 0 ).default( 1 ),
 		max: z.number().min( 0 ).default( 5 ),
 	} ),
+	locale: z.string().default( 'en_US' ),
 	use_html: z.boolean().default( true ),
 	html_tags: z.array( z.string() ).default( [] ),
 	meta: z.array( metaRuleSchema ).default( [] ),

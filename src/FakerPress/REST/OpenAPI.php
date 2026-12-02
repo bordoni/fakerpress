@@ -27,12 +27,13 @@ class OpenAPI {
 	 * Get the base OpenAPI specification structure.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.0 Declares OpenAPI 3.1, whose JSON Schema allows the array-valued `type` the args use.
 	 *
 	 * @return array
 	 */
 	public static function get_base_spec() {
 		return [
-			'openapi'    => '3.0.0',
+			'openapi'    => '3.1.0',
 			'info'       => [
 				'title'       => __( 'FakerPress REST API', 'fakerpress' ),
 				'description' => __( 'REST API endpoints for FakerPress fake data generation plugin.', 'fakerpress' ),
@@ -75,7 +76,7 @@ class OpenAPI {
 					'success' => [
 						'type'        => 'boolean',
 						'description' => __( 'Indicates if the request was successful.', 'fakerpress' ),
-						'example'     => true,
+						'examples'    => [ true ],
 					],
 					'data'    => [
 						'type'        => 'object',
@@ -84,7 +85,7 @@ class OpenAPI {
 					'message' => [
 						'type'        => 'string',
 						'description' => __( 'Optional success message.', 'fakerpress' ),
-						'example'     => __( 'Operation completed successfully.', 'fakerpress' ),
+						'examples'    => [ __( 'Operation completed successfully.', 'fakerpress' ) ],
 					],
 				],
 				'required'   => [ 'success' ],
@@ -95,17 +96,17 @@ class OpenAPI {
 					'success' => [
 						'type'        => 'boolean',
 						'description' => __( 'Indicates if the request was successful.', 'fakerpress' ),
-						'example'     => false,
+						'examples'    => [ false ],
 					],
 					'code'    => [
 						'type'        => 'string',
 						'description' => __( 'Error code.', 'fakerpress' ),
-						'example'     => 'rest_error',
+						'examples'    => [ 'rest_error' ],
 					],
 					'message' => [
 						'type'        => 'string',
 						'description' => __( 'Error message.', 'fakerpress' ),
-						'example'     => __( 'An error occurred.', 'fakerpress' ),
+						'examples'    => [ __( 'An error occurred.', 'fakerpress' ) ],
 					],
 					'data'    => [
 						'type'        => 'object',
@@ -120,7 +121,23 @@ class OpenAPI {
 					'generated' => [
 						'type'        => 'integer',
 						'description' => __( 'Number of items generated.', 'fakerpress' ),
-						'example'     => 10,
+						'examples'    => [ 10 ],
+					],
+					'failed'    => [
+						'type'        => 'integer',
+						'description' => __( 'Number of items that failed to save.', 'fakerpress' ),
+						'examples'    => [ 0 ],
+					],
+					'errors'    => [
+						'type'        => 'array',
+						'description' => __( 'One error per item that failed to save.', 'fakerpress' ),
+						'items'       => [
+							'type'       => 'object',
+							'properties' => [
+								'code'    => [ 'type' => 'string' ],
+								'message' => [ 'type' => 'string' ],
+							],
+						],
 					],
 					'ids'       => [
 						'type'        => 'array',
@@ -128,7 +145,7 @@ class OpenAPI {
 						'items'       => [
 							'type' => 'integer',
 						],
-						'example'     => [ 1, 2, 3, 4, 5 ],
+						'examples'    => [ [ 1, 2, 3, 4, 5 ] ],
 					],
 					'links'     => [
 						'type'        => 'array',
@@ -136,12 +153,12 @@ class OpenAPI {
 						'items'       => [
 							'type' => 'string',
 						],
-						'example'     => [ '<a href="...">Item 1</a>', '<a href="...">Item 2</a>' ],
+						'examples'    => [ [ '<a href="...">Item 1</a>', '<a href="...">Item 2</a>' ] ],
 					],
 					'time'      => [
 						'type'        => 'number',
 						'description' => __( 'Time taken to generate items in seconds.', 'fakerpress' ),
-						'example'     => 1.23,
+						'examples'    => [ 1.23 ],
 					],
 					'items'     => [
 						'type'        => 'array',
@@ -181,17 +198,17 @@ class OpenAPI {
 					'is_capped' => [
 						'type'        => 'boolean',
 						'description' => __( 'Whether the generation was capped due to limits (batching).', 'fakerpress' ),
-						'example'     => false,
+						'examples'    => [ false ],
 					],
 					'offset'    => [
 						'type'        => 'integer',
 						'description' => __( 'Current offset for batched generation.', 'fakerpress' ),
-						'example'     => 50,
+						'examples'    => [ 50 ],
 					],
 					'total'     => [
 						'type'        => 'integer',
 						'description' => __( 'Total number of items to generate across all batches.', 'fakerpress' ),
-						'example'     => 100,
+						'examples'    => [ 100 ],
 					],
 				],
 				'required'   => [ 'generated' ],
@@ -241,7 +258,7 @@ class OpenAPI {
 					'minimum'     => 1,
 					'maximum'     => 1000,
 					'default'     => 10,
-					'example'     => 10,
+					'examples'    => [ 10 ],
 				];
 
 			case 'meta':
@@ -251,8 +268,10 @@ class OpenAPI {
 					'additionalProperties' => [
 						'type' => 'string',
 					],
-					'example'              => [
-						'custom_field' => 'custom_value',
+					'examples'             => [
+						[
+							'custom_field' => 'custom_value',
+						],
 					],
 				];
 
@@ -265,13 +284,13 @@ class OpenAPI {
 							'type'        => 'string',
 							'format'      => 'date-time',
 							'description' => __( 'Start date (ISO 8601 format).', 'fakerpress' ),
-							'example'     => '2023-01-01T00:00:00Z',
+							'examples'    => [ '2023-01-01T00:00:00Z' ],
 						],
 						'end'   => [
 							'type'        => 'string',
 							'format'      => 'date-time',
 							'description' => __( 'End date (ISO 8601 format).', 'fakerpress' ),
-							'example'     => '2023-12-31T23:59:59Z',
+							'examples'    => [ '2023-12-31T23:59:59Z' ],
 						],
 					],
 				];
@@ -283,7 +302,7 @@ class OpenAPI {
 					'items'       => [
 						'type' => 'integer',
 					],
-					'example'     => [ 1, 2, 3 ],
+					'examples'    => [ [ 1, 2, 3 ] ],
 				];
 
 			default:

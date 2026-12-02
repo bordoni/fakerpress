@@ -23,6 +23,16 @@ use FakerPress\Module\Term;
 class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
+	 * @inheritDoc
+	 */
+	public function tearDown(): void {
+		// The database rolls back, registered taxonomies do not.
+		unregister_taxonomy( 'fp_plugin_tax' );
+
+		parent::tearDown();
+	}
+
+	/**
 	 * Create a flagged term through the module, mirroring real generation.
 	 *
 	 * @param string $taxonomy Taxonomy slug.
@@ -79,39 +89,69 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * delete() must keep the terms that were not part of the batch flagged.
+	 * Terms that could not be deleted stay on the list and are erased once WordPress allows it.
+	 *
+	 * @since 0.11.0
 	 *
 	 * @test
 	 */
-	public function it_should_keep_terms_outside_the_batch_in_the_option(): void {
-		$category_id = $this->create_flagged_term( 'category' );
-		$tag_id      = $this->create_flagged_term( 'post_tag' );
+	public function it_should_keep_failed_terms_listed_and_erase_them_later(): void {
+		register_taxonomy( 'fp_plugin_tax', 'post' );
+		$default_id = $this->create_flagged_term( 'category' );
+		$deleted_id = $this->create_flagged_term( 'category' );
+		$by_hand_id = $this->create_flagged_term( 'category' );
+		$plugin_id  = $this->create_flagged_term( 'fp_plugin_tax' );
+		$original   = get_option( 'default_category' );
 
-		$flagged = Term::fetch();
+		// WordPress refuses the default category, and terms of a taxonomy whose plugin is off.
+		update_option( 'default_category', $default_id );
+		wp_delete_term( $by_hand_id, 'category' );
+		unregister_taxonomy( 'fp_plugin_tax' );
 
-		Term::delete( [ 'category' => $flagged['category'] ] );
+		Term::delete( Term::fetch() );
 
-		$this->assertNull( get_term( $category_id ), 'The terms in the batch should be deleted.' );
-		$this->assertNotNull( get_term( $tag_id ), 'Terms outside the batch should stay.' );
+		$this->assertNull( get_term( $deleted_id ) );
+		$this->assertSame(
+			[
+				'category'      => [ $default_id ],
+				'fp_plugin_tax' => [ $plugin_id ],
+			],
+			Term::fetch(),
+			'Only the terms that still exist stay listed.'
+		);
 
-		$remaining = Term::fetch();
+		update_option( 'default_category', $original );
+		register_taxonomy( 'fp_plugin_tax', 'post' );
 
-		$this->assertArrayNotHasKey( 'category', $remaining );
-		$this->assertContains( $tag_id, $remaining['post_tag'] );
+		Term::delete( Term::fetch() );
+
+		$this->assertNull( get_term( $default_id ) );
+		$this->assertNull( get_term( $plugin_id ) );
+		$this->assertFalse( get_option( 'fakerpress.module_flag.' . Term::get_slug() ), 'Nothing is left to erase, so the option goes too.' );
 	}
 
 	/**
-	 * A term that is already gone is still dropped from the option, so batches always finish.
+	 * Deleting some of the terms leaves the others on the list.
+	 *
+	 * @since 0.11.0
 	 *
 	 * @test
 	 */
-	public function it_should_drop_missing_terms_from_the_option(): void {
-		$term_id = $this->create_flagged_term( 'category' );
+	public function it_should_keep_terms_it_was_not_given_listed(): void {
+		$first_id  = $this->create_flagged_term( 'category' );
+		$second_id = $this->create_flagged_term( 'category' );
+		$tag_id    = $this->create_flagged_term( 'post_tag' );
 
-		wp_delete_term( $term_id, 'category' );
+		Term::delete( [ 'category' => [ $first_id ] ] );
 
-		Term::delete( [ 'category' => [ $term_id ] ] );
-
-		$this->assertEmpty( Term::fetch(), 'Term IDs that no longer exist should not stay in the option.' );
+		$this->assertSame(
+			[
+				'category' => [ $second_id ],
+				'post_tag' => [ $tag_id ],
+			],
+			Term::fetch()
+		);
+		$this->assertNotNull( get_term( $second_id ) );
+		$this->assertNotNull( get_term( $tag_id ) );
 	}
 }

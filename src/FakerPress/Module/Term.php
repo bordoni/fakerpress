@@ -61,16 +61,16 @@ class Term extends Abstract_Module {
 	 * @return array Term IDs grouped by taxonomy.
 	 */
 	public static function fetch( array $args = [] ): array {
-		$flagged = get_option( 'fakerpress.module_flag.' . static::get_slug(), [] );
-
-		return is_array( $flagged ) ? $flagged : [];
+		return get_option( 'fakerpress.module_flag.' . static::get_slug(), [] );
 	}
 
 	/**
-	 * Deletes the given terms and removes them from the option that lists the FakerPress terms.
+	 * Deletes the given terms and takes them off the option that lists the FakerPress terms.
 	 *
-	 * Passing every term fetched from the option clears it; passing a batch keeps the terms
-	 * that were not part of the batch, which is what batched erasing needs.
+	 * Terms that no longer exist in a registered taxonomy (deleted by hand) are skipped and taken off the list.
+	 * Terms that could not be deleted stay on it, so a later erase tries them again.
+	 *
+	 * @since 0.11.0 Skips terms that no longer exist instead of reporting them as failed, and keeps the ones that failed on the list.
 	 *
 	 * @param array $items Term IDs grouped by taxonomy, as returned by `fetch()`.
 	 *
@@ -78,43 +78,38 @@ class Term extends Abstract_Module {
 	 */
 	public static function delete( $items ) {
 		$option  = 'fakerpress.module_flag.' . static::get_slug();
-		$flagged = get_option( $option, [] );
-
-		if ( ! is_array( $flagged ) ) {
-			$flagged = [];
-		}
-
+		$flagged = static::fetch();
 		$deleted = [];
-
 		foreach ( $items as $taxonomy => $terms ) {
 			$deleted[ $taxonomy ] = [];
-
-			if ( ! is_array( $terms ) ) {
-				continue;
-			}
+			$gone                 = [];
 
 			foreach ( $terms as $term ) {
-				$term_id = absint( $term );
+				// An unregistered taxonomy is not proof the term is gone, so it still reports as failed.
+				if ( taxonomy_exists( $taxonomy ) && ! term_exists( (int) $term, $taxonomy ) ) {
+					$gone[] = $term;
+					continue;
+				}
 
-				$deleted[ $taxonomy ][ $term_id ] = wp_delete_term( $term_id, $taxonomy );
+				$deleted[ $taxonomy ][ $term ] = wp_delete_term( $term, $taxonomy );
 
-				// Remove the attempt even when it failed, otherwise an ID that is already
-				// gone would come back on every batch and never let the run finish.
-				if ( isset( $flagged[ $taxonomy ] ) && is_array( $flagged[ $taxonomy ] ) ) {
-					$flagged[ $taxonomy ] = array_values( array_diff( $flagged[ $taxonomy ], [ $term_id ] ) );
+				if ( $deleted[ $taxonomy ][ $term ] === true ) {
+					$gone[] = $term;
 				}
 			}
 
-			if ( empty( $flagged[ $taxonomy ] ) ) {
-				unset( $flagged[ $taxonomy ] );
-			}
+			$flagged[ $taxonomy ] = array_values( array_diff( $flagged[ $taxonomy ] ?? [], $gone ) );
 		}
 
-		if ( empty( $flagged ) ) {
+		$flagged = array_filter( $flagged );
+
+		if ( ! $flagged ) {
 			delete_option( $option );
-		} else {
-			update_option( $option, $flagged );
+
+			return $deleted;
 		}
+
+		update_option( $option, $flagged );
 
 		return $deleted;
 	}
@@ -126,7 +121,9 @@ class Term extends Abstract_Module {
 	 * @param array           $data     Generated `name`, `taxonomy`, `description` and `parent_term`.
 	 * @param Abstract_Module $module   Module being saved.
 	 *
-	 * @return int|false The new term ID, or false when the insert failed.
+	 * @since 0.11.0 Returns the insert error instead of false.
+	 *
+	 * @return int|WP_Error The new term ID, or the error when the insert failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
 		$args = [
@@ -136,7 +133,7 @@ class Term extends Abstract_Module {
 
 		$term_object = wp_insert_term( $data['name'], $data['taxonomy'], $args );
 		if ( is_wp_error( $term_object ) ) {
-			return false;
+			return $term_object;
 		}
 
 		$flagged = get_option( 'fakerpress.module_flag.' . $this::get_slug(), [] );
@@ -168,21 +165,28 @@ class Term extends Abstract_Module {
 	 * @param int   $qty      The quantity of terms to generate.
 	 * @param array $request  The request data.
 	 *
+	 * @since 0.11.0 Terms that fail to save are left out and their errors kept, see `get_errors()`.
+	 *
 	 * @return array|WP_Error IDs of the created terms, or a WP_Error when the quantity is below one.
 	 */
 	public function parse_request( int $qty, array $request = [] ) {
+		$this->errors = [];
+
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {
 			return new WP_Error( 'fakerpress_zero_terms', __( 'Zero is not a good number of terms to fake...', 'fakerpress' ) );
 		}
 
+		$this->set_locale( get( $request, 'locale', null ) );
+
 		$name_size = get( $request, 'size' );
 
 		// Fetch taxonomies.
-		$taxonomies = get( $request, 'taxonomies' );
+		$taxonomies = get( $request, 'taxonomies', '' );
 		$taxonomies = array_map( 'trim', explode( ',', $taxonomies ) );
 		$taxonomies = array_intersect( get_taxonomies( [ 'public' => true ] ), $taxonomies );
 
-		$metas = get( $request, 'meta', [] );
+		$metas   = get( $request, 'meta', [] );
+		$results = [];
 
 		for ( $i = 0; $i < $qty; $i++ ) {
 			$this->set( 'taxonomy', $taxonomies );
@@ -195,6 +199,11 @@ class Term extends Abstract_Module {
 			$this->set( 'parent_term' );
 
 			$term_id = $this->generate()->save();
+
+			if ( is_wp_error( $term_id ) ) {
+				$this->errors[] = $term_id;
+				continue;
+			}
 
 			if ( $term_id && is_numeric( $term_id ) ) {
 				foreach ( $metas as $meta_index => $meta ) {
@@ -213,14 +222,14 @@ class Term extends Abstract_Module {
 						$meta['weight'] = 100;
 					}
 
-					make( Meta::class )->object( $term_id, 'term' )->with( $type, $name, $meta )->generate()->save();
+					make( Meta::class )->set_locale( $this->get_locale() )->object( $term_id, 'term' )->with( $type, $name, $meta )->generate()->save();
 				}
 			}
 
 			$results[] = $term_id;
 		}
 
-		$results = array_filter( (array) $results, 'absint' );
+		$results = array_filter( (array) $results );
 
 		return $results;
 	}

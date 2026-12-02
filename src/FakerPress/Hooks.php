@@ -53,7 +53,6 @@ class Hooks extends Service_Provider {
 		// From this point on we are doing hooks!
 		add_action( 'admin_body_class', [ $admin, '_filter_body_class' ] );
 		add_action( 'admin_notices', [ $admin, '_action_admin_notices' ] );
-		add_action( 'fakerpress.view.request.settings', [ $admin, '_action_setup_settings_page' ] );
 
 		add_action( 'admin_init', [ $this, 'parse_view_request' ], 15 );
 
@@ -114,11 +113,12 @@ class Hooks extends Service_Provider {
 	 * loaded in a 5.2 way, no Fatal Errors, only a message to the user.
 	 *
 	 * @since 0.6.0
+	 * @since 0.11.0 Passes the languages folder relative to `WP_PLUGIN_DIR`, as WordPress expects.
 	 *
 	 * @return bool
 	 */
 	public function load_text_domain() {
-		return load_plugin_textdomain( Plugin::$slug, false, Plugin::path( 'languages/' ) );
+		return load_plugin_textdomain( Plugin::$slug, false, dirname( plugin_basename( Plugin::$_file ) ) . '/languages/' );
 	}
 
 	/**

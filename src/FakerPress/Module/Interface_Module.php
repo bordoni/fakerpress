@@ -112,13 +112,13 @@ interface Interface_Module {
 	public function save( bool $reset = true );
 
 	/**
-	 * Use this method to delete a given item, or a list of them, from this Module.
+	 * Use this method to delete a given item from this Module.
 	 *
 	 * @since 0.6.0
 	 *
-	 * @param array|int|string|\WP_Post|\WP_User|\WP_Comment $item What are we deleting.
+	 * @param int|string|object|array $item What to delete: an ID, an object, or a list of them as returned by `fetch()`.
 	 *
-	 * @return array|bool|\WP_Error
+	 * @return mixed The result of deleting it, or the results keyed by ID for a list.
 	 */
 	public static function delete( $item );
 

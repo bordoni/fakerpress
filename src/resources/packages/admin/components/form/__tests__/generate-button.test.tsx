@@ -6,6 +6,8 @@ import type { GenerateResult } from '../../../lib/types';
 
 const results: GenerateResult = {
 	generated: 2,
+	failed: 0,
+	errors: [],
 	ids: [ 11, 12 ],
 	links: [],
 	time: 1.234,
@@ -118,6 +120,47 @@ describe( 'GenerateButton', () => {
 		expect( status ).toHaveTextContent( '1.23s' );
 	} );
 
+	it( 'says how many items failed and why', async () => {
+		const user = userEvent.setup();
+		render(
+			<GenerateButton
+				{ ...defaultProps }
+				module="posts"
+				results={ {
+					...results,
+					failed: 3,
+					errors: [
+						{ code: 'empty_content', message: 'Content is empty.' },
+						{ code: 'empty_content', message: 'Content is empty.' },
+						{
+							code: 'db_insert_error',
+							message: 'Could not insert.',
+						},
+					],
+				} }
+			/>
+		);
+
+		const status = screen.getByRole( 'status' );
+		expect( status ).toHaveAttribute( 'data-status', 'partial' );
+		expect( status ).toHaveTextContent( '2 posts generated' );
+		expect( status ).toHaveTextContent(
+			'3 failed, first error: Content is empty.'
+		);
+
+		await user.click(
+			within( status ).getByRole( 'button', { name: /view details/i } )
+		);
+		const dialog = await screen.findByRole( 'dialog' );
+		expect( dialog ).toHaveTextContent( '3 items failed' );
+		expect( dialog ).toHaveTextContent(
+			'Content is empty.empty_content× 2'
+		);
+		expect( dialog ).toHaveTextContent(
+			'Could not insert.db_insert_error'
+		);
+	} );
+
 	it( 'uses the singular noun for one item', () => {
 		render(
 			<GenerateButton
@@ -208,6 +251,60 @@ describe( 'GenerateButton', () => {
 			within( dialog ).getByText( 'rest_forbidden' )
 		).toBeInTheDocument();
 		expect( within( dialog ).getByText( '403' ) ).toBeInTheDocument();
+	} );
+
+	it( 'lists the items that failed in earlier batches when a later batch errors', async () => {
+		const user = userEvent.setup();
+		render(
+			<GenerateButton
+				{ ...defaultProps }
+				module="posts"
+				error="Generation stopped by an error: Provider exploded."
+				errorDetails={ {
+					message:
+						'Generation stopped by an error: Provider exploded.',
+					code: 'fakerpress_generation_failed',
+					status: 500,
+					request: { offset: 5 },
+					response: { code: 'fakerpress_generation_failed' },
+					batches: [
+						{
+							generated: 3,
+							time: 0.4,
+							request: { offset: 0 },
+							response: {
+								success: true,
+								data: {
+									generated: 3,
+									failed: 2,
+									errors: [
+										{
+											code: 'db_insert_error',
+											message:
+												'Could not insert post into the database.',
+										},
+										{
+											code: 'db_insert_error',
+											message:
+												'Could not insert post into the database.',
+										},
+									],
+								},
+							},
+						},
+					],
+					finishedAt: '2026-10-18T14:00:01.000Z',
+				} }
+			/>
+		);
+
+		await user.click( screen.getByRole( 'button', { name: /details/i } ) );
+		const dialog = screen.getByRole( 'dialog' );
+		expect( dialog ).toHaveTextContent( 'Generation failed' );
+		expect( dialog ).toHaveTextContent( '2 items failed' );
+		expect( dialog ).toHaveTextContent(
+			'Could not insert post into the database.db_insert_error× 2'
+		);
 	} );
 
 	it( 'dismisses the result', async () => {

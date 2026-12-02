@@ -8,8 +8,12 @@
 namespace FakerPress\Admin\View;
 
 use FakerPress\Admin\Menu;
+use FakerPress\Module\Factory as Module_Factory;
 use FakerPress\Plugin;
+use FakerPress\REST\Controller as REST_Controller;
 use FakerPress\Template;
+use FakerPress\Utils;
+use function FakerPress\get_available_locales;
 use function FakerPress\get_request_var;
 use function FakerPress\is_post_request;
 use function FakerPress\make;
@@ -146,7 +150,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 			$view = make( Factory::class )->get_current_view();
 
 			// Only do anything in case we are in a diff view from the current one.
-			if ( $view::get_slug() !== static::get_slug() ) {
+			if ( $view && $view::get_slug() !== static::get_slug() ) {
 				return $view->render_view();
 			}
 		}
@@ -201,7 +205,10 @@ abstract class Abstract_View extends Template implements Interface_View {
 				'requestNonce' => wp_create_nonce( static::get_request_nonce_action() ),
 				'ajaxUrl'      => admin_url( 'admin-ajax.php' ),
 				'ajaxNonces'   => $this->get_ajax_nonces(),
-				'data'         => $this->get_page_data(),
+				'data'         => array_merge(
+					[ 'locales' => get_available_locales() ],
+					$this->get_page_data()
+				),
 			] 
 		);
 	}
@@ -249,7 +256,47 @@ abstract class Abstract_View extends Template implements Interface_View {
 	}
 
 	/**
+	 * Gets how many items the posted request asks for, from its `qty` range.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return int The quantity, 0 when the request has none.
+	 */
+	protected function get_request_qty(): int {
+		return make( Utils::class )->get_qty_from_range( get_request_var( [ Plugin::$slug, 'qty' ] ) );
+	}
+
+	/**
+	 * Whether the current user may generate this view's items.
+	 *
+	 * Mirrors the REST generate endpoint: the endpoint's capability and the module's both apply.
+	 * Views with no matching endpoint or module are not limited here.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return bool
+	 */
+	protected function current_user_can_generate(): bool {
+		foreach ( make( REST_Controller::class )->get_endpoints() as $endpoint ) {
+			if ( $endpoint->get_base_route() !== '/' . static::get_slug() ) {
+				continue;
+			}
+
+			$permission = $endpoint->get_permission_required();
+			if ( $permission !== null && ! current_user_can( $permission ) ) {
+				return false;
+			}
+		}
+
+		$module = make( Module_Factory::class )->get( static::get_slug() );
+
+		return ! $module || current_user_can( $module::get_permission_required() );
+	}
+
+	/**
 	 * @inheritDoc
+	 *
+	 * @since 0.11.0 Also requires the capabilities the matching REST generate endpoint requires.
 	 */
 	public function parse_request() {
 		// When dealing with a GET request return true since a nonce check is not required.
@@ -261,6 +308,6 @@ abstract class Abstract_View extends Template implements Interface_View {
 			return false;
 		}
 
-		return true;
+		return $this->current_user_can_generate();
 	}
 }

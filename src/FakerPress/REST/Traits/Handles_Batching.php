@@ -32,6 +32,14 @@ trait Handles_Batching {
 	 * @return array Array containing quantity, offset, total, and is_capped.
 	 */
 	protected function calculate_batched_quantity( $params, $module ) {
+		// Apply the requested locale before any get_faker() call below, so the
+		// generator is built with the right locale on first instantiation. parse_request()
+		// sets it again later, but that runs after this method may have already cached
+		// an en_US faker via numberBetween() for a qty range.
+		if ( isset( $params['locale'] ) ) {
+			$module->set_locale( $params['locale'] );
+		}
+
 		$allowed = $module->get_amount_allowed();
 		$offset  = absint( $params['offset'] ?? 0 );
 		$total   = absint( $params['total'] ?? 0 );
@@ -76,22 +84,100 @@ trait Handles_Batching {
 	}
 
 	/**
+	 * Runs the module for one batch.
+	 *
+	 * Term and comment counts are deferred while the batch runs and updated once at the end. An exception
+	 * thrown while generating becomes a WP_Error here, so the module keeps throwing for other callers.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param \FakerPress\Module\Abstract_Module $module   The module to run.
+	 * @param int                                $quantity How many items to generate in this batch.
+	 * @param array                              $params   Request parameters for the module.
+	 *
+	 * @return array|\WP_Error IDs of the generated items, or the error that stopped the batch.
+	 */
+	protected function run_batched_generation( \FakerPress\Module\Abstract_Module $module, int $quantity, array $params ): array|\WP_Error {
+		// Every module defines parse_request(), but with its own signature, so it isn't on the base class.
+		if ( ! method_exists( $module, 'parse_request' ) ) {
+			return new \WP_Error( 'fakerpress_module_cannot_generate', __( 'This module cannot generate items.', 'fakerpress' ), [ 'status' => 500 ] );
+		}
+
+		$terms_were_deferred    = wp_defer_term_counting();
+		$comments_were_deferred = wp_defer_comment_counting();
+
+		wp_defer_term_counting( true );
+		wp_defer_comment_counting( true );
+
+		try {
+			return $module->parse_request( $quantity, $params );
+		} catch ( \Throwable $exception ) {
+			return new \WP_Error(
+				'fakerpress_generation_failed',
+				sprintf(
+					/* translators: %s: Message of the error that stopped the generation. */
+					__( 'Generation stopped by an error: %s', 'fakerpress' ),
+					$exception->getMessage()
+				),
+				[ 'status' => 500 ]
+			);
+		} finally {
+			// Turning deferral off updates the counts queued during the batch.
+			if ( ! $terms_were_deferred ) {
+				wp_defer_term_counting( false );
+			}
+			if ( ! $comments_were_deferred ) {
+				wp_defer_comment_counting( false );
+			}
+		}
+	}
+
+	/**
+	 * Gets the errors of the items that failed to save in the last batch.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param \FakerPress\Module\Abstract_Module $module The module that ran the batch.
+	 *
+	 * @return array[] One `code` and `message` per failed item.
+	 */
+	protected function get_batched_errors( \FakerPress\Module\Abstract_Module $module ): array {
+		$errors = $module->get_errors();
+
+		return array_values(
+			array_map(
+				static function ( $error ) {
+					return [
+						'code'    => (string) $error->get_error_code(),
+						'message' => $error->get_error_message(),
+					];
+				},
+				array_filter( $errors, 'is_wp_error' )
+			)
+		);
+	}
+
+	/**
 	 * Build batched response data.
 	 *
 	 * @since 0.9.0
 	 * @since 0.10.0 Adds `items` and `list_url` when the item type is given.
+	 * @since 0.11.0 Adds `failed` and `errors` for the items that failed to save.
 	 *
 	 * @param array       $results         The generation results.
 	 * @param array       $batch_info      Batching information from calculate_batched_quantity.
 	 * @param array       $formatted_links Formatted links for the generated items.
 	 * @param float       $generation_time Time taken for generation.
 	 * @param string|null $item_type       Type of item (post, user, term, comment or attachment), to describe each one.
+	 * @param array[]     $errors          Failed items from get_batched_errors().
 	 *
 	 * @return array
 	 */
-	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null ) {
+	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [] ) {
 		$response_data = [
 			'generated' => count( $results ),
+			'failed'    => count( $errors ),
+			'errors'    => $errors,
 			'ids'       => $results,
 			'links'     => $formatted_links,
 			'time'      => round( $generation_time, 3 ),
@@ -116,14 +202,16 @@ trait Handles_Batching {
 	 * Format success message with batching information.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.0 Adds how many items failed and why.
 	 *
-	 * @param int    $generated_count Number of items generated in this batch.
-	 * @param string $item_type       Type of items (posts, users, etc.).
-	 * @param array  $batch_info      Batching information.
+	 * @param int     $generated_count Number of items generated in this batch.
+	 * @param string  $item_type       Type of items (posts, users, etc.).
+	 * @param array   $batch_info      Batching information.
+	 * @param array[] $errors          Failed items from get_batched_errors().
 	 *
 	 * @return string
 	 */
-	protected function format_batched_success_message( $generated_count, $item_type, $batch_info ) {
+	protected function format_batched_success_message( $generated_count, $item_type, $batch_info, $errors = [] ) {
 		$message = sprintf(
 			/* translators: 1: Number of items generated, 2: Item type label (singular or plural). */
 			__( 'Successfully generated %1$d %2$s.', 'fakerpress' ),
@@ -139,6 +227,15 @@ trait Handles_Batching {
 				__( '(Batch %1$d of %2$d total)', 'fakerpress' ),
 				$current_total,
 				$batch_info['total']
+			);
+		}
+
+		if ( $errors ) {
+			$message .= ' ' . sprintf(
+				/* translators: 1: Number of items that failed, 2: Error message of the first failed item. */
+				_n( '%1$d failed: %2$s', '%1$d failed, first error: %2$s', count( $errors ), 'fakerpress' ),
+				count( $errors ),
+				$errors[0]['message']
 			);
 		}
 

@@ -86,7 +86,8 @@ class Comments extends Abstract_Endpoint {
 			return $this->error_response(
 				$validation->get_error_message(),
 				$validation->get_error_code(),
-				400
+				400,
+				$validation->get_error_data()
 			);
 		}
 
@@ -133,7 +134,8 @@ class Comments extends Abstract_Endpoint {
 		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the comments.
-		$results = $module->parse_request( $batch_info['quantity'], $params );
+		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params );
+		$errors  = $this->get_batched_errors( $module );
 
 		$end_time = microtime( true );
 
@@ -142,14 +144,7 @@ class Comments extends Abstract_Endpoint {
 			return $this->error_response(
 				$results->get_error_message(),
 				$results->get_error_code(),
-				400
-			);
-		}
-		if ( is_string( $results ) ) {
-			return $this->error_response(
-				$results,
-				'generation_failed',
-				400
+				$results->get_error_data()['status'] ?? 400
 			);
 		}
 
@@ -162,18 +157,19 @@ class Comments extends Abstract_Endpoint {
 			$batch_info,
 			$formatted_links,
 			$end_time - $start_time,
-			'comment'
+			'comment',
+			$errors
 		);
 
 		$message = $this->format_batched_success_message(
 			count( $results ),
 			'comment',
-			$batch_info
+			$batch_info,
+			$errors
 		);
 
 		return $this->success_response( $response_data, $message );
 	}
-
 
 
 	/**
@@ -190,8 +186,9 @@ class Comments extends Abstract_Endpoint {
 					'description'       => __( 'Number of comments to generate.', 'fakerpress' ),
 					'type'              => 'integer',
 					'minimum'           => 1,
-					'maximum'           => 1000,
 					'default'           => null,
+					// absint() alone would turn -5 or "5abc" into a valid count; validate the raw value first.
+					'validate_callback' => 'rest_validate_request_arg',
 					'sanitize_callback' => function ( $value ) {
 						return null === $value ? null : absint( $value );
 					},
@@ -217,6 +214,9 @@ class Comments extends Abstract_Endpoint {
 						'type' => 'integer',
 					],
 				],
+				'type'           => $this->get_list_arg( __( 'Comment types to sample from. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'post_types'     => $this->get_list_arg( __( 'Post types whose posts receive the comments. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
+				'html_tags'      => $this->get_list_arg( __( 'HTML tags to use in the content when use_html is on. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
 				'comment_status' => [
 					'description' => __( 'Comment status for generated comments.', 'fakerpress' ),
 					'type'        => 'string',
@@ -228,19 +228,9 @@ class Comments extends Abstract_Endpoint {
 					'type'        => 'object',
 				],
 			],
-			$this->get_batching_args()
+			$this->get_batching_args(),
+			$this->get_locale_args()
 		);
-	}
-
-	/**
-	 * Get the schema for request parameters.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @return array
-	 */
-	public function get_request_schema() {
-		return [];
 	}
 
 	/**
@@ -257,7 +247,7 @@ class Comments extends Abstract_Endpoint {
 				'success' => [
 					'type'        => 'boolean',
 					'description' => __( 'Indicates if the generation was successful.', 'fakerpress' ),
-					'example'     => true,
+					'examples'    => [ true ],
 				],
 				'data'    => [
 					'$ref' => '#/components/schemas/GenerationResult',
@@ -265,7 +255,7 @@ class Comments extends Abstract_Endpoint {
 				'message' => [
 					'type'        => 'string',
 					'description' => __( 'Success message.', 'fakerpress' ),
-					'example'     => __( 'Successfully generated 10 comments.', 'fakerpress' ),
+					'examples'    => [ __( 'Successfully generated 10 comments.', 'fakerpress' ) ],
 				],
 			],
 			'required'   => [ 'success', 'data' ],

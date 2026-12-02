@@ -17,6 +17,10 @@ describe( 'AttachmentsPage', () => {
 				image_providers: [
 					{ value: 'placeholder', label: 'Placehold.co' },
 				],
+				locales: {
+					en_US: 'English (United States)',
+					fr_FR: 'French (France)',
+				},
 			},
 		};
 	} );
@@ -25,6 +29,7 @@ describe( 'AttachmentsPage', () => {
 		render( <AttachmentsPage /> );
 
 		expect( screen.getByText( 'Quantity' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Locale' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Width' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Height' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Aspect Ratio' ) ).toBeInTheDocument();

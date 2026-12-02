@@ -201,7 +201,8 @@ class Terms extends Abstract_Endpoint {
 			return $this->error_response(
 				$validation->get_error_message(),
 				$validation->get_error_code(),
-				400
+				400,
+				$validation->get_error_data()
 			);
 		}
 
@@ -216,10 +217,7 @@ class Terms extends Abstract_Endpoint {
 		// `category`. See https://github.com/bordoni/fakerpress/issues/218.
 		$taxonomies_value = $params['taxonomies'] ?? $params['taxonomy'] ?? null;
 		if ( null !== $taxonomies_value ) {
-			if ( is_array( $taxonomies_value ) ) {
-				$taxonomies_value = implode( ',', array_map( 'sanitize_key', array_map( 'strval', $taxonomies_value ) ) );
-			}
-			$params['taxonomies'] = sanitize_text_field( (string) $taxonomies_value );
+			$params['taxonomies'] = implode( ',', array_map( 'sanitize_key', explode( ',', (string) $taxonomies_value ) ) );
 			unset( $params['taxonomy'] );
 		}
 
@@ -251,12 +249,13 @@ class Terms extends Abstract_Endpoint {
 		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the terms.
-		$results = $module->parse_request( $batch_info['quantity'], $params );
+		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params );
+		$errors  = $this->get_batched_errors( $module );
 
 		$end_time = microtime( true );
 
-		// Handle empty results.
-		if ( empty( $results ) ) {
+		// Handle empty results; failed items are reported in the response instead.
+		if ( empty( $results ) && empty( $errors ) ) {
 			return $this->error_response(
 				__( 'Failed to generate terms. No results were returned.', 'fakerpress' ),
 				'generation_failed',
@@ -269,7 +268,7 @@ class Terms extends Abstract_Endpoint {
 			return $this->error_response(
 				$results->get_error_message(),
 				$results->get_error_code(),
-				400
+				$results->get_error_data()['status'] ?? 400
 			);
 		}
 
@@ -282,18 +281,19 @@ class Terms extends Abstract_Endpoint {
 			$batch_info,
 			$formatted_links,
 			$end_time - $start_time,
-			'term'
+			'term',
+			$errors
 		);
 
 		$message = $this->format_batched_success_message(
 			count( $results ),
 			'term',
-			$batch_info
+			$batch_info,
+			$errors
 		);
 
 		return $this->success_response( $response_data, $message );
 	}
-
 
 
 	/**
@@ -310,8 +310,9 @@ class Terms extends Abstract_Endpoint {
 					'description'       => __( 'Number of terms to generate.', 'fakerpress' ),
 					'type'              => 'integer',
 					'minimum'           => 1,
-					'maximum'           => 1000,
 					'default'           => null,
+					// absint() alone would turn -5 or "5abc" into a valid count; validate the raw value first.
+					'validate_callback' => 'rest_validate_request_arg',
 					'sanitize_callback' => function ( $value ) {
 						return null === $value ? null : absint( $value );
 					},
@@ -330,13 +331,7 @@ class Terms extends Abstract_Endpoint {
 						],
 					],
 				],
-				'taxonomies' => [
-					'description' => __( 'Taxonomies to generate terms for. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ),
-					'type'        => [ 'array', 'string' ],
-					'items'       => [
-						'type' => 'string',
-					],
-				],
+				'taxonomies' => $this->get_list_arg( __( 'Taxonomies to generate terms for. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
 				'taxonomy'   => [
 					'description' => __( 'Deprecated singular alias for taxonomies — accepts a single taxonomy slug.', 'fakerpress' ),
 					'type'        => 'string',
@@ -346,19 +341,9 @@ class Terms extends Abstract_Endpoint {
 					'type'        => 'object',
 				],
 			],
-			$this->get_batching_args()
+			$this->get_batching_args(),
+			$this->get_locale_args()
 		);
-	}
-
-	/**
-	 * Get the schema for request parameters.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @return array
-	 */
-	public function get_request_schema() {
-		return [];
 	}
 
 	/**
@@ -375,7 +360,7 @@ class Terms extends Abstract_Endpoint {
 				'success' => [
 					'type'        => 'boolean',
 					'description' => __( 'Indicates if the generation was successful.', 'fakerpress' ),
-					'example'     => true,
+					'examples'    => [ true ],
 				],
 				'data'    => [
 					'$ref' => '#/components/schemas/GenerationResult',
@@ -383,7 +368,7 @@ class Terms extends Abstract_Endpoint {
 				'message' => [
 					'type'        => 'string',
 					'description' => __( 'Success message.', 'fakerpress' ),
-					'example'     => __( 'Successfully generated 10 terms.', 'fakerpress' ),
+					'examples'    => [ __( 'Successfully generated 10 terms.', 'fakerpress' ) ],
 				],
 			],
 			'required'   => [ 'success', 'data' ],

@@ -19,102 +19,6 @@ parameters:
 			path: fakerpress.php
 
 		-
-			message: '#^Anonymous function has an unused use \$menu\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/FakerPress/Admin/Menu.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\Attachment_View\:\:parse_request\(\) should return bool but empty return statement found\.$#'
-			identifier: return.empty
-			count: 1
-			path: src/FakerPress/Admin/View/Attachment_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\Attachment_View\:\:parse_request\(\) should return bool but return statement is missing\.$#'
-			identifier: return.missing
-			count: 1
-			path: src/FakerPress/Admin/View/Attachment_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\Attachment_View\:\:parse_request\(\) should return bool but returns object\.$#'
-			identifier: return.type
-			count: 1
-			path: src/FakerPress/Admin/View/Attachment_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\Comment_View\:\:parse_request\(\) should return bool but empty return statement found\.$#'
-			identifier: return.empty
-			count: 1
-			path: src/FakerPress/Admin/View/Comment_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\Comment_View\:\:parse_request\(\) should return bool but return statement is missing\.$#'
-			identifier: return.missing
-			count: 1
-			path: src/FakerPress/Admin/View/Comment_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\Comment_View\:\:parse_request\(\) should return bool but returns object\.$#'
-			identifier: return.type
-			count: 1
-			path: src/FakerPress/Admin/View/Comment_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\Post_View\:\:parse_request\(\) should return bool but empty return statement found\.$#'
-			identifier: return.empty
-			count: 1
-			path: src/FakerPress/Admin/View/Post_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\Post_View\:\:parse_request\(\) should return bool but return statement is missing\.$#'
-			identifier: return.missing
-			count: 1
-			path: src/FakerPress/Admin/View/Post_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\Post_View\:\:parse_request\(\) should return bool but returns object\.$#'
-			identifier: return.type
-			count: 1
-			path: src/FakerPress/Admin/View/Post_View.php
-
-		-
-			message: '#^Call to function is_string\(\) with array will always evaluate to false\.$#'
-			identifier: function.impossibleType
-			count: 1
-			path: src/FakerPress/Admin/View/Term_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\Term_View\:\:parse_request\(\) should return bool but empty return statement found\.$#'
-			identifier: return.empty
-			count: 1
-			path: src/FakerPress/Admin/View/Term_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\Term_View\:\:parse_request\(\) should return bool but returns object\.$#'
-			identifier: return.type
-			count: 2
-			path: src/FakerPress/Admin/View/Term_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\User_View\:\:parse_request\(\) should return bool but empty return statement found\.$#'
-			identifier: return.empty
-			count: 1
-			path: src/FakerPress/Admin/View/User_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\User_View\:\:parse_request\(\) should return bool but return statement is missing\.$#'
-			identifier: return.missing
-			count: 1
-			path: src/FakerPress/Admin/View/User_View.php
-
-		-
-			message: '#^Method FakerPress\\Admin\\View\\User_View\:\:parse_request\(\) should return bool but returns object\.$#'
-			identifier: return.type
-			count: 1
-			path: src/FakerPress/Admin/View/User_View.php
-
-		-
 			message: '#^Action callback returns object\|void but should not return anything\.$#'
 			identifier: return.void
 			count: 3
@@ -199,12 +103,6 @@ parameters:
 			path: src/FakerPress/Module/Comment.php
 
 		-
-			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(bool\|int\|WP_Error\)\: bool\)\|null, ''absint'' given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/FakerPress/Module/Comment.php
-
-		-
 			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:set_meta_object\(\)\.$#'
 			identifier: method.notFound
 			count: 1
@@ -217,20 +115,8 @@ parameters:
 			path: src/FakerPress/Module/Post.php
 
 		-
-			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(bool\|int\|WP_Error\)\: bool\)\|null, ''absint'' given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/FakerPress/Module/Post.php
-
-		-
 			message: '#^Call to function is_numeric\(\) with int\<min, \-1\>\|int\<1, max\> will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/FakerPress/Module/Term.php
-
-		-
-			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(bool\|int\|WP_Error\)\: bool\)\|null, ''absint'' given\.$#'
-			identifier: argument.type
 			count: 1
 			path: src/FakerPress/Module/Term.php
 
@@ -243,12 +129,6 @@ parameters:
 		-
 			message: '#^Call to function is_numeric\(\) with int\<min, \-1\>\|int\<1, max\> will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/FakerPress/Module/User.php
-
-		-
-			message: '#^Parameter \#2 \$callback of function array_filter expects \(callable\(bool\|int\|WP_Error\)\: bool\)\|null, ''absint'' given\.$#'
-			identifier: argument.type
 			count: 1
 			path: src/FakerPress/Module/User.php
 
@@ -421,12 +301,6 @@ parameters:
 			path: src/FakerPress/REST/Abstract_Endpoint.php
 
 		-
-			message: '#^Offset ''example'' on array\{\}\|array\{type\?\: mixed, description\?\: mixed, default\?\: mixed, enum\?\: mixed, minimum\?\: mixed, maximum\?\: mixed, items\?\: mixed, properties\?\: mixed, \.\.\.\} in isset\(\) does not exist\.$#'
-			identifier: isset.offset
-			count: 1
-			path: src/FakerPress/REST/Abstract_Endpoint.php
-
-		-
 			message: '#^Parameter \#2 \$param_name of method FakerPress\\REST\\Abstract_Endpoint\:\:sanitize_array_parameter\(\) expects string, null given\.$#'
 			identifier: argument.type
 			count: 1
@@ -465,12 +339,6 @@ parameters:
 		-
 			message: '#^Strict comparison using \!\=\= between true and true will always evaluate to false\.$#'
 			identifier: notIdentical.alwaysFalse
-			count: 1
-			path: src/FakerPress/Utils.php
-
-		-
-			message: '#^Variable \$code might not be defined\.$#'
-			identifier: variable.undefined
 			count: 1
 			path: src/FakerPress/Utils.php
 

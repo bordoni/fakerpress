@@ -11,6 +11,7 @@ use FakerPress\Provider\Image\Placeholder;
 use FakerPress\Provider\Image\LoremPicsum;
 use WP_Error;
 use FakerPress;
+use function FakerPress\get;
 
 /**
  * Generates attachments: builds image URLs for Placehold.co or Lorem Picsum, sideloads them into the media library,
@@ -77,7 +78,9 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
-	 * Fetches the IDs of every attachment flagged as created by FakerPress.
+	 * Fetches the IDs of every attachment flagged as created by FakerPress, trashed ones included.
+	 *
+	 * @since 0.11.0 Lists trashed attachments too, so erasing removes them and their files.
 	 *
 	 * @param array $args WP_Query arguments that override the defaults.
 	 *
@@ -86,7 +89,7 @@ class Attachment extends Abstract_Module {
 	public static function fetch( array $args = [] ): array {
 		$defaults = [
 			'post_type'      => 'attachment',
-			'post_status'    => 'any',
+			'post_status'    => [ 'any', 'trash' ],
 			'nopaging'       => true, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging.nopaging_nopaging -- Callers need every generated item, not one page (bulk delete, reuse of generated images).
 			'posts_per_page' => -1,
 			'fields'         => 'ids',
@@ -106,14 +109,72 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
-	 * Not implemented for attachments yet.
+	 * Whether FakerPress generated an attachment, which the flag alone does not prove, see `Post::is_generated()`.
 	 *
-	 * @param mixed $item Unused.
+	 * Generated attachments also have the URL they were downloaded from, since 0.5.0.
 	 *
-	 * @return void
+	 * @since 0.11.0
+	 *
+	 * @param \WP_Post $attachment Attachment.
+	 *
+	 * @return bool
+	 */
+	public static function is_generated( \WP_Post $attachment ): bool {
+		if ( ! get_post_meta( $attachment->ID, static::get_flag(), true ) ) {
+			return false;
+		}
+
+		// Releases before 0.9.0 misspelled the key.
+		return get_post_meta( $attachment->ID, static::$meta_key_original_url, true )
+			|| get_post_meta( $attachment->ID, '_fakerpress_orginal_url', true );
+	}
+
+	/**
+	 * Permanently deletes an attachment, or a list of attachments, created by FakerPress, files included.
+	 *
+	 * Attachments FakerPress did not generate are left alone, see `is_generated()`, and so are generated ones
+	 * that have comments FakerPress did not create, because deleting an attachment deletes all of its comments.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param int|\WP_Post|array $item Attachment ID, attachment post, or a list of either.
+	 *
+	 * @return array|\WP_Post|false|null Results keyed by attachment ID for a list, otherwise the `wp_delete_attachment()` result, or false when the attachment is missing, not generated, or has comments FakerPress did not create.
 	 */
 	public static function delete( $item ) {
-		// TODO: Implement delete() method.
+		if ( is_array( $item ) ) {
+			$deleted = [];
+
+			foreach ( $item as $id ) {
+				$id = $id instanceof \WP_Post ? $id->ID : $id;
+
+				if ( ! is_numeric( $id ) ) {
+					continue;
+				}
+
+				$deleted[ $id ] = static::delete( $id );
+			}
+
+			return $deleted;
+		}
+
+		if ( is_numeric( $item ) ) {
+			$item = \WP_Post::get_instance( $item );
+		}
+
+		if ( ! $item instanceof \WP_Post || $item->post_type !== 'attachment' ) {
+			return false;
+		}
+
+		if ( ! static::is_generated( $item ) ) {
+			return false;
+		}
+
+		if ( Comment::has_unflagged( $item->ID ) ) {
+			return false;
+		}
+
+		return wp_delete_attachment( $item->ID, true );
 	}
 
 	/**
@@ -316,6 +377,10 @@ class Attachment extends Abstract_Module {
 
 		$attachment_id = $this->handle_download( $data['attachment_url'] );
 
+		if ( is_wp_error( $attachment_id ) ) {
+			return $attachment_id;
+		}
+
 		// Flag the Object as FakerPress.
 		update_post_meta( $attachment_id, static::get_flag(), 1 );
 
@@ -358,11 +423,17 @@ class Attachment extends Abstract_Module {
 	 * @param int   $qty     Number of attachments to generate, at least one is always generated.
 	 * @param array $request The request data: provider, width, height, aspect_ratio, author, post_parent, interval_date, generate_* flags and meta.
 	 *
+	 * @since 0.11.0 Attachments that fail to download or save are left out and their errors kept, see `get_errors()`.
+	 *
 	 * @return int[] IDs of the created attachments.
 	 */
 	public function parse_request( $qty, $request = [] ) {
+		$this->errors = [];
+
 		// The quantity is already calculated by the REST endpoint or passed directly
 		// We should use the $qty parameter, not recalculate from request.
+
+		$this->set_locale( get( $request, 'locale', null ) );
 
 		// Process date range.
 		if ( isset( $request['interval_date'] ) ) {
@@ -393,17 +464,18 @@ class Attachment extends Abstract_Module {
 			'max' => 1200,
 		];
 		if ( isset( $request['width'] ) && is_array( $request['width'] ) ) {
+			// A range with one bound is that exact size.
 			$width = [
-				'min' => absint( $request['width']['min'] ),
-				'max' => absint( $request['width']['max'] ),
+				'min' => absint( $request['width']['min'] ?? $request['width']['max'] ?? 200 ),
+				'max' => absint( $request['width']['max'] ?? $request['width']['min'] ?? 1200 ),
 			];
 		}
 
 		// Process height range.
 		$height = null;
 		if ( isset( $request['height'] ) && is_array( $request['height'] ) ) {
-			$min_height = absint( $request['height']['min'] );
-			$max_height = absint( $request['height']['max'] );
+			$min_height = absint( $request['height']['min'] ?? $request['height']['max'] ?? 0 );
+			$max_height = absint( $request['height']['max'] ?? $request['height']['min'] ?? 0 );
 			
 			// Only set height if at least one value is non-zero.
 			if ( $min_height > 0 || $max_height > 0 ) {
@@ -451,31 +523,35 @@ class Attachment extends Abstract_Module {
 		// Generate attachments.
 		for ( $i = 0; $i < $quantity; $i++ ) {
 			$attachment_data = $this->generate_attachment_data( $request );
-			
-			if ( ! empty( $attachment_data['attachment_url'] ) ) {
-				// Handle the download and creation of the attachment.
-				$attachment_id = $this->handle_download( $attachment_data['attachment_url'], $attachment_data['post_parent'] ?? 0 );
-				
-				if ( is_wp_error( $attachment_id ) ) {
-					// Log the error for debugging.
-					if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-						error_log( 'FakerPress Attachment Error: ' . $attachment_id->get_error_message() . ' for URL: ' . $attachment_data['attachment_url'] ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Logs skipped downloads, only when WP_DEBUG is on.
-					}
-					continue;
+
+			if ( empty( $attachment_data['attachment_url'] ) ) {
+				$this->errors[] = new WP_Error( 'fakerpress_attachment_no_url', __( 'The image provider did not return an image URL.', 'fakerpress' ) );
+				continue;
+			}
+
+			// Handle the download and creation of the attachment.
+			$attachment_id = $this->handle_download( $attachment_data['attachment_url'], $attachment_data['post_parent'] ?? 0 );
+
+			if ( is_wp_error( $attachment_id ) ) {
+				// Log the error for debugging.
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( 'FakerPress Attachment Error: ' . $attachment_id->get_error_message() . ' for URL: ' . $attachment_data['attachment_url'] ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Logs skipped downloads, only when WP_DEBUG is on.
 				}
-				
-				if ( $attachment_id ) {
-					// Flag the Object as FakerPress.
-					update_post_meta( $attachment_id, static::get_flag(), 1 );
-					
-					// Add the Original URL to the meta of the attachment.
-					update_post_meta( $attachment_id, static::$meta_key_original_url, $attachment_data['attachment_url'] );
-					
-					// Update additional fields.
-					$this->update_attachment_fields( $attachment_id, $attachment_data, $request );
-					
-					$results[] = $attachment_id;
-				}
+				$this->errors[] = $attachment_id;
+				continue;
+			}
+
+			if ( $attachment_id ) {
+				// Flag the Object as FakerPress.
+				update_post_meta( $attachment_id, static::get_flag(), 1 );
+
+				// Add the Original URL to the meta of the attachment.
+				update_post_meta( $attachment_id, static::$meta_key_original_url, $attachment_data['attachment_url'] );
+
+				// Update additional fields.
+				$this->update_attachment_fields( $attachment_id, $attachment_data, $request );
+
+				$results[] = $attachment_id;
 			}
 		}
 
@@ -646,7 +722,7 @@ class Attachment extends Abstract_Module {
 				$weight         = absint( $meta['weight'] ?? 100 );
 				$meta['weight'] = $weight > 0 ? $weight : 100;
 
-				FakerPress\make( Meta::class )->object( $attachment_id )->with( $type, $name, $meta )->generate()->save();
+				FakerPress\make( Meta::class )->set_locale( $this->get_locale() )->object( $attachment_id )->with( $type, $name, $meta )->generate()->save();
 			}
 		}
 	}
@@ -668,9 +744,10 @@ class Attachment extends Abstract_Module {
 
 		if ( is_array( $dimension ) || is_object( $dimension ) ) {
 			$dimension = (array) $dimension;
-			$min       = isset( $dimension['min'] ) ? absint( $dimension['min'] ) : $fallback;
-			$max       = isset( $dimension['max'] ) ? absint( $dimension['max'] ) : $min;
-			
+			// A range with one bound is that exact size.
+			$min = absint( $dimension['min'] ?? $dimension['max'] ?? $fallback );
+			$max = absint( $dimension['max'] ?? $min );
+
 			return $this->get_faker()->numberBetween( $min, $max );
 		}
 

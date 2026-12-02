@@ -50,7 +50,9 @@ class Comment extends Abstract_Module {
 	}
 
 	/**
-	 * Fetches the IDs of every comment flagged as created by FakerPress.
+	 * Fetches the IDs of every comment flagged as created by FakerPress, in any status (spam and trash included).
+	 *
+	 * @since 0.11.0 Lists spam and trashed comments too.
 	 *
 	 * @param array $args WP_Comment_Query arguments that override the defaults.
 	 *
@@ -58,6 +60,7 @@ class Comment extends Abstract_Module {
 	 */
 	public static function fetch( array $args = [] ): array {
 		$defaults = [
+			'status'     => 'any',
 			'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Lists every item FakerPress generated, found by its flag meta (bulk delete, reuse of generated images).
 				[
 					'key'   => static::get_flag(),
@@ -78,6 +81,36 @@ class Comment extends Abstract_Module {
 		}
 
 		return $comments;
+	}
+
+	/**
+	 * Whether a post has comments without the FakerPress flag, in any status and of any type.
+	 *
+	 * Deleting a post deletes all of its comments, so posts and attachments with such comments are not erased.
+	 * Comments generated before 0.9.0 have no comment flag, so they count as comments people wrote.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param int $post_id Post or attachment ID.
+	 *
+	 * @return bool
+	 */
+	public static function has_unflagged( int $post_id ): bool {
+		global $wpdb;
+
+		// The query wp_delete_post() uses: get_comments() can be filtered, and would miss comments that get deleted anyway.
+		$comment_ids = $wpdb->get_col( $wpdb->prepare( "SELECT comment_ID FROM {$wpdb->comments} WHERE comment_post_ID = %d", $post_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Has to match what is in the table right before deleting.
+
+		update_meta_cache( 'comment', $comment_ids );
+
+		// Same flag check as delete(), so a comment it would keep is never lost with its post.
+		foreach ( $comment_ids as $comment_id ) {
+			if ( ! get_comment_meta( $comment_id, static::get_flag(), true ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -130,13 +163,23 @@ class Comment extends Abstract_Module {
 	 * @param array           $data     Generated comment fields for `wp_insert_comment()`.
 	 * @param Abstract_Module $module   Module being saved.
 	 *
-	 * @return int|false The new comment ID, or false when the insert failed.
+	 * @since 0.11.0 Returns a WP_Error instead of false when the insert failed.
+	 *
+	 * @return int|WP_Error The new comment ID, or the error when the insert failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
+		global $wpdb;
+
+		// wpdb can fail an insert without flushing, so an older query's error would otherwise be reported.
+		$wpdb->flush();
 		$comment_id = wp_insert_comment( $data );
 
+		// wp_insert_comment() has no WP_Error mode, it only returns false when the database insert fails.
 		if ( ! is_numeric( $comment_id ) ) {
-			return false;
+			return new WP_Error(
+				'fakerpress_comment_insert_failed',
+				$wpdb->last_error ? $wpdb->last_error : __( 'The comment could not be saved to the database.', 'fakerpress' )
+			);
 		}
 
 		// Flag the Object as FakerPress.
@@ -155,18 +198,24 @@ class Comment extends Abstract_Module {
 	 * @param int   $qty     The quantity of comments to generate.
 	 * @param array $request The request data.
 	 *
+	 * @since 0.11.0 Comments that fail to save are left out and their errors kept, see `get_errors()`.
+	 *
 	 * @return array|WP_Error IDs of the created comments, or a WP_Error when the quantity is below one.
 	 */
 	public function parse_request( int $qty, array $request = [] ) {
+		$this->errors = [];
+
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {
 			return new WP_Error( 'fakerpress_zero_comments', __( 'Zero is not a good number of comments to fake...', 'fakerpress' ) );
 		}
 
+		$this->set_locale( get( $request, 'locale', null ) );
+
 		$comment_content_size      = get( $request, 'content_size', [ 1, 5 ] );
 		$comment_content_use_html  = is_truthy( get( $request, 'use_html', 'off' ) );
-		$comment_content_html_tags = array_map( 'trim', explode( ',', get( $request, 'html_tags' ) ) );
-		$comment_type              = array_map( 'trim', explode( ',', get( $request, 'type' ) ) );
-		$post_types                = array_map( 'trim', explode( ',', get( $request, 'post_types' ) ) );
+		$comment_content_html_tags = array_map( 'trim', explode( ',', get( $request, 'html_tags', '' ) ) );
+		$comment_type              = array_map( 'trim', explode( ',', get( $request, 'type', '' ) ) );
+		$post_types                = array_map( 'trim', explode( ',', get( $request, 'post_types', '' ) ) );
 
 		$min_date = get( $request, [ 'interval_date', 'min' ] );
 		$max_date = get( $request, [ 'interval_date', 'max' ] );
@@ -203,6 +252,11 @@ class Comment extends Abstract_Module {
 
 			$comment_id = $this->generate()->save();
 
+			if ( is_wp_error( $comment_id ) ) {
+				$this->errors[] = $comment_id;
+				continue;
+			}
+
 			if ( $comment_id && is_numeric( $comment_id ) ) {
 				foreach ( $metas as $meta_index => $meta ) {
 					if ( ! isset( $meta['type'], $meta['name'] ) ) {
@@ -220,12 +274,12 @@ class Comment extends Abstract_Module {
 						$meta['weight'] = 100;
 					}
 
-					make( Meta::class )->object( $comment_id, 'comment' )->with( $type, $name, $meta )->generate()->save();
+					make( Meta::class )->set_locale( $this->get_locale() )->object( $comment_id, 'comment' )->with( $type, $name, $meta )->generate()->save();
 				}
 			}
 			$results[] = $comment_id;
 		}
-		$results = array_filter( $results, 'absint' );
+		$results = array_filter( $results );
 
 		return $results;
 	}

@@ -30,6 +30,7 @@ import {
 } from '../../lib/generate-labels';
 import type {
 	GenerateError,
+	GenerateItemError,
 	GenerateResult,
 	GeneratedItem,
 } from '../../lib/types';
@@ -128,6 +129,73 @@ function Stat( {
 				{ value }
 			</div>
 		</div>
+	);
+}
+
+/**
+ * The items that failed to save, with identical errors grouped and counted.
+ *
+ * @param props        Component props.
+ * @param props.errors One error per failed item.
+ */
+function FailedItems( { errors }: { errors: GenerateItemError[] } ) {
+	const grouped = useMemo( () => {
+		const groups = new Map<
+			string,
+			GenerateItemError & { count: number }
+		>();
+		for ( const error of errors ) {
+			const key = `${ error.code }\n${ error.message }`;
+			const group = groups.get( key );
+			if ( group ) {
+				group.count++;
+			} else {
+				groups.set( key, { ...error, count: 1 } );
+			}
+		}
+		return [ ...groups.values() ];
+	}, [ errors ] );
+
+	return (
+		<section className="fp:pt-4">
+			<h3 className="fp:text-sm fp:font-semibold">
+				{ sprintf(
+					/* translators: %d: Number of items that failed to save. */
+					_n(
+						'%d item failed',
+						'%d items failed',
+						errors.length,
+						'fakerpress'
+					),
+					errors.length
+				) }
+			</h3>
+			<ul className="fp:mt-2 fp:divide-y fp:divide-amber-700/15 fp:rounded-md fp:border fp:border-amber-700/25 fp:bg-amber-50 fp:text-amber-950">
+				{ grouped.map( ( group ) => (
+					<li
+						key={ `${ group.code }\n${ group.message }` }
+						className="fp:flex fp:items-start fp:gap-2 fp:px-3 fp:py-2 fp:text-sm"
+					>
+						<AlertTriangle className="fp:mt-0.5 fp:size-4 fp:shrink-0 fp:text-amber-700" />
+						<span className="fp:min-w-0 fp:flex-1 fp:break-words">
+							{ group.message }
+							<code className="fp:ml-2 fp:font-mono fp:text-xs fp:text-amber-900/70">
+								{ group.code }
+							</code>
+						</span>
+						{ group.count > 1 && (
+							<span className="fp:shrink-0 fp:font-medium fp:tabular-nums">
+								{ sprintf(
+									/* translators: %d: How many items failed with this error. */
+									__( '× %d', 'fakerpress' ),
+									group.count
+								) }
+							</span>
+						) }
+					</li>
+				) ) }
+			</ul>
+		</section>
 	);
 }
 
@@ -411,6 +479,17 @@ export function GenerateDetailsDialog( {
 		batches.reduce( ( sum, batch ) => sum + batch.time, 0 );
 	const finishedAt = results?.finishedAt ?? errorDetails?.finishedAt;
 	const ids = results?.ids ?? items.map( ( item ) => item.id );
+	const itemErrors =
+		results?.errors ??
+		batches.flatMap(
+			( batch ) =>
+				(
+					batch.response as {
+						data?: { errors?: GenerateItemError[] };
+					}
+				 )?.data?.errors ?? []
+		);
+	const partial = ! failed && itemErrors.length > 0;
 
 	return (
 		<Dialog open={ open } onOpenChange={ onOpenChange }>
@@ -419,12 +498,14 @@ export function GenerateDetailsDialog( {
 					<span
 						className={ cn(
 							'fp:flex fp:size-9 fp:shrink-0 fp:items-center fp:justify-center fp:rounded-full',
-							failed
-								? 'fp:bg-red-100 fp:text-red-700'
-								: 'fp:bg-emerald-100 fp:text-emerald-700'
+							failed && 'fp:bg-red-100 fp:text-red-700',
+							partial && 'fp:bg-amber-100 fp:text-amber-700',
+							! failed &&
+								! partial &&
+								'fp:bg-emerald-100 fp:text-emerald-700'
 						) }
 					>
-						{ failed ? (
+						{ failed || partial ? (
 							<AlertTriangle className="fp:size-4.5" />
 						) : (
 							<Check className="fp:size-4.5" strokeWidth={ 3 } />
@@ -491,6 +572,10 @@ export function GenerateDetailsDialog( {
 							) }
 						/>
 					</div>
+
+					{ itemErrors.length > 0 && (
+						<FailedItems errors={ itemErrors } />
+					) }
 
 					{ ids.length > 0 && (
 						<section className="fp:pt-4">
