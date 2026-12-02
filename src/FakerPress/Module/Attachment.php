@@ -78,7 +78,9 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
-	 * Fetches the IDs of every attachment flagged as created by FakerPress.
+	 * Fetches the IDs of every attachment flagged as created by FakerPress, trashed ones included.
+	 *
+	 * @since 0.11.0 Lists trashed attachments too, so erasing removes them and their files.
 	 *
 	 * @param array $args WP_Query arguments that override the defaults.
 	 *
@@ -87,7 +89,7 @@ class Attachment extends Abstract_Module {
 	public static function fetch( array $args = [] ): array {
 		$defaults = [
 			'post_type'      => 'attachment',
-			'post_status'    => 'any',
+			'post_status'    => [ 'any', 'trash' ],
 			'nopaging'       => true, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging.nopaging_nopaging -- Callers need every generated item, not one page (bulk delete, reuse of generated images).
 			'posts_per_page' => -1,
 			'fields'         => 'ids',
@@ -107,14 +109,65 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
-	 * Not implemented for attachments yet.
+	 * Permanently deletes an attachment, or a list of attachments, created by FakerPress, files included.
 	 *
-	 * @param mixed $item Unused.
+	 * Attachments without the FakerPress flag are left alone, and so are flagged ones that have comments
+	 * FakerPress did not create, because deleting an attachment deletes all of its comments.
 	 *
-	 * @return void
+	 * @since 0.11.0
+	 *
+	 * @param int|\WP_Post|array $item Attachment ID, attachment post, or a list of either.
+	 *
+	 * @return array|\WP_Post|false|null Results keyed by attachment ID for a list, otherwise the `wp_delete_attachment()` result, or false when the attachment is missing, not flagged, or has comments FakerPress did not create.
 	 */
 	public static function delete( $item ) {
-		// TODO: Implement delete() method.
+		if ( is_array( $item ) ) {
+			$deleted = [];
+
+			foreach ( $item as $id ) {
+				$id = $id instanceof \WP_Post ? $id->ID : $id;
+
+				if ( ! is_numeric( $id ) ) {
+					continue;
+				}
+
+				$deleted[ $id ] = static::delete( $id );
+			}
+
+			return $deleted;
+		}
+
+		if ( is_numeric( $item ) ) {
+			$item = \WP_Post::get_instance( $item );
+		}
+
+		if ( ! $item instanceof \WP_Post || $item->post_type !== 'attachment' ) {
+			return false;
+		}
+
+		if ( ! get_post_meta( $item->ID, static::get_flag(), true ) ) {
+			return false;
+		}
+
+		$comment_ids = get_comments(
+			[
+				'post_id' => $item->ID,
+				'status'  => 'any',
+				'type'    => 'all', // Default queries leave out notes (WP 6.9+), which deleting the attachment would take too.
+				'fields'  => 'ids',
+			]
+		);
+
+		update_meta_cache( 'comment', $comment_ids );
+
+		// Same flag check as Comment::delete(), so a comment it would keep is never lost with the attachment.
+		foreach ( $comment_ids as $comment_id ) {
+			if ( ! get_comment_meta( $comment_id, Comment::get_flag(), true ) ) {
+				return false;
+			}
+		}
+
+		return wp_delete_attachment( $item->ID, true );
 	}
 
 	/**

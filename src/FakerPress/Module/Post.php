@@ -49,7 +49,11 @@ class Post extends Abstract_Module {
 	}
 
 	/**
-	 * Fetches the IDs of every post, of any type and status, flagged as created by FakerPress.
+	 * Fetches the IDs of every post, of any status, flagged as created by FakerPress.
+	 *
+	 * Covers the post types `any` covers except attachments, which the Attachment module lists.
+	 *
+	 * @since 0.11.0 Attachments are no longer listed unless `post_type` asks for them.
 	 *
 	 * @param array $args WP_Query arguments that override the defaults.
 	 *
@@ -57,7 +61,7 @@ class Post extends Abstract_Module {
 	 */
 	public static function fetch( array $args = [] ): array {
 		$defaults = [
-			'post_type'      => 'any',
+			'post_type'      => array_values( array_diff( get_post_types( [ 'exclude_from_search' => false ] ), [ 'attachment' ] ) ),
 			'post_status'    => 'any',
 			'nopaging'       => true, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging.nopaging_nopaging -- Callers need every generated item, not one page (bulk delete, reuse of generated images).
 			'posts_per_page' => - 1,
