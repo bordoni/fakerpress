@@ -8,7 +8,7 @@
 namespace FakerPress\Module;
 
 use FakerPress;
-use FakerPress\Provider\Lorem_Title;
+use FakerPress\Provider\Lorem_Text;
 use WP_Error;
 
 use function FakerPress\make;
@@ -114,8 +114,12 @@ class Post extends Abstract_Module {
 			return false;
 		}
 
-		// Posts generated before 0.11.0 have no module meta, but their titles only use Faker's Latin words.
-		return get_post_meta( $post->ID, self::META_KEY_MODULE, true ) || Lorem_Title::matches( $post->post_title );
+		if ( get_post_meta( $post->ID, self::META_KEY_MODULE, true ) ) {
+			return true;
+		}
+
+		// Posts generated before 0.11.0 have no module meta, but all of their text is Faker's Latin words.
+		return Lorem_Text::matches_title( $post->post_title ) && Lorem_Text::matches_body( $post->post_content );
 	}
 
 	/**
