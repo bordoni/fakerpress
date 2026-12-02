@@ -147,7 +147,7 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 ### 0.11.0 &mdash; TBD ###
 * Feature - A Locale field on every generation form and a `locale` REST parameter generate names, addresses, companies and phone numbers in one of ten languages. Props @faisalahammad [[#280](https://github.com/bordoni/fakerpress/pull/280)]
-* Feature - Openverse is a new image source for Attachments. It searches openly licensed images without an API key, accepts an optional search term, keeps the creator credit and license on each image, and caches searches for 24 hours. [[#158](https://github.com/bordoni/fakerpress/issues/158)]
+* Feature - Openverse is a new image source for Attachments. It searches openly licensed images without an API key, accepts an optional search term, keeps the creator credit and license on each image, and caches searches for 24 hours. Props @faisalahammad [[#307](https://github.com/bordoni/fakerpress/pull/307)]
 * Feature - New FakerPress > Scramble page replaces the names, emails and author slugs of existing users with realistic fake ones, so a copy of a site can be demoed without exposing them. Logins, passwords, the account running it and users FakerPress generated are left alone, and no email goes to the old addresses. Props @faisalahammad [[#231](https://github.com/bordoni/fakerpress/pull/231)]
 * Security - The legacy generate forms require the same capabilities as the REST API, such as `create_users` to generate users. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - A FakerPress admin URL with an unknown view shows a 404 page instead of a critical error. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
