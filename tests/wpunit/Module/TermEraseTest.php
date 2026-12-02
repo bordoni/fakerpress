@@ -23,6 +23,16 @@ use FakerPress\Module\Term;
 class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
+	 * @inheritDoc
+	 */
+	public function tearDown(): void {
+		// The database rolls back, registered taxonomies do not.
+		unregister_taxonomy( 'fp_plugin_tax' );
+
+		parent::tearDown();
+	}
+
+	/**
 	 * Create a flagged term through the module, mirroring real generation.
 	 *
 	 * @param string $taxonomy Taxonomy slug.
