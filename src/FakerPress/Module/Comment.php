@@ -84,9 +84,10 @@ class Comment extends Abstract_Module {
 	}
 
 	/**
-	 * Whether a post has comments FakerPress did not create, in any status and of any type.
+	 * Whether a post has comments without the FakerPress flag, in any status and of any type.
 	 *
 	 * Deleting a post deletes all of its comments, so posts and attachments with such comments are not erased.
+	 * Comments generated before 0.9.0 have no comment flag, so they count as comments people wrote.
 	 *
 	 * @since 0.11.0
 	 *

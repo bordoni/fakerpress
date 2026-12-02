@@ -142,30 +142,36 @@ class PostEraseTest extends \Codeception\TestCase\WPTestCase {
 			/**
 			 * Images offered for reuse.
 			 *
+			 * @since 0.11.0
+			 *
 			 * @var int[]
 			 */
-			public $offered = [];
+			public array $offered = [];
 
 			/**
 			 * Never skips the reuse.
+			 *
+			 * @since 0.11.0
 			 *
 			 * @param float $weight  Unused.
 			 * @param mixed $default Unused.
 			 *
 			 * @return self
 			 */
-			public function optional( float $weight = 0.5, $default = null ) {
+			public function optional( float $weight = 0.5, mixed $default = null ): self {
 				return $this;
 			}
 
 			/**
 			 * Picks the first image.
 			 *
+			 * @since 0.11.0
+			 *
 			 * @param int[] $images Image IDs.
 			 *
 			 * @return int
 			 */
-			public function randomElement( $images ) {
+			public function randomElement( array $images ): int {
 				$this->offered = $images;
 
 				return reset( $images );

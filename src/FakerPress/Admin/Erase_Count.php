@@ -23,7 +23,7 @@ final class Erase_Count {
 	 * @since 0.11.0
 	 *
 	 * @param int $deleted Items erased.
-	 * @param int $kept    Items kept because they have comments FakerPress did not create.
+	 * @param int $kept    Items kept because they have comments without the FakerPress flag.
 	 * @param int $failed  Items WordPress could not delete.
 	 */
 	public function __construct(
