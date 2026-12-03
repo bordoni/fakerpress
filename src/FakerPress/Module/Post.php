@@ -13,6 +13,7 @@ use WP_Error;
 
 use function FakerPress\make;
 use function FakerPress\get;
+use function FakerPress\is_truthy;
 
 /**
  * Generates posts with the WP_Post provider, flags them as FakerPress content and adds their meta.
@@ -196,6 +197,32 @@ class Post extends Abstract_Module {
 	}
 
 	/**
+	 * Keeps only usable title word counts, falling back to the default for an empty range.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param mixed $range Title size supplied with the request: a number or a [ min, max ] range.
+	 *
+	 * @return mixed An exact count, a range, or the value as supplied when it is not a range.
+	 */
+	private function normalize_title_size( mixed $range ): mixed {
+		if ( ! is_array( $range ) ) {
+			return $range;
+		}
+
+		$range = array_values(
+			array_filter(
+				$range,
+				static function ( $value ): bool {
+					return is_numeric( $value ) && (int) $value >= 1;
+				}
+			)
+		);
+
+		return empty( $range ) ? 5 : $range;
+	}
+
+	/**
 	 * Parse the request data and generate the posts.
 	 *
 	 * @since 0.6.4
@@ -238,6 +265,13 @@ class Post extends Abstract_Module {
 		$post_types = array_map( 'trim', explode( ',', $post_types ) );
 		$post_types = array_intersect( get_post_types( [ 'public' => true ] ), $post_types );
 
+		// Fetch Post Title.
+		$post_title_size         = get( $request, 'title_size', 5 );
+		$post_title_size         = is_object( $post_title_size ) ? (array) $post_title_size : $post_title_size;
+		$post_title_size         = $this->normalize_title_size( $post_title_size );
+		$post_title_use_readable = is_truthy( get( $request, 'use_readable_title', false ) );
+		$utils                   = make( FakerPress\Utils::class );
+
 		// Fetch Post Content.
 		$post_content_size      = get( $request, 'content_size', [ 5, 15 ] );
 		$post_content_use_html  = ( (int) get( $request, 'use_html', 0 ) ) === 1;
@@ -261,7 +295,7 @@ class Post extends Abstract_Module {
 		$results = [];
 
 		for ( $i = 0; $i < $qty; $i++ ) {
-			$this->set( 'post_title' );
+			$this->set( 'post_title', (int) $utils->get_qty_from_range( $post_title_size ), $post_title_use_readable );
 			$this->set( 'post_status', get( $request, 'post_status', 'publish' ) );
 			$this->set( 'post_date', $date );
 			$this->set( 'post_parent', $post_parents );
