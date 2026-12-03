@@ -48,6 +48,24 @@ class Post extends Abstract_Module {
 	protected $provider_class = FakerPress\Provider\WP_Post::class;
 
 	/**
+	 * Templates applied to generated post fields, keyed by post field.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @var array<string, string>
+	 */
+	protected array $templates = [];
+
+	/**
+	 * One-based position of the post being generated within the current run.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @var int
+	 */
+	protected int $template_index = 0;
+
+	/**
 	 * @inheritDoc
 	 */
 	public static function get_slug(): string {
@@ -182,6 +200,7 @@ class Post extends Abstract_Module {
 	 * @return int|WP_Error The new post ID, or the error when the insert failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
+		$data    = $this->apply_templates( $data );
 		$post_id = wp_insert_post( $data, true );
 
 		if ( is_wp_error( $post_id ) ) {
@@ -193,6 +212,63 @@ class Post extends Abstract_Module {
 		update_post_meta( $post_id, self::META_KEY_MODULE, static::get_slug() );
 
 		return $post_id;
+	}
+
+	/**
+	 * Applies non-empty templates to the generated post fields.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param array $data Generated post fields.
+	 *
+	 * @return array
+	 */
+	private function apply_templates( array $data ): array {
+		$variables = [ 'index' => (string) $this->template_index ];
+
+		foreach ( $data as $name => $value ) {
+			if ( is_scalar( $value ) ) {
+				$variables[ $name ] = (string) $value;
+			}
+		}
+
+		foreach ( [ 'post_title', 'post_content', 'post_excerpt' ] as $field ) {
+			$template = $this->templates[ $field ] ?? '';
+
+			if ( $template === '' ) {
+				continue;
+			}
+
+			$value = $this->render_template( $template, $variables );
+			$value = $field === 'post_title' ? sanitize_text_field( $value ) : wp_kses_post( $value );
+
+			$data[ $field ]      = $value;
+			$variables[ $field ] = $value;
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Replaces known `{% token %}` values and leaves unknown tokens untouched.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param string $template  Template text.
+	 * @param array  $variables Scalar values keyed by token name.
+	 *
+	 * @return string
+	 */
+	private function render_template( string $template, array $variables ): string {
+		return preg_replace_callback(
+			'/\{%\s*([a-z0-9_]+)\s*%\}/i',
+			static function ( array $matches ) use ( $variables ): string {
+				$name = strtolower( $matches[1] );
+
+				return array_key_exists( $name, $variables ) ? $variables[ $name ] : $matches[0];
+			},
+			$template
+		) ?? $template;
 	}
 
 	/**
@@ -210,7 +286,9 @@ class Post extends Abstract_Module {
 	 * @return array|WP_Error IDs of the created posts, or a WP_Error when the quantity is below one.
 	 */
 	public function parse_request( int $qty, array $request = [] ) {
-		$this->errors = [];
+		$this->errors         = [];
+		$this->templates      = [];
+		$this->template_index = 0;
 
 		if ( 0 === $qty || ! is_numeric( $qty ) || $qty < 1 ) {
 			return new WP_Error( 'fakerpress_zero_posts', __( 'Zero is not a good number of posts to fake...', 'fakerpress' ) );
@@ -258,59 +336,75 @@ class Post extends Abstract_Module {
 		// Fetch Metas It will be parsed later!
 		$metas = get( $request, 'meta', [] );
 
+		$title_template   = get( $request, 'title_template', '' );
+		$content_template = get( $request, 'content_template', '' );
+		$excerpt_template = get( $request, 'excerpt_template', '' );
+		$offset           = absint( get( $request, 'offset', 0 ) );
+		$this->templates  = [
+			'post_title'   => is_string( $title_template ) ? sanitize_text_field( $title_template ) : '',
+			'post_content' => is_string( $content_template ) ? wp_kses_post( $content_template ) : '',
+			'post_excerpt' => is_string( $excerpt_template ) ? wp_kses_post( $excerpt_template ) : '',
+		];
+
 		$results = [];
 
-		for ( $i = 0; $i < $qty; $i++ ) {
-			$this->set( 'post_title' );
-			$this->set( 'post_status', get( $request, 'post_status', 'publish' ) );
-			$this->set( 'post_date', $date );
-			$this->set( 'post_parent', $post_parents );
-			$this->set(
-				'post_content',
-				$post_content_use_html,
-				[
-					'qty'      => $post_content_size,
-					'elements' => $post_content_html_tags,
-					'sources'  => $images_origin,
-				]
-			);
-			$this->set( 'post_excerpt', $post_excerpt_size );
-			$this->set( 'post_author', $post_author );
-			$this->set( 'post_type', $post_types );
-			$this->set( 'comment_status', $comment_status );
-			$this->set( 'ping_status' );
-			$this->set( 'tax_input', $taxonomies_configuration );
+		try {
+			for ( $i = 0; $i < $qty; $i++ ) {
+				$this->template_index = $offset + $i + 1;
+				$this->set( 'post_title' );
+				$this->set( 'post_status', get( $request, 'post_status', 'publish' ) );
+				$this->set( 'post_date', $date );
+				$this->set( 'post_parent', $post_parents );
+				$this->set(
+					'post_content',
+					$post_content_use_html,
+					[
+						'qty'      => $post_content_size,
+						'elements' => $post_content_html_tags,
+						'sources'  => $images_origin,
+					]
+				);
+				$this->set( 'post_excerpt', $post_excerpt_size );
+				$this->set( 'post_author', $post_author );
+				$this->set( 'post_type', $post_types );
+				$this->set( 'comment_status', $comment_status );
+				$this->set( 'ping_status' );
+				$this->set( 'tax_input', $taxonomies_configuration );
 
-			$generated = $this->generate();
-			$post_id   = $generated->save();
+				$generated = $this->generate();
+				$post_id   = $generated->save();
 
-			if ( is_wp_error( $post_id ) ) {
-				$this->errors[] = $post_id;
-				continue;
-			}
-
-			if ( $post_id && is_numeric( $post_id ) ) {
-				foreach ( $metas as $meta_index => $meta ) {
-					if ( ! isset( $meta['type'], $meta['name'] ) ) {
-						continue;
-					}
-
-					$type = get( $meta, 'type' );
-					$name = get( $meta, 'name' );
-					unset( $meta['type'], $meta['name'] );
-
-					if ( isset( $meta['weight'] ) ) {
-						$meta['weight'] = absint( $meta['weight'] );
-						$meta['weight'] = $meta['weight'] > 0 ? $meta['weight'] : 100;
-					} else {
-						$meta['weight'] = 100;
-					}
-
-					make( Meta::class )->set_locale( $this->get_locale() )->object( $post_id )->with( $type, $name, $meta )->generate()->save();
+				if ( is_wp_error( $post_id ) ) {
+					$this->errors[] = $post_id;
+					continue;
 				}
-			}
 
-			$results[] = $post_id;
+				if ( $post_id && is_numeric( $post_id ) ) {
+					foreach ( $metas as $meta_index => $meta ) {
+						if ( ! isset( $meta['type'], $meta['name'] ) ) {
+							continue;
+						}
+
+						$type = get( $meta, 'type' );
+						$name = get( $meta, 'name' );
+						unset( $meta['type'], $meta['name'] );
+
+						if ( isset( $meta['weight'] ) ) {
+							$meta['weight'] = absint( $meta['weight'] );
+							$meta['weight'] = $meta['weight'] > 0 ? $meta['weight'] : 100;
+						} else {
+							$meta['weight'] = 100;
+						}
+
+						make( Meta::class )->set_locale( $this->get_locale() )->object( $post_id )->with( $type, $name, $meta )->generate()->save();
+					}
+				}
+
+				$results[] = $post_id;
+			}
+		} finally {
+			$this->templates      = [];
+			$this->template_index = 0;
 		}
 
 		$results = array_filter( (array) $results );

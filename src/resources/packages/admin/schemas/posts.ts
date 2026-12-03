@@ -28,6 +28,9 @@ export const postsSchema = z.object( {
 		min: z.number().min( 0 ).default( 1 ),
 		max: z.number().min( 0 ).default( 3 ),
 	} ),
+	title_template: z.string().default( '' ),
+	content_template: z.string().default( '' ),
+	excerpt_template: z.string().default( '' ),
 	taxonomy_rules: z.array( taxonomyRuleSchema ).default( [] ),
 	meta: z.array( metaRuleSchema ).default( [] ),
 } );

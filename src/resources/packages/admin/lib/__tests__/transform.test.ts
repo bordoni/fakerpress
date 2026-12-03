@@ -33,6 +33,9 @@ const postsForm = (
 	html_tags: [],
 	image_providers: [],
 	excerpt_size: { min: 1, max: 3 },
+	title_template: '',
+	content_template: '',
+	excerpt_template: '',
 	taxonomy_rules: taxonomyRules,
 	meta,
 } );
@@ -172,6 +175,9 @@ describe( 'transform', () => {
 				use_html: true,
 				html_tags: [ 'h2', 'p' ],
 				image_providers: [ 'placeholder' ],
+				title_template: 'Lesson {% index %}',
+				content_template: 'Content for {% post_title %}',
+				excerpt_template: 'Excerpt {% index %}',
 			} );
 
 			expect( result ).toEqual(
@@ -188,10 +194,21 @@ describe( 'transform', () => {
 					html_tags: 'h2,p',
 					images_origin: 'placeholder',
 					excerpt_size: [ 1, 3 ],
+					title_template: 'Lesson {% index %}',
+					content_template: 'Content for {% post_title %}',
+					excerpt_template: 'Excerpt {% index %}',
 				} )
 			);
 			expect( result ).not.toHaveProperty( 'quantity' );
 			expect( result ).not.toHaveProperty( 'post_type' );
+		} );
+
+		it( 'omits blank post templates', () => {
+			const result = transformPostsForm( postsForm( [] ) );
+
+			expect( result.title_template ).toBeUndefined();
+			expect( result.content_template ).toBeUndefined();
+			expect( result.excerpt_template ).toBeUndefined();
 		} );
 
 		it( 'users', () => {

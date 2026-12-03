@@ -355,6 +355,38 @@ class PostsEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Templates are applied through the REST route with offset-aware indexes.
+	 *
+	 * @test
+	 */
+	public function it_should_generate_posts_from_templates(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'         => 2,
+				'offset'           => 10,
+				'post_types'       => 'page',
+				'title_template'   => 'Lesson {% index %}',
+				'content_template' => '<p>{% post_title %} on {% post_type %}</p><script>alert("bad")</script>',
+				'excerpt_template' => 'Summary {% index %}',
+			]
+		);
+
+		$this->assert_success_response( $response );
+
+		$data = $response->get_data()['data'];
+		$post = get_post( $data['ids'][0] );
+
+		$this->assertSame( 'Lesson 11', $post->post_title );
+		$this->assertSame( '<p>Lesson 11 on page</p>alert("bad")', $post->post_content );
+		$this->assertSame( 'Summary 11', $post->post_excerpt );
+		$this->assertStringNotContainsString( '<script>', $post->post_content );
+	}
+
+	/**
 	 * A sparse payload (no post_parent, html_tags, images_origin or post_types) must not emit a
 	 * `explode(): Passing null` deprecation. Regression for the wp.org "critical error" report.
 	 *

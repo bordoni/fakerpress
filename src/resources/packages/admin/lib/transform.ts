@@ -319,7 +319,7 @@ export function transformAttachmentsForm( data: {
 /**
  * Transform Posts form data for the REST API.
  *
- * @param data                 Posts form values.
+ * @param data                  Posts form values.
  * @param data.qty
  * @param data.date
  * @param data.locale
@@ -332,6 +332,9 @@ export function transformAttachmentsForm( data: {
  * @param data.html_tags
  * @param data.image_providers
  * @param data.excerpt_size
+ * @param data.title_template
+ * @param data.content_template
+ * @param data.excerpt_template
  * @param data.taxonomy_rules
  * @param data.meta
  */
@@ -348,6 +351,9 @@ export function transformPostsForm( data: {
 	html_tags: string[];
 	image_providers: string[];
 	excerpt_size: RangeValue;
+	title_template: string;
+	content_template: string;
+	excerpt_template: string;
 	taxonomy_rules: TaxonomyRule[];
 	meta: MetaRule[];
 } ): Record< string, unknown > {
@@ -368,6 +374,9 @@ export function transformPostsForm( data: {
 		html_tags: list( data.html_tags ),
 		images_origin: list( data.image_providers ),
 		excerpt_size: rangeToPair( data.excerpt_size ),
+		title_template: data.title_template || undefined,
+		content_template: data.content_template || undefined,
+		excerpt_template: data.excerpt_template || undefined,
 		// The Post module reads `taxonomy` (not `taxonomy_rules`) and tax_input()
 		// expects a `qty` range plus `rate`; there is no taxonomy weight.
 		taxonomy:
