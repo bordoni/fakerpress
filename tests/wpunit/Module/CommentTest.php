@@ -99,6 +99,45 @@ class CommentTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify that erasing only takes flagged comments, whatever the type, and leaves replies people wrote to them.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_only_erase_flagged_comments_of_any_type(): void {
+		$post_id   = static::factory()->post->create();
+		$generated = [];
+		$real      = [];
+
+		foreach ( [ 'comment', 'note', 'pingback', 'order_note', 'review' ] as $type ) {
+			$comment = [
+				'comment_post_ID' => $post_id,
+				'comment_type'    => $type,
+			];
+
+			$generated[ $type ] = static::factory()->comment->create( $comment );
+			update_comment_meta( $generated[ $type ], Comment::get_flag(), 1 );
+
+			$real[] = static::factory()->comment->create( $comment );
+			$real[] = static::factory()->comment->create( $comment + [ 'comment_parent' => $generated[ $type ] ] );
+		}
+
+		$this->assertEqualsCanonicalizing( array_values( $generated ), Comment::fetch() );
+
+		Comment::delete( Comment::fetch() );
+
+		$left = get_comments(
+			[
+				'post_id' => $post_id,
+				'type'    => 'all',
+				'fields'  => 'ids',
+			]
+		);
+		$this->assertEqualsCanonicalizing( $real, $left );
+	}
+
+	/**
 	 * Verify that Comment::delete can remove flagged comments.
 	 *
 	 * @test
