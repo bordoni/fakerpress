@@ -191,6 +191,30 @@ class User extends Abstract_Module {
 	}
 
 	/**
+	 * Make sure both a login and the email built from it are unused.
+	 *
+	 * WordPress skips its own email check while WP_IMPORTING is defined.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param string $base_login   Unique login to use as the base.
+	 * @param string $email_domain Domain used to check the generated email.
+	 *
+	 * @return string Unique login for both the user and the email local part.
+	 */
+	private function build_unique_user_login_for_email( string $base_login, string $email_domain ): string {
+		$login = $base_login;
+		$index = 1;
+
+		while ( username_exists( $login ) || email_exists( $login . '@' . $email_domain ) ) {
+			$login = $base_login . '-' . $index;
+			++$index;
+		}
+
+		return $login;
+	}
+
+	/**
 	 * Parse the request data and generate the users.
 	 *
 	 * @since 0.6.4
@@ -258,11 +282,13 @@ class User extends Abstract_Module {
 			$this->generate();
 
 			$username_from_generated_first_last = strtolower( implode( '.', [ $this->get_value( 'first_name' ), $this->get_value( 'last_name' ) ] ) );
+			$user_email_domain                  = FakerPress\ThirdParty\Faker\Provider\Internet::safeEmailDomain();
 			$user_login                         = $this->build_unique_user_login( $username_from_generated_first_last );
+			$user_login                         = $this->build_unique_user_login_for_email( $user_login, $user_email_domain );
 
 			$this->set( 'user_login', $user_login );
 			$this->set( 'user_nicename', $user_login );
-			$this->set( 'user_email', $user_login . '@' . FakerPress\ThirdParty\Faker\Provider\Internet::safeEmailDomain() );
+			$this->set( 'user_email', $user_login . '@' . $user_email_domain );
 			$this->set( 'display_name', $this->get_value( 'first_name' ) );
 			$this->set( 'nickname', $user_login );
 
