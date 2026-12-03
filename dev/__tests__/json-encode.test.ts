@@ -52,7 +52,7 @@ describe( 'phpDataFile', () => {
 			c: 'ends with \\',
 		};
 		const literal = phpDataFile( data ).match(
-			/^<\?php return json_decode\( '(.*)' \);$/
+			/^<\?php return json_decode\( '((?:[^'\\]|\\.)*)' \);$/
 		)?.[ 1 ];
 
 		// PHP turns \\ into \ and \' into ' in a single-quoted string.
