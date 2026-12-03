@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm, Controller, useWatch } from 'react-hook-form';
 import { __ } from '@wordpress/i18n';
 import { usePageConfig } from '../hooks/use-page-config';
 import { useGenerateModule } from '../hooks/use-generate-module';
@@ -36,6 +36,7 @@ interface AttachmentsFormData {
 	date: { preset: string; start: string; end: string };
 	locale: string;
 	provider: string;
+	pixabay_query: string;
 	width: { min: number | undefined; max: number | undefined };
 	height: { min: number | undefined; max: number | undefined };
 	aspect_ratio: number;
@@ -102,6 +103,7 @@ export default function AttachmentsPage() {
 			},
 			locale: 'en_US',
 			provider: providerOptions[ 0 ]?.value || 'placeholder',
+			pixabay_query: '',
 			width: { min: 200, max: 1200 },
 			height: { min: undefined, max: undefined },
 			aspect_ratio: 1.5,
@@ -113,6 +115,8 @@ export default function AttachmentsPage() {
 			meta: [],
 		},
 	} );
+
+	const selectedProvider = useWatch( { control, name: 'provider' } );
 
 	const onSubmit = ( formData: AttachmentsFormData ) => {
 		reset();
@@ -222,6 +226,39 @@ export default function AttachmentsPage() {
 						</FormField>
 					) }
 				/>
+
+				{ selectedProvider === 'pixabay' && (
+					<Controller
+						name="pixabay_query"
+						control={ control }
+						render={ ( { field } ) => (
+							<FormField
+								label={ __( 'Pixabay search', 'fakerpress' ) }
+								description={ __(
+									'Optional search term used to pick photos from Pixabay. Leave empty to search across popular photos.',
+									'fakerpress'
+								) }
+								tooltip={ __(
+									'Pixabay search needs an API key saved in FakerPress Settings. The width and height fields limit the source image size, but Pixabay supplies its own stock sizes rather than exact dimensions.',
+									'fakerpress'
+								) }
+							>
+								<Input
+									value={ field.value }
+									onChange={ ( e ) =>
+										field.onChange( e.target.value )
+									}
+									maxLength={ 100 }
+									placeholder={ __(
+										'e.g. mountain landscape',
+										'fakerpress'
+									) }
+									className="fp:w-64"
+								/>
+							</FormField>
+						) }
+					/>
+				) }
 
 				<Controller
 					name="width"

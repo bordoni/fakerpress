@@ -1673,7 +1673,7 @@ class Field {
 				$providers->multiple         = true;
 				$providers->placeholder      = __( 'Select at least one Provider', 'fakerpress' );
 				$providers->label            = __( 'Which image services will the generator use?', 'fakerpress' );
-				$providers->value            = implode( ',', wp_list_pluck( Module\Attachment::get_providers(), 'id' ) );
+				$providers->value            = implode( ',', [ Provider\Image\Placeholder::ID, Provider\Image\LoremPicsum::ID ] );
 				$providers->{'data-options'} = Module\Attachment::get_providers();
 
 				$size_width                   = clone $field;

@@ -7,8 +7,13 @@
 
 namespace FakerPress\Module;
 
+use FakerPress\Exceptions\Pixabay_Exception;
 use FakerPress\Provider\Image\Placeholder;
+use FakerPress\Provider\Image\Pixabay;
+use FakerPress\Provider\Image\Pixabay_Client;
+use FakerPress\Provider\Image\Pixabay_Image;
 use FakerPress\Provider\Image\LoremPicsum;
+use FakerPress\ThirdParty\Faker\Generator;
 use WP_Error;
 use FakerPress;
 use function FakerPress\get;
@@ -28,6 +33,35 @@ class Attachment extends Abstract_Module {
 	 * @var string
 	 */
 	public static $meta_key_original_url = '_fakerpress_original_url';
+
+	/**
+	 * Holds the public Pixabay page for an attachment downloaded from Pixabay.
+	 *
+	 * @since TBD
+	 *
+	 * @var string
+	 */
+	public const META_KEY_SOURCE_URL = '_fakerpress_source_url';
+
+	/**
+	 * Pixabay client supplied by the service container.
+	 *
+	 * @since TBD
+	 *
+	 * @var Pixabay_Client|null
+	 */
+	protected ?Pixabay_Client $pixabay_client = null;
+
+	/**
+	 * Sets up optional credentials for image providers that need them.
+	 *
+	 * @since TBD
+	 *
+	 * @param Pixabay_Client|null $pixabay_client Configured Pixabay client.
+	 */
+	public function __construct( ?Pixabay_Client $pixabay_client = null ) {
+		$this->pixabay_client = $pixabay_client;
+	}
 
 	/**
 	 * Faker providers this module needs besides the WP_Attachment provider.
@@ -56,6 +90,48 @@ class Attachment extends Abstract_Module {
 	 */
 	public static function get_slug(): string {
 		return 'attachments';
+	}
+
+	/**
+	 * Adds the Pixabay formatter when credentials were injected.
+	 *
+	 * @since TBD
+	 *
+	 * @return Generator Faker generator with the attachment providers.
+	 */
+	public function get_faker(): Generator {
+		$faker = parent::get_faker();
+
+		if ( null === $this->pixabay_client ) {
+			return $faker;
+		}
+
+		foreach ( $faker->getProviders() as $provider ) {
+			if ( $provider instanceof Pixabay ) {
+				return $faker;
+			}
+		}
+
+		$faker->addProvider( new Pixabay( $faker, $this->pixabay_client ) );
+
+		return $faker;
+	}
+
+	/**
+	 * Gets the Pixabay formatter or explains why it is unavailable.
+	 *
+	 * @return Pixabay Pixabay provider.
+	 *
+	 * @throws Pixabay_Exception When the site has no Pixabay API key.
+	 */
+	protected function get_pixabay_provider(): Pixabay {
+		foreach ( $this->get_faker()->getProviders() as $provider ) {
+			if ( $provider instanceof Pixabay ) {
+				return $provider;
+			}
+		}
+
+		throw Pixabay_Exception::missing_api_key();
 	}
 
 	/**
@@ -387,7 +463,52 @@ class Attachment extends Abstract_Module {
 		// Add the Original URL to the meta of the attachment.
 		update_post_meta( $attachment_id, static::$meta_key_original_url, $data['attachment_url'] );
 
+		$this->save_pixabay_source( $attachment_id, $data['attachment_url'] );
+
 		return $attachment_id;
+	}
+
+	/**
+	 * Adds Pixabay contributor and source data to a generic attachment save.
+	 *
+	 * @since TBD
+	 *
+	 * @param int    $attachment_id Saved attachment ID.
+	 * @param string $url           Downloaded image URL.
+	 */
+	protected function save_pixabay_source( int $attachment_id, string $url ): void {
+		foreach ( $this->get_faker()->getProviders() as $provider ) {
+			if ( ! $provider instanceof Pixabay ) {
+				continue;
+			}
+
+			$image = $provider->get_last_image();
+
+			if ( ! $image instanceof Pixabay_Image || $image->url !== $url ) {
+				continue;
+			}
+
+			$attribution = $image->author !== ''
+				/* translators: %s: Name of the photographer. */
+				? sprintf( __( 'Photo by %s via Pixabay', 'fakerpress' ), $image->author )
+				: __( 'Photo from Pixabay', 'fakerpress' );
+
+			update_post_meta( $attachment_id, static::META_KEY_SOURCE_URL, esc_url_raw( $image->page_url ) );
+
+			if ( $image->page_url !== '' ) {
+				wp_update_post(
+					[
+						'ID'           => $attachment_id,
+						'post_excerpt' => $attribution,
+					]
+				);
+			}
+
+			$alt_text = implode( ' - ', array_filter( [ $image->tags, $attribution ] ) );
+			update_post_meta( $attachment_id, '_wp_attachment_image_alt', $alt_text );
+
+			return;
+		}
 	}
 
 	/**
@@ -407,6 +528,11 @@ class Attachment extends Abstract_Module {
 				'text' => esc_attr__( 'Lorem Picsum', 'fakerpress' ),
 				'type' => 'image',
 			],
+			[
+				'id'   => Pixabay::ID,
+				'text' => esc_attr__( 'Pixabay', 'fakerpress' ),
+				'type' => 'image',
+			],
 		];
 	}
 
@@ -418,7 +544,7 @@ class Attachment extends Abstract_Module {
 	 *
 	 * @since 0.6.4
 	 *
-	 * @throws \Exception Exceptions from the Faker generators are not caught.
+	 * @throws Pixabay_Exception When Pixabay fails before any attachment is saved; other generator exceptions are not caught.
 	 *
 	 * @param int   $qty     Number of attachments to generate, at least one is always generated.
 	 * @param array $request The request data: provider, width, height, aspect_ratio, author, post_parent, interval_date, generate_* flags and meta.
@@ -488,6 +614,7 @@ class Attachment extends Abstract_Module {
 
 		$defaults = [
 			'provider'             => $request['provider'] ?? 'placeholder',
+			'pixabay_query'        => sanitize_text_field( (string) ( $request['pixabay_query'] ?? '' ) ),
 			'width'                => $width,
 			'height'               => $height,
 			'aspect_ratio'         => floatval( $request['aspect_ratio'] ?? 1.5 ),
@@ -522,7 +649,16 @@ class Attachment extends Abstract_Module {
 
 		// Generate attachments.
 		for ( $i = 0; $i < $quantity; $i++ ) {
-			$attachment_data = $this->generate_attachment_data( $request );
+			try {
+				$attachment_data = $this->generate_attachment_data( $request );
+			} catch ( Pixabay_Exception $exception ) {
+				if ( empty( $results ) ) {
+					throw $exception;
+				}
+
+				$this->errors[] = new WP_Error( $exception->get_error_code(), $exception->getMessage() );
+				continue;
+			}
 
 			if ( empty( $attachment_data['attachment_url'] ) ) {
 				$this->errors[] = new WP_Error( 'fakerpress_attachment_no_url', __( 'The image provider did not return an image URL.', 'fakerpress' ) );
@@ -581,9 +717,10 @@ class Attachment extends Abstract_Module {
 		}
 
 		// Select provider.
-		$provider       = $request['provider'];
-		$attachment_url = '';
-		$image_author   = null;
+		$provider         = $request['provider'];
+		$attachment_url   = '';
+		$image_author     = null;
+		$image_source_url = null;
 
 		switch ( $provider ) {
 			case 'lorempicsum':
@@ -604,6 +741,13 @@ class Attachment extends Abstract_Module {
 					}
 				}
 				break;
+			case Pixabay::ID:
+				$pixabay          = $this->get_pixabay_provider();
+				$attachment_url   = $pixabay->pixabay( (int) $width, (int) $height, $request['pixabay_query'] );
+				$image            = $pixabay->get_last_image();
+				$image_author     = $image?->author;
+				$image_source_url = $image?->page_url;
+				break;
 			case 'placeholder':
 			default:
 				// Add .png to get PNG format instead of SVG.
@@ -613,11 +757,12 @@ class Attachment extends Abstract_Module {
 
 		// Generate text content.
 		$data = [
-			'attachment_url' => $attachment_url,
-			'post_title'     => $faker->sentence( $faker->numberBetween( 3, 8 ) ),
-			'post_author'    => $faker->randomElement( (array) $request['author_ids'] ),
-			'post_date'      => $faker->dateTimeBetween( $request['date_range']['min'], $request['date_range']['max'] )->format( 'Y-m-d H:i:s' ),
-			'image_author'   => $image_author, // Store author for later use.
+			'attachment_url'   => $attachment_url,
+			'post_title'       => $faker->sentence( $faker->numberBetween( 3, 8 ) ),
+			'post_author'      => $faker->randomElement( (array) $request['author_ids'] ),
+			'post_date'        => $faker->dateTimeBetween( $request['date_range']['min'], $request['date_range']['max'] )->format( 'Y-m-d H:i:s' ),
+			'image_author'     => $image_author, // Store author for later use.
+			'image_source_url' => $image_source_url,
 		];
 
 		// Add description if requested.
@@ -632,7 +777,12 @@ class Attachment extends Abstract_Module {
 		}
 		
 		// Always add attribution based on provider.
-		if ( ! empty( $image_author ) ) {
+		if ( $provider === Pixabay::ID ) {
+			$attribution = $image_author
+				/* translators: %s: Name of the photographer. */
+				? sprintf( __( 'Photo by %s via Pixabay', 'fakerpress' ), $image_author )
+				: __( 'Photo from Pixabay', 'fakerpress' );
+		} elseif ( ! empty( $image_author ) ) {
 			// Lorem Picsum with known author.
 			/* translators: %s: Name of the photographer. */
 			$attribution = sprintf( __( 'Photo by %s on Unsplash', 'fakerpress' ), $image_author );
@@ -643,6 +793,10 @@ class Attachment extends Abstract_Module {
 			// Placehold.co images have no photographer to credit.
 			$attribution = __( 'Image from Placehold.co', 'fakerpress' );
 		}
+
+		$data['image_attribution'] = $attribution;
+		// Keep existing providers' alt text unchanged unless they supplied a photographer.
+		$data['image_alt_attribution'] = $provider === Pixabay::ID || ! empty( $image_author ) ? $attribution : '';
 		
 		// Combine caption with attribution.
 		$data['post_excerpt'] = $caption ? $caption . ' ' . $attribution : $attribution;
@@ -692,15 +846,18 @@ class Attachment extends Abstract_Module {
 
 		wp_update_post( $update_data );
 
+		if ( ! empty( $attachment_data['image_source_url'] ) ) {
+			update_post_meta( $attachment_id, static::META_KEY_SOURCE_URL, esc_url_raw( $attachment_data['image_source_url'] ) );
+		}
+
 		// Add alt text if requested.
 		if ( $request['generate_alt_text'] ) {
-			// If we have an image author from Lorem Picsum, include attribution.
-			if ( ! empty( $attachment_data['image_author'] ) ) {
-				$alt_text = sprintf( 
-					/* translators: 1: Generated alt text sentence, 2: Name of the photographer. */
-					__( '%1$s - Photo by %2$s on Unsplash', 'fakerpress' ),
+			if ( ! empty( $attachment_data['image_alt_attribution'] ) ) {
+				$alt_text = sprintf(
+					/* translators: 1: Generated alt text phrase, 2: Image attribution. */
+					__( '%1$s - %2$s', 'fakerpress' ),
 					$faker->sentence( $faker->numberBetween( 3, 8 ) ),
-					$attachment_data['image_author']
+					$attachment_data['image_alt_attribution']
 				);
 			} else {
 				$alt_text = $faker->sentence( $faker->numberBetween( 3, 8 ) );

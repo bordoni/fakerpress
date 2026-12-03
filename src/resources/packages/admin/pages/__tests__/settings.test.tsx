@@ -14,6 +14,7 @@ describe( 'SettingsPage', () => {
 			ajaxNonces: {},
 			data: {
 				erase_phrase: 'Let it Go!',
+				has_pixabay_key: false,
 			},
 		};
 	} );
@@ -25,6 +26,48 @@ describe( 'SettingsPage', () => {
 			'The cold never bothered me anyway!'
 		);
 		expect( input ).toBeInTheDocument();
+	} );
+
+	it( 'renders a password input for the Pixabay API key', () => {
+		render( <SettingsPage /> );
+
+		const input = screen.getByLabelText( 'Pixabay API key' );
+		expect( input ).toHaveAttribute( 'type', 'password' );
+		expect( input ).toHaveValue( '' );
+		expect(
+			screen.getByRole( 'button', { name: /Save API key/i } )
+		).toBeDisabled();
+	} );
+
+	it( 'posts the Pixabay key through the settings form handler', async () => {
+		let submitted: HTMLFormElement | null = null;
+		const submit = jest
+			.spyOn( HTMLFormElement.prototype, 'submit' )
+			.mockImplementation( function ( this: HTMLFormElement ) {
+				submitted = this;
+			} );
+
+		render( <SettingsPage /> );
+
+		await userEvent.type(
+			screen.getByLabelText( 'Pixabay API key' ),
+			'test-key'
+		);
+		await userEvent.click(
+			screen.getByRole( 'button', { name: /Save API key/i } )
+		);
+
+		expect( submit ).toHaveBeenCalledTimes( 1 );
+		const data = new FormData( submitted! );
+		expect( data.getAll( '_wpnonce' ) ).toEqual( [
+			'settings-request-nonce',
+		] );
+		expect( data.get( 'fakerpress[pixabay_api_key]' ) ).toBe( 'test-key' );
+		expect( data.get( 'fakerpress[actions][save_pixabay_key]' ) ).toBe(
+			'1'
+		);
+
+		submit.mockRestore();
 	} );
 
 	it( 'Delete button disabled when phrase does not match', () => {

@@ -51,4 +51,22 @@ describe( 'AttachmentsPage', () => {
 		expect( screen.getByText( 'Caption' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Description' ) ).toBeInTheDocument();
 	} );
+
+	it( 'hides the Pixabay search unless that provider is selected', () => {
+		render( <AttachmentsPage /> );
+
+		expect(
+			screen.queryByText( 'Pixabay search' )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'shows the Pixabay search when that provider is selected', () => {
+		( window as any ).fakerpressPageConfig.data.image_providers = [
+			{ value: 'pixabay', label: 'Pixabay' },
+		];
+
+		render( <AttachmentsPage /> );
+
+		expect( screen.getByText( 'Pixabay search' ) ).toBeInTheDocument();
+	} );
 } );
