@@ -65,32 +65,51 @@ class Term extends Abstract_Module {
 	}
 
 	/**
-	 * Deletes the given terms and then clears the option that lists the FakerPress terms.
+	 * Deletes the given terms and takes them off the option that lists the FakerPress terms.
 	 *
-	 * Terms that no longer exist in a registered taxonomy (deleted by hand) are skipped.
+	 * Terms that no longer exist in a registered taxonomy (deleted by hand) are skipped and taken off the list.
+	 * Terms that could not be deleted stay on it, so a later erase tries them again.
 	 *
-	 * @since 0.11.0 Skips terms that no longer exist instead of reporting them as failed.
+	 * @since 0.11.0 Skips terms that no longer exist instead of reporting them as failed, and keeps the ones that failed on the list.
 	 *
 	 * @param array $items Term IDs grouped by taxonomy, as returned by `fetch()`.
 	 *
 	 * @return array `wp_delete_term()` results grouped by taxonomy and keyed by term ID.
 	 */
 	public static function delete( $items ) {
+		$option  = 'fakerpress.module_flag.' . static::get_slug();
+		$flagged = static::fetch();
 		$deleted = [];
 		foreach ( $items as $taxonomy => $terms ) {
 			$deleted[ $taxonomy ] = [];
+			$gone                 = [];
 
 			foreach ( $terms as $term ) {
 				// An unregistered taxonomy is not proof the term is gone, so it still reports as failed.
 				if ( taxonomy_exists( $taxonomy ) && ! term_exists( (int) $term, $taxonomy ) ) {
+					$gone[] = $term;
 					continue;
 				}
 
 				$deleted[ $taxonomy ][ $term ] = wp_delete_term( $term, $taxonomy );
+
+				if ( $deleted[ $taxonomy ][ $term ] === true ) {
+					$gone[] = $term;
+				}
 			}
+
+			$flagged[ $taxonomy ] = array_values( array_diff( $flagged[ $taxonomy ] ?? [], $gone ) );
 		}
 
-		delete_option( 'fakerpress.module_flag.' . static::get_slug() );
+		$flagged = array_filter( $flagged );
+
+		if ( ! $flagged ) {
+			delete_option( $option );
+
+			return $deleted;
+		}
+
+		update_option( $option, $flagged );
 
 		return $deleted;
 	}
