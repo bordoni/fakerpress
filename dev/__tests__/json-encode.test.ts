@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { phpJsonEncode } from '../src/json-encode.js';
+import { phpDataFile, phpJsonEncode } from '../src/json-encode.js';
 
 describe( 'phpJsonEncode', () => {
 	test( 'escapes < and > to hex sequences', () => {
@@ -41,5 +41,22 @@ describe( 'phpJsonEncode', () => {
 
 	test( 'handles empty string', () => {
 		expect( phpJsonEncode( { a: '' } ) ).toBe( '{"a":""}' );
+	} );
+} );
+
+describe( 'phpDataFile', () => {
+	test( 'survives the PHP single-quoted string', () => {
+		const data = {
+			a: 'FakerPress\\Fields\\*',
+			b: 'say "hi"\nit\'s <b>',
+			c: 'ends with \\',
+		};
+		const literal = phpDataFile( data ).match(
+			/^<\?php return json_decode\( '(.*)' \);$/
+		)?.[ 1 ];
+
+		// PHP turns \\ into \ and \' into ' in a single-quoted string.
+		const read = literal?.replace( /\\([\\'])/g, '$1' ) ?? '';
+		expect( JSON.parse( read ) ).toEqual( data );
 	} );
 } );
