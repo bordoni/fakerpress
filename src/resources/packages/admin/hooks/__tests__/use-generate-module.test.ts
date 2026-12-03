@@ -347,4 +347,203 @@ describe( 'useGenerateModule', () => {
 			} )
 		);
 	} );
+
+	it( 'sends the run ID back on later batches', async () => {
+		const runId = '01936c1e-8f2a-7c3b-9d4e-5f60718293a4';
+		mockApiFetch
+			.mockResolvedValueOnce( {
+				success: true,
+				data: {
+					generated: 5,
+					ids: [ 1, 2, 3, 4, 5 ],
+					links: {},
+					time: 0.2,
+					is_capped: true,
+					total: 10,
+					run_id: runId,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				success: true,
+				data: {
+					generated: 5,
+					ids: [ 6, 7, 8, 9, 10 ],
+					links: {},
+					time: 0.2,
+					is_capped: false,
+					total: 10,
+					run_id: runId,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				success: true,
+				data: { run_id: runId, finished: '2026-12-01T12:00:04.000Z' },
+			} );
+
+		const { result } = renderHook( () => useGenerateModule( 'posts' ) );
+
+		await act( async () => {
+			await result.current.generate( { qty: { min: 10, max: 10 } } );
+		} );
+
+		expect( mockApiFetch ).toHaveBeenCalledTimes( 3 );
+		expect( mockApiFetch.mock.calls[ 0 ][ 0 ].data ).not.toHaveProperty(
+			'run_id'
+		);
+		expect( mockApiFetch.mock.calls[ 1 ][ 0 ].data ).toEqual(
+			expect.objectContaining( { run_id: runId } )
+		);
+		expect( mockApiFetch.mock.calls[ 2 ][ 0 ] ).toEqual(
+			expect.objectContaining( {
+				path: '/fakerpress/v1/runs/finish',
+				method: 'POST',
+				data: { run_id: runId },
+			} )
+		);
+	} );
+
+	it( 'finishes the run once after the last batch', async () => {
+		const runId = '01936c1e-8f2a-7c3b-9d4e-5f60718293a4';
+		mockApiFetch
+			.mockResolvedValueOnce( {
+				success: true,
+				data: {
+					generated: 2,
+					ids: [ 1, 2 ],
+					links: {},
+					time: 0.2,
+					is_capped: false,
+					total: 2,
+					run_id: runId,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				success: true,
+				data: { run_id: runId, finished: '2026-12-01T12:00:04.000Z' },
+			} );
+
+		const { result } = renderHook( () => useGenerateModule( 'terms' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 2 } );
+		} );
+
+		expect( mockApiFetch ).toHaveBeenCalledTimes( 2 );
+		expect( mockApiFetch.mock.calls[ 1 ][ 0 ] ).toEqual(
+			expect.objectContaining( {
+				path: '/fakerpress/v1/runs/finish',
+				method: 'POST',
+				data: { run_id: runId },
+			} )
+		);
+		expect( result.current.results ).toEqual(
+			expect.objectContaining( { generated: 2 } )
+		);
+	} );
+
+	it( 'does not fail the run when finishing it fails', async () => {
+		const runId = '01936c1e-8f2a-7c3b-9d4e-5f60718293a4';
+		mockApiFetch
+			.mockResolvedValueOnce( {
+				success: true,
+				data: {
+					generated: 2,
+					ids: [ 1, 2 ],
+					links: {},
+					time: 0.2,
+					is_capped: false,
+					total: 2,
+					run_id: runId,
+				},
+			} )
+			.mockRejectedValueOnce( new Error( 'Server error' ) );
+
+		const { result } = renderHook( () => useGenerateModule( 'terms' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 2 } );
+		} );
+
+		expect( result.current.error ).toBeNull();
+		expect( result.current.results ).toEqual(
+			expect.objectContaining( { generated: 2, ids: [ 1, 2 ] } )
+		);
+	} );
+
+	it( 'keeps sending the run ID when a later response omits it', async () => {
+		const runId = '01936c1e-8f2a-7c3b-9d4e-5f60718293a4';
+		mockApiFetch
+			.mockResolvedValueOnce( {
+				success: true,
+				data: {
+					generated: 1,
+					ids: [ 1 ],
+					links: {},
+					time: 0.1,
+					is_capped: true,
+					total: 2,
+					run_id: runId,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				success: true,
+				data: {
+					generated: 1,
+					ids: [ 2 ],
+					links: {},
+					time: 0.1,
+					is_capped: false,
+					total: 2,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				success: true,
+				data: { run_id: runId, finished: '2026-12-01T12:00:04.000Z' },
+			} );
+
+		const { result } = renderHook( () => useGenerateModule( 'posts' ) );
+
+		await act( async () => {
+			await result.current.generate( { qty: { min: 2, max: 2 } } );
+		} );
+
+		expect( mockApiFetch.mock.calls[ 1 ][ 0 ].data ).toEqual(
+			expect.objectContaining( { run_id: runId } )
+		);
+		expect( mockApiFetch ).toHaveBeenCalledTimes( 3 );
+	} );
+
+	it( 'does not finish the run when a batch fails', async () => {
+		const runId = '01936c1e-8f2a-7c3b-9d4e-5f60718293a4';
+		mockApiFetch
+			.mockResolvedValueOnce( {
+				success: true,
+				data: {
+					generated: 1,
+					ids: [ 1 ],
+					links: {},
+					time: 0.1,
+					is_capped: true,
+					total: 2,
+					run_id: runId,
+				},
+			} )
+			.mockRejectedValueOnce( new Error( 'Server error' ) );
+
+		const { result } = renderHook( () => useGenerateModule( 'posts' ) );
+
+		await act( async () => {
+			await result.current.generate( { qty: { min: 2, max: 2 } } );
+		} );
+
+		expect( mockApiFetch ).toHaveBeenCalledTimes( 2 );
+		expect(
+			mockApiFetch.mock.calls.some(
+				( call ) =>
+					( call[ 0 ] as { path?: string } ).path ===
+					'/fakerpress/v1/runs/finish'
+			)
+		).toBe( false );
+		expect( result.current.error ).toBe( 'Server error' );
+	} );
 } );
