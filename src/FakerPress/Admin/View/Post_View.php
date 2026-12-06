@@ -133,6 +133,20 @@ class Post_View extends Abstract_View {
 			),
 			'comment_statuses' => [ 'open', 'closed' ],
 			'html_tags'        => [ 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'div', 'p', 'blockquote', 'a', 'img' ],
+			'block_options'    => [
+				'aligns' => [ 'center', 'wide', 'full' ],
+				'colors' => array_values(
+					array_map(
+						static function ( $color ) {
+							return [
+								'value' => $color['slug'] ?? '',
+								'label' => $color['name'] ?? ( $color['slug'] ?? '' ),
+							];
+						},
+						(array) ( wp_get_global_settings( [ 'color', 'palette', 'default' ] ) ?: [] )
+					)
+				),
+			],
 			'image_providers'  => [
 				[
 					'value' => Placeholder::ID,

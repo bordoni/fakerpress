@@ -136,18 +136,26 @@ class WP_Post extends Base {
 	/**
 	 * Generates the post content.
 	 *
+	 * @since 0.11.0 Block mode: when `$args['use_blocks']` is truthy, native Gutenberg blocks are generated instead of raw HTML.
+	 *
 	 * @param bool  $html Whether to build HTML elements (true) or plain paragraphs.
-	 * @param array $args Arguments for HTML::html_elements(); `qty` (default [ 5, 15 ]) also sets the paragraph count for plain text.
+	 * @param array $args Arguments for HTML::html_elements() or Blocks::block_content();
+	 *                    `qty` (default [ 5, 15 ]) also sets the paragraph count for plain text.
+	 *                    `use_blocks` (bool, default false) switches to native blocks.
 	 *
 	 * @return string The content.
 	 */
 	public function post_content( $html = true, $args = [] ) {
 		$defaults = [
-			'qty' => [ 5, 15 ],
+			'qty'        => [ 5, 15 ],
+			'use_blocks' => false,
 		];
 		$args     = wp_parse_args( $args, $defaults );
 
-		if ( true === $html ) {
+		if ( ! empty( $args['use_blocks'] ) ) {
+			// @phpstan-ignore-next-line method.notFound -- Faker providers are attached dynamically.
+			$content = $this->generator->block_content( $args );
+		} elseif ( true === $html ) {
 			$content = implode( "\n", $this->generator->html_elements( $args ) );
 		} else {
 			$content = implode( "\r\n\r\n", $this->generator->paragraphs( make( Utils::class )->get_qty_from_range( $args['qty'] ) ) );
