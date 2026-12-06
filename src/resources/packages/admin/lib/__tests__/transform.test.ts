@@ -29,6 +29,8 @@ const postsForm = (
 	comment_status: [ 'open' ],
 	authors: [],
 	use_html: false,
+	use_blocks: false,
+	block_options: {},
 	content_size: { min: 1, max: 5 },
 	html_tags: [],
 	image_providers: [],
@@ -184,6 +186,7 @@ describe( 'transform', () => {
 					comment_status: 'open,closed',
 					author: '1,2',
 					use_html: true,
+					use_blocks: false,
 					content_size: [ 1, 5 ],
 					html_tags: 'h2,p',
 					images_origin: 'placeholder',
@@ -192,6 +195,46 @@ describe( 'transform', () => {
 			);
 			expect( result ).not.toHaveProperty( 'quantity' );
 			expect( result ).not.toHaveProperty( 'post_type' );
+		} );
+
+		it( 'emits use_blocks and non-empty block options', () => {
+			const result = transformPostsForm( {
+				...postsForm( [] ),
+				use_html: false,
+				use_blocks: true,
+				block_options: {
+					align: 'center',
+					textColor: 'black',
+					dropCap: true,
+				},
+			} );
+
+			expect( result ).toEqual(
+				expect.objectContaining( {
+					use_html: false,
+					use_blocks: true,
+					block_options: {
+						align: 'center',
+						textColor: 'black',
+						dropCap: true,
+					},
+				} )
+			);
+		} );
+
+		it( 'omits block_options when every option is empty', () => {
+			const result = transformPostsForm( {
+				...postsForm( [] ),
+				use_blocks: true,
+				block_options: {
+					align: '',
+					textColor: undefined,
+					dropCap: false,
+				},
+			} );
+
+			expect( result.use_blocks ).toBe( true );
+			expect( result.block_options ).toBeUndefined();
 		} );
 
 		it( 'users', () => {

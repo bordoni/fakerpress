@@ -56,6 +56,10 @@ After testing is complete, you can delete any FakerPress-generated dummy content
 
 When creating placeholder posts, FakerPress creates randomized HTML to allow you to catch bugs that an XML import may not.
 
+= Native Blocks (Block Editor Content) =
+
+Post generation can now create proper Gutenberg blocks instead of raw HTML. Enable "Native Blocks" on the Posts page (or `use_blocks` over REST) and generated posts open as stock paragraph, heading, list, quote, image, separator and More blocks in the block editor, with optional alignment, text color and drop-cap settings.
+
 = Include Images in HTML =
 
 FakerPress also allows you to output images to your HTML tests, enabling testing for placeholder media.
@@ -169,6 +173,7 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 = 0.11.0 &mdash; TBD =
 
+* Feature - Post generation can now create native block editor content (Gutenberg blocks) instead of raw HTML. A new "Native Blocks" option on the Posts page, and `use_blocks` on the REST endpoint, produces paragraph, heading, list, quote, image, separator and More blocks with optional alignment, text color and drop cap. Props @faisalahammad [[#151](https://github.com/bordoni/fakerpress/issues/151)]
 * Feature - A Locale field on every generation form and a `locale` REST parameter generate names, addresses, companies and phone numbers in one of ten languages. Props @faisalahammad [[#280](https://github.com/bordoni/fakerpress/pull/280)]
 * Feature - New FakerPress > Scramble page replaces the names, emails and author slugs of existing users with realistic fake ones, so a copy of a site can be demoed without exposing them. Logins, passwords, the account running it and users FakerPress generated are left alone, and no email goes to the old addresses. Props @faisalahammad [[#231](https://github.com/bordoni/fakerpress/pull/231)]
 * Security - The legacy generate forms require the same capabilities as the REST API, such as `create_users` to generate users. [[#275](https://github.com/bordoni/fakerpress/pull/275)]

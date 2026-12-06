@@ -25,6 +25,11 @@ import { Switch } from '../components/ui/switch';
 import { Label } from '../components/ui/label';
 import type { MetaRule, TaxonomyRule } from '../lib/types';
 
+interface BlockOption {
+	value: string;
+	label: string;
+}
+
 interface PostsFormData {
 	qty: { min: number | undefined; max: number | undefined };
 	date: { preset: string; start: string; end: string };
@@ -34,6 +39,10 @@ interface PostsFormData {
 	comment_status: string[];
 	authors: number[];
 	use_html: boolean;
+	use_blocks: boolean;
+	block_align: string;
+	block_color: string;
+	block_drop_cap: boolean;
 	content_size: { min: number | undefined; max: number | undefined };
 	html_tags: string[];
 	image_providers: string[];
@@ -125,6 +134,25 @@ export default function PostsPage() {
 		}[];
 	}, [ data.image_providers ] );
 
+	const blockSetting = data.block_options as
+		| {
+				aligns?: string[];
+				colors?: BlockOption[];
+		  }
+		| undefined;
+
+	const blockAlignOptions: ComboboxOption[] = useMemo( () => {
+		const aligns = blockSetting?.aligns || [ 'center', 'wide', 'full' ];
+		return aligns.map( ( align ) => ( {
+			value: align,
+			label: align,
+		} ) );
+	}, [ blockSetting ] );
+
+	const blockColorOptions: ComboboxOption[] = useMemo( () => {
+		return blockSetting?.colors || [];
+	}, [ blockSetting ] );
+
 	const defaultMetaByType = useMemo< Record< string, MetaRule[] > >( () => {
 		const postTypes = ( data.post_types || {} ) as Record<
 			string,
@@ -204,6 +232,10 @@ export default function PostsPage() {
 				comment_status: [ 'open' ],
 				authors: [],
 				use_html: true,
+				use_blocks: false,
+				block_align: '',
+				block_color: '',
+				block_drop_cap: false,
 				content_size: { min: 1, max: 5 },
 				html_tags: defaultHtmlTags,
 				image_providers: [],
@@ -214,6 +246,7 @@ export default function PostsPage() {
 		} );
 
 	const useHtml = watch( 'use_html' );
+	const useBlocks = watch( 'use_blocks' );
 	const selectedPostTypes = watch( 'post_type' );
 
 	// Append a post type's default meta rules when it is newly selected.
@@ -238,7 +271,16 @@ export default function PostsPage() {
 
 	const onSubmit = ( formData: PostsFormData ) => {
 		reset();
-		generate( transformPostsForm( formData ) );
+		generate(
+			transformPostsForm( {
+				...formData,
+				block_options: {
+					align: formData.block_align || undefined,
+					textColor: formData.block_color || undefined,
+					dropCap: formData.block_drop_cap || undefined,
+				},
+			} )
+		);
 	};
 
 	return (
@@ -411,7 +453,7 @@ export default function PostsPage() {
 						<FormField
 							label={ __( 'Use HTML', 'fakerpress' ) }
 							description={ __(
-								'When enabled, post content will include HTML markup.',
+								'When enabled, post content will include HTML markup. Native blocks replace this mode when both are on.',
 								'fakerpress'
 							) }
 						>
@@ -419,6 +461,7 @@ export default function PostsPage() {
 								<Switch
 									id="use_html"
 									checked={ field.value }
+									disabled={ useBlocks }
 									onCheckedChange={ field.onChange }
 								/>
 								<Label
@@ -434,6 +477,131 @@ export default function PostsPage() {
 						</FormField>
 					) }
 				/>
+
+				<Controller
+					name="use_blocks"
+					control={ control }
+					render={ ( { field } ) => (
+						<FormField
+							label={ __(
+								'Native Blocks (Gutenberg)',
+								'fakerpress'
+							) }
+							description={ __(
+								'Generate paragraph, heading, list, quote, separator and more blocks that open as stock blocks in the block editor instead of Classic blocks.',
+								'fakerpress'
+							) }
+						>
+							<div className="fp:flex fp:items-center fp:gap-2">
+								<Switch
+									id="use_blocks"
+									checked={ field.value }
+									onCheckedChange={ field.onChange }
+								/>
+								<Label
+									htmlFor="use_blocks"
+									className="fp:text-sm"
+								>
+									{ __(
+										'Generate content as native editor blocks',
+										'fakerpress'
+									) }
+								</Label>
+							</div>
+						</FormField>
+					) }
+				/>
+
+				{ useBlocks && (
+					<>
+						<FormField
+							label={ __( 'Block Alignment', 'fakerpress' ) }
+							description={ __(
+								'Optional alignment class for generated image and text blocks.',
+								'fakerpress'
+							) }
+						>
+							<Controller
+								name="block_align"
+								control={ control }
+								render={ ( { field } ) => (
+									<ComboboxMulti
+										value={
+											field.value ? [ field.value ] : []
+										}
+										onChange={ ( values ) =>
+											field.onChange( values[ 0 ] || '' )
+										}
+										options={ blockAlignOptions }
+										placeholder={ __(
+											'Any (default)',
+											'fakerpress'
+										) }
+									/>
+								) }
+							/>
+						</FormField>
+
+						<FormField
+							label={ __( 'Block Text Color', 'fakerpress' ) }
+							description={ __(
+								'Theme palette color for generated paragraphs, headings and quotes.',
+								'fakerpress'
+							) }
+						>
+							<Controller
+								name="block_color"
+								control={ control }
+								render={ ( { field } ) => (
+									<ComboboxMulti
+										value={
+											field.value ? [ field.value ] : []
+										}
+										onChange={ ( values ) =>
+											field.onChange( values[ 0 ] || '' )
+										}
+										options={ blockColorOptions }
+										placeholder={ __(
+											'Theme default (no color)',
+											'fakerpress'
+										) }
+									/>
+								) }
+							/>
+						</FormField>
+
+						<FormField
+							label={ __( 'Drop Cap', 'fakerpress' ) }
+							description={ __(
+								'Adds a large first letter to generated paragraphs.',
+								'fakerpress'
+							) }
+						>
+							<div className="fp:flex fp:items-center fp:gap-2">
+								<Controller
+									name="block_drop_cap"
+									control={ control }
+									render={ ( { field } ) => (
+										<Switch
+											id="block_drop_cap"
+											checked={ field.value }
+											onCheckedChange={ field.onChange }
+										/>
+									) }
+								/>
+								<Label
+									htmlFor="block_drop_cap"
+									className="fp:text-sm"
+								>
+									{ __(
+										'Enable drop cap for paragraphs',
+										'fakerpress'
+									) }
+								</Label>
+							</div>
+						</FormField>
+					</>
+				) }
 
 				<Controller
 					name="content_size"
@@ -461,7 +629,7 @@ export default function PostsPage() {
 					) }
 				/>
 
-				{ useHtml && (
+				{ ( useHtml || useBlocks ) && (
 					<Controller
 						name="html_tags"
 						control={ control }
@@ -488,7 +656,7 @@ export default function PostsPage() {
 					/>
 				) }
 
-				{ useHtml && (
+				{ ( useHtml || useBlocks ) && (
 					<Controller
 						name="image_providers"
 						control={ control }

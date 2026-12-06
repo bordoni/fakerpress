@@ -13,6 +13,7 @@ use WP_Error;
 
 use function FakerPress\make;
 use function FakerPress\get;
+use function FakerPress\is_truthy;
 
 /**
  * Generates posts with the WP_Post provider, flags them as FakerPress content and adds their meta.
@@ -38,6 +39,7 @@ class Post extends Abstract_Module {
 		FakerPress\ThirdParty\Faker\Provider\Lorem::class,
 		FakerPress\ThirdParty\Faker\Provider\DateTime::class,
 		FakerPress\Provider\HTML::class,
+		FakerPress\Provider\Blocks::class,
 	];
 
 	/**
@@ -239,9 +241,15 @@ class Post extends Abstract_Module {
 		$post_types = array_intersect( get_post_types( [ 'public' => true ] ), $post_types );
 
 		// Fetch Post Content.
-		$post_content_size      = get( $request, 'content_size', [ 5, 15 ] );
-		$post_content_use_html  = ( (int) get( $request, 'use_html', 0 ) ) === 1;
-		$post_content_html_tags = array_map( 'trim', explode( ',', get( $request, 'html_tags', '' ) ) );
+		$post_content_size       = get( $request, 'content_size', [ 5, 15 ] );
+		$post_content_use_blocks = is_truthy( get( $request, 'use_blocks', 0 ) );
+		$post_content_use_html   = ( (int) get( $request, 'use_html', 0 ) ) === 1;
+		$post_content_html_tags  = array_map( 'trim', explode( ',', get( $request, 'html_tags', '' ) ) );
+
+		// Blocks replace raw HTML: both generate the same kinds of content, just stored differently.
+		if ( $post_content_use_blocks ) {
+			$post_content_use_html = false;
+		}
 
 		// Fetch Post Excerpt.
 		$post_excerpt_size = get( $request, 'excerpt_size', [ 1, 3 ] );
@@ -269,9 +277,11 @@ class Post extends Abstract_Module {
 				'post_content',
 				$post_content_use_html,
 				[
-					'qty'      => $post_content_size,
-					'elements' => $post_content_html_tags,
-					'sources'  => $images_origin,
+					'qty'        => $post_content_size,
+					'elements'   => $post_content_html_tags,
+					'sources'    => $images_origin,
+					'use_blocks' => $post_content_use_blocks,
+					'attr'       => get( $request, 'block_options', [] ),
 				]
 			);
 			$this->set( 'post_excerpt', $post_excerpt_size );

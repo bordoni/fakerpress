@@ -55,6 +55,19 @@ describe( 'PostsPage', () => {
 		expect( generateButton ).toBeInTheDocument();
 	} );
 
+	it( 'renders the native blocks option', () => {
+		render( <PostsPage /> );
+
+		expect(
+			screen.getByText( 'Native Blocks (Gutenberg)', {
+				selector: '[data-slot="label"]',
+			} )
+		).toBeInTheDocument();
+		expect(
+			screen.getByText( 'Generate content as native editor blocks' )
+		).toBeInTheDocument();
+	} );
+
 	it( 'renders taxonomy and meta rule sections', () => {
 		render( <PostsPage /> );
 

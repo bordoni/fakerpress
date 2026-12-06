@@ -213,7 +213,33 @@ class Posts extends Abstract_Endpoint {
 				'post_parent'    => $this->get_list_arg( __( 'Parent post IDs to sample from. Accepts an array of IDs or a comma-separated string.', 'fakerpress' ), 'integer' ),
 				'author'         => $this->get_list_arg( __( 'Author user IDs to sample from. Accepts an array of IDs or a comma-separated string.', 'fakerpress' ), 'integer' ),
 				'comment_status' => $this->get_list_arg( __( 'Comment statuses to sample from. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
-				'html_tags'      => $this->get_list_arg( __( 'HTML tags to use in the content when use_html is on. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'html_tags'      => $this->get_list_arg( __( 'HTML tags to use in the content when use_html is on. With use_blocks, heading tags and ul/ol/blockquote/img/hr/!--more-- select which native blocks are generated. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'use_blocks'     => [
+					'description' => __( 'Generate post content as native Gutenberg blocks (paragraphs, headings, lists, quotes, images, separators, more) instead of raw HTML. Takes precedence over use_html.', 'fakerpress' ),
+					'type'        => 'boolean',
+					'default'     => false,
+				],
+				'block_options'  => [
+					'description' => __( 'Optional settings for generated blocks: align (center, wide or full), textColor (a theme palette slug), dropCap (bool), level (heading level 1-6).', 'fakerpress' ),
+					'type'        => 'object',
+					'properties'  => [
+						'align'     => [
+							'type' => 'string',
+							'enum' => [ 'left', 'center', 'right', 'wide', 'full' ],
+						],
+						'textColor' => [
+							'type' => 'string',
+						],
+						'dropCap'   => [
+							'type' => 'boolean',
+						],
+						'level'     => [
+							'type'    => 'integer',
+							'minimum' => 1,
+							'maximum' => 6,
+						],
+					],
+				],
 				'images_origin'  => $this->get_list_arg( __( 'Image providers for images in the content. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
 				'taxonomy'       => [
 					'description' => __( 'Taxonomy rules: each one names taxonomies, terms, a rate and a qty range.', 'fakerpress' ),
