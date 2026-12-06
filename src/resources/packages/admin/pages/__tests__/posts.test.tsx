@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import PostsPage from '../posts';
 
@@ -62,5 +62,75 @@ describe( 'PostsPage', () => {
 			screen.getByText( 'Taxonomy Field Rules' )
 		).toBeInTheDocument();
 		expect( screen.getByText( 'Meta Field Rules' ) ).toBeInTheDocument();
+	} );
+
+	it( 'tells users without site management to ask an administrator', () => {
+		render( <PostsPage /> );
+
+		expect(
+			screen.getByText(
+				'Ask a site administrator to configure OpenAI in Settings.'
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'points to Settings for a site manager with no key', () => {
+		( window as any ).fakerpressPageConfig.data.can_manage_openai = true;
+		( window as any ).fakerpressPageConfig.data.openai_settings_url =
+			'http://localhost/wp-admin/admin.php?page=fakerpress&view=settings';
+
+		render( <PostsPage /> );
+
+		expect(
+			screen.getByText(
+				'Add an OpenAI API key in Settings to generate posts with AI.'
+			)
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole( 'link', { name: 'Open Settings' } )
+		).toBeInTheDocument();
+	} );
+
+	it( 'offers the AI switch once a key is saved', () => {
+		( window as any ).fakerpressPageConfig.data.has_openai_key = true;
+		( window as any ).fakerpressPageConfig.data.can_use_openai = true;
+		( window as any ).fakerpressPageConfig.data.can_manage_openai = true;
+		( window as any ).fakerpressPageConfig.data.openai_settings_url =
+			'http://localhost/wp-admin/admin.php?page=fakerpress&view=settings';
+
+		render( <PostsPage /> );
+
+		expect(
+			screen.getByText( 'Generate titles and content with OpenAI' )
+		).toBeInTheDocument();
+	} );
+
+	it( 'shows the prompt and model only while AI is on', () => {
+		( window as any ).fakerpressPageConfig.data.has_openai_key = true;
+		( window as any ).fakerpressPageConfig.data.can_use_openai = true;
+		( window as any ).fakerpressPageConfig.data.can_manage_openai = true;
+
+		render( <PostsPage /> );
+
+		expect(
+			screen.queryByLabelText( 'AI Prompt' )
+		).not.toBeInTheDocument();
+
+		const aiSwitch = screen.getByRole( 'switch', {
+			name: 'Generate titles and content with OpenAI',
+		} );
+
+		fireEvent.click( aiSwitch );
+
+		expect( screen.getByLabelText( 'AI Prompt' ) ).toBeInTheDocument();
+		expect( screen.getByLabelText( 'AI Model' ) ).toBeInTheDocument();
+		expect( screen.queryByText( 'HTML Tags' ) ).not.toBeInTheDocument();
+
+		fireEvent.click( aiSwitch );
+
+		expect(
+			screen.queryByLabelText( 'AI Prompt' )
+		).not.toBeInTheDocument();
+		expect( screen.getByText( 'HTML Tags' ) ).toBeInTheDocument();
 	} );
 } );

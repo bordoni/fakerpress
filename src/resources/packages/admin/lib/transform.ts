@@ -327,6 +327,9 @@ export function transformAttachmentsForm( data: {
  * @param data.parents
  * @param data.comment_status
  * @param data.authors
+ * @param data.use_ai
+ * @param data.ai_prompt
+ * @param data.ai_model
  * @param data.use_html
  * @param data.content_size
  * @param data.html_tags
@@ -343,6 +346,9 @@ export function transformPostsForm( data: {
 	parents: number[];
 	comment_status: string[];
 	authors: number[];
+	use_ai: boolean;
+	ai_prompt: string;
+	ai_model: string;
 	use_html: boolean;
 	content_size: RangeValue;
 	html_tags: string[];
@@ -363,6 +369,14 @@ export function transformPostsForm( data: {
 		post_parent: list( data.parents ),
 		comment_status: list( data.comment_status ),
 		author: list( data.authors ),
+		// AI params go out only when the switch is on, so a saved prompt is not sent by accident.
+		...( data.use_ai
+			? {
+					use_ai: true,
+					ai_prompt: data.ai_prompt.trim() || undefined,
+					ai_model: data.ai_model.trim() || undefined,
+			  }
+			: {} ),
 		use_html: data.use_html,
 		content_size: rangeToPair( data.content_size ),
 		html_tags: list( data.html_tags ),
