@@ -205,6 +205,8 @@ class Plugin {
 		bind( REST\Endpoints\Posts::class, REST\Endpoints\Posts::class );
 		bind( REST\Endpoints\Users::class, REST\Endpoints\Users::class );
 		bind( REST\Endpoints\Terms::class, REST\Endpoints\Terms::class );
+		bind( REST\Endpoints\Presets::class, REST\Endpoints\Presets::class );
+		singleton( Presets\Repository::class, Presets\Repository::class );
 
 		// Register all the Service Providers.
 		register( Assets::class );

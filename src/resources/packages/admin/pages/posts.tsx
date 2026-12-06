@@ -6,6 +6,7 @@ import { useGenerateModule } from '../hooks/use-generate-module';
 import { useAsyncSearch } from '../hooks/use-async-search';
 import { useRestSearch } from '../hooks/use-rest-search';
 import { transformPostsForm } from '../lib/transform';
+import { mergeSettings } from '../lib/settings';
 import { PageLayout } from '../components/layout/page-layout';
 import { FormField } from '../components/form/form-field';
 import { RangeInput } from '../components/form/range-input';
@@ -20,6 +21,7 @@ import {
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { TaxonomyFieldRules } from '../components/form/taxonomy-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
+import { GenerationPresets } from '../components/form/generation-presets';
 import { LocaleField } from '../components/form/locale-field';
 import { Switch } from '../components/ui/switch';
 import { Label } from '../components/ui/label';
@@ -189,29 +191,35 @@ export default function PostsPage() {
 	const defaultPreset = 'yesterday';
 	const defaultDateRange = getPresetRange( defaultPreset );
 
-	const { control, handleSubmit, watch, setValue, getValues } =
-		useForm< PostsFormData >( {
-			defaultValues: {
-				qty: { min: 3, max: 12 },
-				date: {
-					preset: defaultPreset,
-					start: defaultDateRange?.[ 0 ] ?? '',
-					end: defaultDateRange?.[ 1 ] ?? '',
-				},
-				locale: 'en_US',
-				post_type: defaultPostTypes,
-				parents: [],
-				comment_status: [ 'open' ],
-				authors: [],
-				use_html: true,
-				content_size: { min: 1, max: 5 },
-				html_tags: defaultHtmlTags,
-				image_providers: [],
-				excerpt_size: { min: 1, max: 3 },
-				taxonomy_rules: defaultTaxonomyRules,
-				meta: defaultMeta,
-			},
-		} );
+	const initialValues: PostsFormData = {
+		qty: { min: 3, max: 12 },
+		date: {
+			preset: defaultPreset,
+			start: defaultDateRange?.[ 0 ] ?? '',
+			end: defaultDateRange?.[ 1 ] ?? '',
+		},
+		locale: 'en_US',
+		post_type: defaultPostTypes,
+		parents: [],
+		comment_status: [ 'open' ],
+		authors: [],
+		use_html: true,
+		content_size: { min: 1, max: 5 },
+		html_tags: defaultHtmlTags,
+		image_providers: [],
+		excerpt_size: { min: 1, max: 3 },
+		taxonomy_rules: defaultTaxonomyRules,
+		meta: defaultMeta,
+	};
+
+	const {
+		control,
+		handleSubmit,
+		watch,
+		setValue,
+		getValues,
+		reset: resetForm,
+	} = useForm< PostsFormData >( { defaultValues: initialValues } );
 
 	const useHtml = watch( 'use_html' );
 	const selectedPostTypes = watch( 'post_type' );
@@ -239,6 +247,30 @@ export default function PostsPage() {
 	const onSubmit = ( formData: PostsFormData ) => {
 		reset();
 		generate( transformPostsForm( formData ) );
+	};
+
+	/**
+	 * Apply a saved preset to the form without generating anything.
+	 *
+	 * Fields the preset does not carry fall back to the page defaults. The
+	 * default-meta effect tracks which post types it has already appended defaults
+	 * for; re-seed its ref with the preset's post types before resetting so loading
+	 * a preset does not append a fresh copy of those defaults to the saved meta.
+	 *
+	 * @param settings Stored preset settings keyed by form field.
+	 */
+	const handleLoadPreset = ( settings: Record< string, unknown > ) => {
+		// Preset controls are disabled while generating, but the onLoad handler
+		// also guards so a run cannot clear then repopulate its own later state.
+		if ( isGenerating ) {
+			return;
+		}
+
+		const restored = mergeSettings( initialValues, settings );
+		prevPostTypesRef.current = restored.post_type;
+
+		reset();
+		resetForm( restored );
 	};
 
 	return (
@@ -575,6 +607,15 @@ export default function PostsPage() {
 							) }
 						/>
 					) }
+				/>
+
+				<GenerationPresets
+					module="posts"
+					getValues={ () =>
+						getValues() as unknown as Record< string, unknown >
+					}
+					onLoad={ handleLoadPreset }
+					disabled={ isGenerating }
 				/>
 
 				<GenerateButton

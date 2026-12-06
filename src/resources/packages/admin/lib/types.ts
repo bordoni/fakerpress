@@ -183,3 +183,37 @@ export interface WPPostType {
 	hierarchical: boolean;
 	default_meta?: MetaRule[];
 }
+
+/**
+ * One named generation preset the current user saved for a module.
+ */
+export interface GenerationPreset {
+	id: string;
+	module: string;
+	name: string;
+	settings: Record< string, unknown >;
+}
+
+/**
+ * Envelope wrapping the list endpoints' `data` payload.
+ */
+export interface PresetListPayload {
+	presets: GenerationPreset[];
+}
+
+/**
+ * Envelope wrapping the save endpoint's `data` payload.
+ */
+export interface PresetSavePayload {
+	preset: GenerationPreset;
+}
+
+/**
+ * Module slugs presets can be saved for.
+ */
+export type PresetModule =
+	| 'posts'
+	| 'users'
+	| 'terms'
+	| 'comments'
+	| 'attachments';
