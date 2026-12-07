@@ -23,6 +23,15 @@ use function FakerPress\is_truthy;
 abstract class Abstract_Module implements Interface_Module {
 
 	/**
+	 * Meta key holding the run ID of the generation run that created an item.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @var string
+	 */
+	public const RUN_ID_META_KEY = '_fakerpress_run_id';
+
+	/**
 	 * Stores the Faker generator.
 	 *
 	 * @since 0.6.0
@@ -77,6 +86,15 @@ abstract class Abstract_Module implements Interface_Module {
 	protected $errors = [];
 
 	/**
+	 * The run ID the items saved next belong to, empty when they are not part of a run.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @var string
+	 */
+	protected $run_id = '';
+
+	/**
 	 * @inheritDoc
 	 */
 	abstract public static function get_slug(): string;
@@ -127,6 +145,49 @@ abstract class Abstract_Module implements Interface_Module {
 		$slug = static::get_slug();
 
 		return apply_filters( "fakerpress.module.{$slug}.amount_allowed", 15, $this );
+	}
+
+	/**
+	 * Sets the run ID the items saved next belong to.
+	 *
+	 * The REST endpoints call this once per batch, before generating. Modules save the ID as meta on every
+	 * item they create, so items from one run can be found together later. An empty string turns it off.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string $run_id The run ID.
+	 *
+	 * @return Interface_Module
+	 */
+	public function set_run_id( string $run_id ): Interface_Module {
+		$this->run_id = $run_id;
+
+		return $this;
+	}
+
+	/**
+	 * Gets the run ID the items saved next belong to.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return string The run ID, empty when items are not part of a run.
+	 */
+	public function get_run_id(): string {
+		return $this->run_id;
+	}
+
+	/**
+	 * Gets the meta type used to store the run ID on a saved item.
+	 *
+	 * Overridden by the modules whose items have meta. The default stores nothing, so modules without an
+	 * item to attach meta to, like the meta module, keep working.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return string One of post, user, term or comment, or an empty string to store nothing.
+	 */
+	public function get_meta_type(): string {
+		return '';
 	}
 
 	/**
@@ -447,6 +508,8 @@ abstract class Abstract_Module implements Interface_Module {
 		 */
 		$response = apply_filters( "fakerpress.module.{$slug}.save", $response, $data, $reset, $this );
 
+		$this->store_run_id( $response );
+
 		if ( $reset ) {
 			$this->reset();
 		}
@@ -474,6 +537,41 @@ abstract class Abstract_Module implements Interface_Module {
 		do_action( "fakerpress.module.{$slug}.after_save", $response, $reset, $this );
 
 		return $response;
+	}
+
+	/**
+	 * Stores the run ID on the item that was just saved.
+	 *
+	 * Runs after the save filters, so a filter that returns a different ID still gets the meta on the item
+	 * that ended up saved. Items without meta, and modules that return no ID, are left alone.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param mixed $item_id The response returned by `filter_save_response()`.
+	 *
+	 * @return void
+	 */
+	protected function store_run_id( $item_id ): void {
+		if ( '' === $this->run_id || ! is_numeric( $item_id ) || (int) $item_id < 1 ) {
+			return;
+		}
+
+		$item_id = (int) $item_id;
+
+		switch ( $this->get_meta_type() ) {
+			case 'post':
+				update_post_meta( $item_id, self::RUN_ID_META_KEY, $this->run_id );
+				break;
+			case 'user':
+				update_user_meta( $item_id, self::RUN_ID_META_KEY, $this->run_id );
+				break;
+			case 'term':
+				update_term_meta( $item_id, self::RUN_ID_META_KEY, $this->run_id );
+				break;
+			case 'comment':
+				update_comment_meta( $item_id, self::RUN_ID_META_KEY, $this->run_id );
+				break;
+		}
 	}
 
 	/**

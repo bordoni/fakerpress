@@ -115,6 +115,7 @@ class Controller extends Service_Provider {
 				Endpoints\Terms::class,
 				Endpoints\Comments::class,
 				Endpoints\Attachments::class,
+				Endpoints\Runs::class,
 			// Add more endpoint classes here, e.g. FakerPress\REST\Endpoints\Meta.
 			] 
 		);
