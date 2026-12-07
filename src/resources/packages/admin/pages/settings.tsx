@@ -1,11 +1,13 @@
 import { useState, useCallback } from 'react';
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { usePageConfig } from '../hooks/use-page-config';
+import { useEraseData } from '../hooks/use-erase-data';
 import { PageLayout } from '../components/layout/page-layout';
 import { AdminNotice } from '../components/layout/admin-notice';
 import { FormField } from '../components/form/form-field';
 import { Input } from '../components/ui/input';
 import { Button } from '../components/ui/button';
+import { Progress } from '../components/ui/progress';
 import {
 	Dialog,
 	DialogContent,
@@ -16,72 +18,143 @@ import {
 	DialogTrigger,
 } from '../components/ui/dialog';
 
+interface Notice {
+	type: 'success' | 'error';
+	message: string;
+}
+
 export default function SettingsPage() {
-	const { data, requestNonce } = usePageConfig();
+	const { data } = usePageConfig();
 	const erasePhrase = ( data.erase_phrase as string ) || 'Let it Go!';
 
 	const [ phrase, setPhrase ] = useState( '' );
 	const [ dialogOpen, setDialogOpen ] = useState( false );
-	const [ status, setStatus ] = useState< {
-		type: 'success' | 'error';
-		message: string;
-	} | null >( null );
-	const [ isSubmitting, setIsSubmitting ] = useState( false );
+	const [ notice, setNotice ] = useState< Notice | null >( null );
+	const { erase, isErasing, progress, error, reset } = useEraseData();
 
 	const phraseMatches =
 		phrase.toLowerCase().replace( /!$/, '' ) ===
 		erasePhrase.toLowerCase().replace( /!$/, '' );
 
 	const handleDelete = useCallback( async () => {
-		setIsSubmitting( true );
-		setStatus( null );
+		setDialogOpen( false );
+		setNotice( null );
 
-		try {
-			// Submit as a traditional form POST to match the PHP handler.
-			const form = document.createElement( 'form' );
-			form.method = 'POST';
-			form.style.display = 'none';
+		const result = await erase();
 
-			const addField = ( name: string, value: string ) => {
-				const input = document.createElement( 'input' );
-				input.type = 'hidden';
-				input.name = name;
-				input.value = value;
-				form.appendChild( input );
-			};
-
-			// The PHP handler checks this view's request nonce, not the REST one.
-			addField( '_wpnonce', requestNonce );
-			addField( 'fakerpress[erase_phrase]', phrase );
-			addField( 'fakerpress[actions][delete]', '1' );
-			addField( '_wp_http_referer', window.location.href );
-
-			document.body.appendChild( form );
-			form.submit();
-		} catch {
-			setStatus( {
-				type: 'error',
-				message: __(
-					'Failed to delete data. Please try again.',
-					'fakerpress'
-				),
-			} );
-			setIsSubmitting( false );
+		if ( ! result ) {
+			return;
 		}
-	}, [ phrase, requestNonce ] );
+
+		if (
+			result.deleted < 1 &&
+			result.kept < 1 &&
+			result.unconfirmed < 1 &&
+			result.failed < 1
+		) {
+			setNotice( {
+				type: 'success',
+				message: __( 'There was nothing to erase.', 'fakerpress' ),
+			} );
+			return;
+		}
+
+		const sentences: string[] = [];
+
+		if ( result.deleted > 0 ) {
+			sentences.push(
+				sprintf(
+					/* translators: %d: Number of items erased. */
+					_n(
+						'%d item erased.',
+						'%d items erased.',
+						result.deleted,
+						'fakerpress'
+					),
+					result.deleted
+				)
+			);
+		}
+
+		if ( result.kept > 0 ) {
+			sentences.push(
+				sprintf(
+					/* translators: %d: Number of items kept because they have comments FakerPress did not create. */
+					_n(
+						'%d item kept because it has comments FakerPress did not create.',
+						'%d items kept because they have comments FakerPress did not create.',
+						result.kept,
+						'fakerpress'
+					),
+					result.kept
+				)
+			);
+		}
+
+		if ( result.unconfirmed > 0 ) {
+			sentences.push(
+				sprintf(
+					/* translators: %d: Number of items FakerPress may not have generated. */
+					_n(
+						'%d item kept because FakerPress may not have generated it.',
+						'%d items kept because FakerPress may not have generated them.',
+						result.unconfirmed,
+						'fakerpress'
+					),
+					result.unconfirmed
+				)
+			);
+		}
+
+		if ( result.failed > 0 ) {
+			sentences.push(
+				sprintf(
+					/* translators: %d: Number of items that could not be erased. */
+					_n(
+						'%d item could not be erased.',
+						'%d items could not be erased.',
+						result.failed,
+						'fakerpress'
+					),
+					result.failed
+				)
+			);
+		}
+
+		setNotice( {
+			type: result.failed > 0 ? 'error' : 'success',
+			message: sentences.join( ' ' ),
+		} );
+	}, [ erase ] );
+
+	const dismiss = () => {
+		reset();
+		setNotice( null );
+	};
+
+	const displayedNotice = error
+		? { type: 'error' as const, message: error }
+		: notice;
+
+	const percent = progress
+		? Math.min(
+				100,
+				Math.round( ( progress.current / progress.total ) * 100 )
+		  )
+		: 0;
 
 	return (
 		<PageLayout title={ __( 'Settings', 'fakerpress' ) }>
-			{ status && (
+			{ displayedNotice && (
 				<AdminNotice
-					type={ status.type }
+					type={ displayedNotice.type }
 					title={
-						status.type === 'success'
+						displayedNotice.type === 'success'
 							? __( 'Success', 'fakerpress' )
 							: __( 'Error', 'fakerpress' )
 					}
-					message={ status.message }
-					onDismiss={ () => setStatus( null ) }
+					message={ displayedNotice.message }
+					onDismiss={ dismiss }
 				/>
 			) }
 
@@ -109,9 +182,11 @@ export default function SettingsPage() {
 					<DialogTrigger asChild>
 						<Button
 							variant="destructive"
-							disabled={ ! phraseMatches }
+							disabled={ ! phraseMatches || isErasing }
 						>
-							{ __( 'Delete!', 'fakerpress' ) }
+							{ isErasing
+								? __( 'Erasing…', 'fakerpress' )
+								: __( 'Delete!', 'fakerpress' ) }
 						</Button>
 					</DialogTrigger>
 					<DialogContent>
@@ -136,9 +211,9 @@ export default function SettingsPage() {
 							<Button
 								variant="destructive"
 								onClick={ handleDelete }
-								disabled={ isSubmitting }
+								disabled={ isErasing }
 							>
-								{ isSubmitting
+								{ isErasing
 									? __( 'Deleting…', 'fakerpress' )
 									: __( 'Delete All Data', 'fakerpress' ) }
 							</Button>
@@ -146,6 +221,40 @@ export default function SettingsPage() {
 					</DialogContent>
 				</Dialog>
 			</div>
+
+			{ progress && (
+				<div
+					className="fp:max-w-md fp:pt-4"
+					role="status"
+					aria-live="polite"
+				>
+					<div className="fp:flex fp:items-center fp:justify-between fp:pb-2 fp:text-sm">
+						<span>
+							{ isErasing
+								? sprintf(
+										/* translators: 1: Items erased so far, 2: Total items to erase. */
+										__(
+											'Erasing %1$d of %2$d…',
+											'fakerpress'
+										),
+										progress.current,
+										progress.total
+								  )
+								: sprintf(
+										/* translators: 1: Items erased, 2: Total items to erase. */
+										__(
+											'Erased %1$d of %2$d',
+											'fakerpress'
+										),
+										progress.current,
+										progress.total
+								  ) }
+						</span>
+						<span className="fp:tabular-nums">{ percent }%</span>
+					</div>
+					<Progress value={ percent } />
+				</div>
+			) }
 		</PageLayout>
 	);
 }
