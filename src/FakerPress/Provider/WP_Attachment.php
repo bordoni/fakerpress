@@ -9,6 +9,7 @@ namespace FakerPress\Provider;
 
 use FakerPress\ThirdParty\Faker\Provider\Base;
 use FakerPress\Provider\Image\LoremPicsum;
+use FakerPress\Provider\Image\Openverse;
 use FakerPress\Provider\Image\Placeholder;
 use function FakerPress\carbon;
 
@@ -52,13 +53,18 @@ class WP_Attachment extends Base {
 			'width'  => [ 1024, 1440 ],
 			'height' => 1.5,
 		],
+		Openverse::ID   => [
+			'width'  => [ 800, 1280 ],
+			'height' => 1.5,
+			'query'  => '',
+		],
 	];
 
 	/**
 	 * Builds the remote image URL for an image provider.
 	 *
-	 * @param string $type Image provider ID: Placeholder::ID or LoremPicsum::ID.
-	 * @param array  $args Arguments for the provider formatter (`width`, `height`), merged over the provider defaults.
+	 * @param string $type Image provider ID: Placeholder::ID, LoremPicsum::ID or Openverse::ID.
+	 * @param array  $args Arguments for the provider formatter (`width`, `height`, and `query` for Openverse), merged over the provider defaults.
 	 *
 	 * @return string The image URL, or an empty string for an unknown provider.
 	 */
@@ -72,10 +78,17 @@ class WP_Attachment extends Base {
 
 		$args = wp_parse_args( $args, static::$type_defaults[ $type ] );
 
+		if ( Openverse::ID === $type && array_key_exists( 'openverse_query', $args ) ) {
+			$args['query'] = (string) $args['openverse_query'];
+			unset( $args['openverse_query'] );
+		}
+
 		if ( Placeholder::ID === $type ) {
 			$url = call_user_func_array( [ $this->generator, 'placeholder' ], (array) $args );
 		} elseif ( LoremPicsum::ID === $type ) {
 			$url = call_user_func_array( [ $this->generator, 'lorempicsum' ], (array) $args );
+		} elseif ( Openverse::ID === $type ) {
+			$url = call_user_func_array( [ $this->generator, 'openverse' ], (array) $args );
 		}
 
 		return $url;

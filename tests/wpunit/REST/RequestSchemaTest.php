@@ -102,7 +102,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 			'posts author'         => [ 'posts', 'author', [ 1, 2 ] ],
 			'posts comment_status' => [ 'posts', 'comment_status', [ 'open', 'closed' ] ],
 			'posts html_tags'      => [ 'posts', 'html_tags', [ 'p', '!--more--' ] ],
-			'posts images_origin'  => [ 'posts', 'images_origin', [ 'placeholder', 'lorempicsum' ] ],
+			'posts images_origin'  => [ 'posts', 'images_origin', [ 'placeholder', 'lorempicsum', 'openverse' ] ],
 			'users roles'          => [ 'users', 'roles', [ 'editor', 'author' ] ],
 			'users html_tags'      => [ 'users', 'html_tags', [ 'p', 'b' ] ],
 			'terms taxonomies'     => [ 'terms', 'taxonomies', [ 'category', 'post_tag' ] ],

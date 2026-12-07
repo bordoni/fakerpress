@@ -200,6 +200,7 @@ class Plugin {
 		singleton( Ajax::class, Ajax::class );
 		singleton( Utils\Assets::class, Utils\Assets::class );
 		singleton( Utils::class, Utils::class );
+		singleton( Provider\Image\Openverse_Client::class, Provider\Image\Openverse_Client::class );
 
 		bind( REST\Endpoints\Comments::class, REST\Endpoints\Comments::class );
 		bind( REST\Endpoints\Posts::class, REST\Endpoints\Posts::class );
