@@ -129,6 +129,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 			'any _wp_ key'             => [ '_wp_page_template', 'post' ],
 			'edit lock'                => [ '_edit_lock', 'post' ],
 			'edit last'                => [ '_edit_last', 'post' ],
+			'embed cache'              => [ '_oembed_0123456789abcdef', 'post' ],
 			'upper case'               => [ '_WP_ATTACHED_FILE', 'post' ],
 			'full-width underscore'    => [ "\u{FF3F}wp_attached_file", 'post' ],
 			'accented letter'          => [ "_wp_attach\u{00E9}d_file", 'post' ],
@@ -142,6 +143,10 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 			'user roles, upper case'   => [ 'WP_CAPABILITIES', 'user' ],
 			'user level'               => [ 'wp_user_level', 'user' ],
 			'user sessions'            => [ 'session_tokens', 'user' ],
+			'application passwords'    => [ '_application_passwords', 'user' ],
+			'pending email change'     => [ '_new_email', 'user' ],
+			'profile field: bio'       => [ 'description', 'user' ],
+			'profile field: name'      => [ 'first_name', 'user' ],
 		];
 	}
 
@@ -176,6 +181,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertFalse( is_meta_key_allowed( '_price', 'post', $post_id ) );
 		$this->assertFalse( is_meta_key_allowed( '_thumbnail_id', 'term' ) );
 		$this->assertTrue( is_meta_key_allowed( 'wp_capabilities', 'post', $post_id ), 'Only a user key on users.' );
+		$this->assertTrue( is_meta_key_allowed( 'description', 'term' ), 'Only a profile field on users.' );
 
 		$this->set_admin_user();
 
@@ -478,10 +484,10 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 					'weight' => 100,
 				],
 				[
-					'type'   => 'wp_query',
+					'type'   => 'raw',
 					'name'   => '_thumbnail_id',
-					'query'  => 'post_type=attachment&p=' . $image_id,
 					'weight' => 100,
+					'value'  => $image_id,
 				],
 				// A blank rule, as the rules UI can send it, is skipped.
 				[

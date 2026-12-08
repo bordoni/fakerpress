@@ -273,6 +273,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 * Views with no matching endpoint or module are not limited here.
 	 *
 	 * @since 0.11.0
+	 * @since 0.11.1 A posted generate form is for administrators (`manage_options`).
 	 *
 	 * @return bool
 	 */
@@ -290,7 +291,8 @@ abstract class Abstract_View extends Template implements Interface_View {
 
 		$module = make( Module_Factory::class )->get( static::get_slug() );
 
-		return ! $module || current_user_can( $module::get_permission_required() );
+		// Only the REST endpoints check what a request asks for (post types, authors, parents) against the user.
+		return ! $module || ( current_user_can( 'manage_options' ) && current_user_can( $module::get_permission_required() ) );
 	}
 
 	/**

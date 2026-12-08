@@ -183,6 +183,11 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	 * @param array  $items  Valid items for the argument.
 	 */
 	public function it_should_generate_with_string_and_array_input( string $module, string $param, array $items ): void {
+		// A parent has to be a post the user can edit, so these have to exist.
+		if ( $param === 'post_parent' ) {
+			$items = static::factory()->post->create_many( 2 );
+		}
+
 		foreach ( [ implode( ',', $items ), $items ] as $input ) {
 			$response = $this->generate(
 				$module,

@@ -141,7 +141,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @since 0.9.0
 	 * @since 0.11.0 Validates with rest_validate_value_from_schema() and reports errors per field.
 	 * @since 0.11.0 Reads required params from the schema's `required` list.
-	 * @since 0.11.1 Checks the keys of the `meta` rules with validate_meta_keys().
+	 * @since 0.11.1 Checks the `meta` rules with validate_meta_rules().
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
@@ -170,7 +170,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 			$valid = rest_validate_value_from_schema( $value, $schema, $param );
 
 			if ( $param === 'meta' && ! is_wp_error( $valid ) ) {
-				$valid = $this->validate_meta_keys( $value );
+				$valid = $this->validate_meta_rules( $value );
 			}
 
 			if ( is_wp_error( $valid ) ) {
@@ -476,6 +476,57 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	}
 
 	/**
+	 * Check that the current user may create content in the name of these authors, under these parent posts.
+	 *
+	 * The rules WordPress applies itself: another user's name takes `edit_others_posts`, and a parent has to be
+	 * a post the user can edit.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param int[] $authors Author user IDs.
+	 * @param int[] $parents Parent post IDs.
+	 *
+	 * @return ?WP_REST_Response Null when allowed, or the 400 response naming the parameter.
+	 */
+	protected function refuse_authors_and_parents( array $authors, array $parents ): ?WP_REST_Response {
+		if ( array_diff( array_filter( $authors ), [ get_current_user_id() ] ) && ! current_user_can( 'edit_others_posts' ) ) {
+			return $this->invalid_param_response( 'author', __( 'Your user can only generate content as its own author.', 'fakerpress' ) );
+		}
+
+		foreach ( array_filter( $parents ) as $parent ) {
+			if ( ! current_user_can( 'edit_post', $parent ) ) {
+				/* translators: %d: post ID */
+				return $this->invalid_param_response( 'post_parent', sprintf( __( 'Your user cannot edit the parent post %d.', 'fakerpress' ), $parent ) );
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Create the 400 response for one invalid parameter, in the shape validate_request() errors have.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string $param   The parameter name.
+	 * @param string $message Why it is invalid.
+	 *
+	 * @return WP_REST_Response
+	 */
+	protected function invalid_param_response( string $param, string $message ): WP_REST_Response {
+		return $this->error_response(
+			/* translators: %s: comma-separated list of parameter names */
+			sprintf( __( 'Invalid parameter(s): %s', 'fakerpress' ), $param ),
+			'rest_invalid_param',
+			400,
+			[
+				'status' => 400,
+				'params' => [ $param => $message ],
+			]
+		);
+	}
+
+	/**
 	 * Get the `meta` argument definition shared across all generation endpoints.
 	 *
 	 * A list of rules, each naming a meta key and the meta type that generates its value. The settings the
@@ -549,7 +600,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	}
 
 	/**
-	 * Check the meta keys of a set of meta rules against is_meta_key_allowed().
+	 * Check a set of meta rules: their keys against is_meta_key_allowed(), and who may use the `wp_query` type.
 	 *
 	 * Runs before anything is generated, so there is no object yet for WordPress to check a protected key
 	 * against: those are refused here unless the user is an administrator or a filter allows the key.
@@ -558,11 +609,15 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 *
 	 * @param mixed $rules The `meta` request value, already valid against its schema.
 	 *
-	 * @return true|WP_Error True, or an error naming the first key that may not be generated.
+	 * @return true|WP_Error True, or an error naming the first rule that may not be generated.
 	 */
-	protected function validate_meta_keys( $rules ) {
+	protected function validate_meta_rules( $rules ) {
 		foreach ( (array) $rules as $rule ) {
 			$name = is_array( $rule ) ? (string) ( $rule['name'] ?? '' ) : '';
+
+			if ( $name !== '' && ( $rule['type'] ?? '' ) === 'wp_query' && ! current_user_can( 'manage_options' ) ) {
+				return new WP_Error( 'rest_invalid_param', __( 'The wp_query meta type is for administrators only.', 'fakerpress' ) );
+			}
 
 			if ( $name === '' || is_meta_key_allowed( $name, $this->get_meta_type() ) ) {
 				continue;

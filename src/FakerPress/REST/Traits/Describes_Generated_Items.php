@@ -163,7 +163,7 @@ trait Describes_Generated_Items {
 					'value' => size_format( $metadata['filesize'] ),
 				];
 			}
-			if ( $post->post_parent ) {
+			if ( $post->post_parent && current_user_can( 'read_post', $post->post_parent ) ) {
 				$summary[] = [
 					'label' => __( 'Attached to', 'fakerpress' ),
 					'value' => get_the_title( $post->post_parent ),

@@ -502,6 +502,7 @@ class Attachment extends Abstract_Module {
 	 * @param array $request The request data: provider, width, height, aspect_ratio, author, post_parent, interval_date, generate_* flags and meta.
 	 *
 	 * @since 0.11.0 Attachments that fail to download or save are left out and their errors kept, see `get_errors()`.
+	 * @since 0.11.1 Without an author the attachments belong to the current user, no longer to user 1.
 	 *
 	 * @return int[] IDs of the created attachments.
 	 */
@@ -527,7 +528,7 @@ class Attachment extends Abstract_Module {
 		}
 
 		// Process author - it comes as comma-separated string from select2.
-		$author_ids = [ 1 ];
+		$author_ids = [ get_current_user_id() ?: 1 ];
 		if ( ! empty( $request['author'] ) ) {
 			if ( is_string( $request['author'] ) ) {
 				$author_ids = array_map( 'absint', explode( ',', $request['author'] ) );

@@ -232,12 +232,21 @@ class WP_Meta extends Base {
 	 *
 	 * Attachment queries without a `post_status` look at every status, since attachments are `inherit`.
 	 *
+	 * The query runs as written, private posts and meta conditions included, and its result is shown to
+	 * whoever generates. So it only runs for administrators (`manage_options`), who can read all of that.
+	 *
+	 * @since 0.11.1 Returns null for users without `manage_options`.
+	 *
 	 * @param array|string $query  WP_Query arguments, as an array or a query string.
 	 * @param int          $weight Percentage of calls that return a value.
 	 *
-	 * @return int|null The post ID, or null when nothing matched.
+	 * @return int|null The post ID, or null when nothing matched or the user may not run the query.
 	 */
 	public function meta_type_wp_query( $query, $weight = 50 ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return null;
+		}
+
 		$args           = wp_parse_args( $query, [] );
 		$args['fields'] = 'ids';
 

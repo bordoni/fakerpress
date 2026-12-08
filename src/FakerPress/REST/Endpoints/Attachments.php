@@ -94,6 +94,14 @@ class Attachments extends Abstract_Endpoint {
 		// Sanitize the request data.
 		$params = $this->sanitize_request( $request );
 
+		$refused = $this->refuse_authors_and_parents(
+			array_merge( wp_parse_id_list( $params['author'] ?? '' ), wp_parse_id_list( $params['author_ids'] ?? [] ) ),
+			wp_parse_id_list( $params['post_parent'] ?? [] )
+		);
+		if ( $refused ) {
+			return $refused;
+		}
+
 		// Get the module.
 		$module = make( Factory::class )->get( 'attachments' );
 		if ( empty( $module ) ) {
