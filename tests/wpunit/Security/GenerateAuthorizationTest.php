@@ -61,6 +61,39 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 		);
 
 		add_filter( 'pre_http_request', [ $this, 'mock_image_request' ], 10, 2 );
+
+		// These tests are about a site that lets other roles generate: by default only administrators reach the endpoints.
+		add_filter( 'fakerpress.rest.access_capability', static fn() => 'read' );
+	}
+
+	/**
+	 * By default the generate endpoints are for administrators, like the admin pages; a filter opens them to the roles each one names.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_the_generate_endpoints_for_administrators_by_default(): void {
+		remove_all_filters( 'fakerpress.rest.access_capability' );
+
+		// An editor has every capability the five endpoints name themselves, except `create_users`.
+		$this->set_user_with_role( 'editor' );
+
+		foreach ( [ 'posts', 'attachments', 'terms', 'comments', 'users' ] as $module ) {
+			$response = $this->dispatch_rest_request( 'POST', "/fakerpress/v1/{$module}/generate", [ 'quantity' => 1 ] );
+
+			$this->assertSame( 403, $response->get_status(), $module );
+		}
+
+		add_filter( 'fakerpress.rest.access_capability', static fn() => 'edit_others_posts' );
+
+		$this->assertCount( 1, $this->generate( 'posts', [] ) );
+		$this->assertCount( 1, $this->generate( 'terms', [ 'taxonomies' => 'category' ] ) );
+		$this->assertSame( 403, $this->dispatch_rest_request( 'POST', '/fakerpress/v1/users/generate', [ 'quantity' => 1 ] )->get_status(), 'Still needs create_users.' );
+
+		wp_set_current_user( $this->admin_id );
+		remove_all_filters( 'fakerpress.rest.access_capability' );
+
+		$this->assertCount( 1, $this->generate( 'posts', [] ) );
+		$this->assertCount( 1, $this->generate( 'users', [] ) );
 	}
 
 	/**

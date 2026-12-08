@@ -109,9 +109,10 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Check if the current user has permission to access this endpoint.
 	 *
 	 * Endpoints without a required permission are open; otherwise the user must be logged in and
-	 * have the endpoint's capability.
+	 * have the endpoint's capability and the one get_access_capability() returns.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.1 Also requires the access capability, `manage_options` unless filtered.
 	 *
 	 * @param WP_REST_Request $request The current request. Not used by the default check.
 	 *
@@ -129,7 +130,30 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 			return new WP_Error( 'rest_not_logged_in', __( 'You must be logged in to access this endpoint.', 'fakerpress' ), [ 'status' => 401 ] );
 		}
 
-		return current_user_can( $permission );
+		return current_user_can( $this->get_access_capability() ) && current_user_can( $permission );
+	}
+
+	/**
+	 * Get the capability every endpoint that requires a permission asks for, on top of its own.
+	 *
+	 * The FakerPress admin pages only open for administrators, so the REST API behind them asks for the
+	 * same. A site that lets other roles generate can lower it; the checks each endpoint makes on what a
+	 * request asks for still apply to them.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return string
+	 */
+	public function get_access_capability(): string {
+		/**
+		 * Filters the capability every FakerPress REST endpoint that requires a permission asks for, on top of its own.
+		 *
+		 * @since 0.11.1
+		 *
+		 * @param string            $capability The capability, `manage_options` by default.
+		 * @param Abstract_Endpoint $endpoint   The endpoint being accessed.
+		 */
+		return (string) apply_filters( 'fakerpress.rest.access_capability', 'manage_options', $this );
 	}
 
 	/**

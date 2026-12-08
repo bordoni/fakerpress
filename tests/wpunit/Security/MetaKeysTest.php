@@ -38,6 +38,9 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		parent::set_up();
 		$this->init_rest_server();
 
+		// These tests are about a site that lets other roles generate: by default only administrators reach the endpoints.
+		add_filter( 'fakerpress.rest.access_capability', static fn() => 'read' );
+
 		add_filter( 'pre_http_request', [ $this, 'mock_image_request' ], 10, 2 );
 	}
 
