@@ -53,6 +53,44 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_return_correct_namespace(): void {
 		$this->assertSame( 'fakerpress/v1', Controller::get_namespace() );
+		$this->assertSame( 'fakerpress/v1', Controller::REST_NAMESPACE );
+	}
+
+	/**
+	 * PHP 8.6 deprecates a class constant named `namespace`, in any case.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_not_declare_a_constant_named_namespace(): void {
+		$names = array_map( 'strtolower', array_keys( ( new \ReflectionClass( Controller::class ) )->getConstants() ) );
+
+		$this->assertNotContains( 'namespace', $names );
+	}
+
+	/**
+	 * Every FakerPress route registers under the namespace `get_namespace()` returns.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_register_routes_under_the_namespace(): void {
+		$this->assertContains( Controller::get_namespace(), $this->server->get_namespaces() );
+
+		$routes = array_filter(
+			array_keys( $this->server->get_routes( Controller::get_namespace() ) ),
+			static function ( $route ) {
+				return $route !== '/fakerpress/v1';
+			}
+		);
+
+		$this->assertNotEmpty( $routes );
+
+		foreach ( $routes as $route ) {
+			$this->assertStringStartsWith( '/fakerpress/v1/', $route );
+		}
 	}
 
 	/**
