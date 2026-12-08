@@ -655,17 +655,20 @@ class WP_Meta extends Base {
 	/**
 	 * Returns a fixed value, or the default for the calls the weight leaves out.
 	 *
+	 * Only plain values are returned: text, numbers and booleans. Structured data in a meta value is for the
+	 * code that owns the key to build, so an array or an object counts as no value.
+	 *
+	 * @since 0.11.1 Arrays and objects are no longer returned.
+	 *
 	 * @param int   $weight  Percentage of calls that return `$value`.
 	 * @param mixed $value   Value to return.
 	 * @param mixed $default Value returned otherwise.
 	 *
-	 * @return mixed `$value` or `$default`.
+	 * @return string|int|float|bool|null `$value` or `$default`.
 	 */
 	public function meta_type_raw( $weight = 100, $value = null, $default = null ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.defaultFound -- Public API, renaming the parameter breaks callers that pass it as a named argument.
-		if ( (int) $weight >= $this->generator->numberBetween( 0, 100 ) ) {
-			return $value;
-		} else {
-			return $default;
-		}
+		$picked = (int) $weight >= $this->generator->numberBetween( 0, 100 ) ? $value : $default;
+
+		return is_scalar( $picked ) ? $picked : null;
 	}
 }

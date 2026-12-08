@@ -223,11 +223,8 @@ class Comments extends Abstract_Endpoint {
 					'default'     => 'approve',
 					'enum'        => [ 'approve', 'hold', 'spam', 'trash' ],
 				],
-				'meta'           => [
-					'description' => __( 'Meta data to assign to generated comments.', 'fakerpress' ),
-					'type'        => 'object',
-				],
 			],
+			$this->get_meta_args( __( 'Meta data to assign to generated comments.', 'fakerpress' ) ),
 			$this->get_batching_args(),
 			$this->get_locale_args()
 		);

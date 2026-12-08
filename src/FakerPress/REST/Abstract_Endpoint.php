@@ -16,6 +16,7 @@ use WP_REST_Server;
 use WP_Error;
 
 use function FakerPress\get_available_locales;
+use function FakerPress\is_meta_key_allowed;
 
 /**
  * Abstract class Abstract_Endpoint
@@ -140,6 +141,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @since 0.9.0
 	 * @since 0.11.0 Validates with rest_validate_value_from_schema() and reports errors per field.
 	 * @since 0.11.0 Reads required params from the schema's `required` list.
+	 * @since 0.11.1 Checks the keys of the `meta` rules with validate_meta_keys().
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
@@ -166,6 +168,11 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 			}
 
 			$valid = rest_validate_value_from_schema( $value, $schema, $param );
+
+			if ( $param === 'meta' && ! is_wp_error( $valid ) ) {
+				$valid = $this->validate_meta_keys( $value );
+			}
+
 			if ( is_wp_error( $valid ) ) {
 				$errors[ $param ] = $valid->get_error_message();
 			}
@@ -466,6 +473,112 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 				'default'     => 'en_US',
 			],
 		];
+	}
+
+	/**
+	 * Get the `meta` argument definition shared across all generation endpoints.
+	 *
+	 * A list of rules, each naming a meta key and the meta type that generates its value. The settings the
+	 * built-in meta types read are typed; a setting only another meta type reads is passed along as sent.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string $description The parameter description.
+	 *
+	 * @return array
+	 */
+	protected function get_meta_args( string $description ): array {
+		$text  = [ 'type' => 'string' ];
+		$plain = [ 'type' => [ 'string', 'integer', 'number', 'boolean', 'null' ] ];
+		$range = [
+			'type'                 => [ 'integer', 'string', 'array', 'object', 'null' ],
+			'items'                => $plain,
+			'additionalProperties' => $plain,
+		];
+		$rule  = [
+			'type'       => 'object',
+			'properties' => [
+				'type'      => [
+					'description' => __( 'Meta type that generates the value, such as numbers, text, date or attachment.', 'fakerpress' ),
+					'type'        => 'string',
+					'pattern'     => '^[a-z0-9_]*$',
+				],
+				'name'      => [
+					'description' => __( 'Meta key to save the value under. Keys WordPress manages itself are refused, and so are protected keys the current user cannot write.', 'fakerpress' ),
+					'type'        => 'string',
+					'maxLength'   => 255,
+				],
+				'weight'    => [
+					'description' => __( 'Percentage of items that get a value.', 'fakerpress' ),
+					'type'        => 'number',
+					'minimum'     => 0,
+					'maximum'     => 100,
+				],
+				'value'     => $plain,
+				'default'   => $plain,
+				'template'  => $text,
+				'elements'  => $text,
+				'separator' => $text,
+				'text_type' => $text,
+				'format'    => $text,
+				'store'     => $text,
+				'providers' => $text,
+				'gender'    => $text,
+				'query'     => [ 'type' => [ 'string', 'object' ] ],
+				'number'    => $range,
+				'qty'       => $range,
+				'width'     => $range,
+				'height'    => $range,
+				'interval'  => [
+					'type'                 => [ 'object', 'array' ],
+					'items'                => $plain,
+					'additionalProperties' => $plain,
+				],
+			],
+		];
+
+		return [
+			'meta' => [
+				'description'          => $description,
+				// A list of rules; an object keyed by anything is read the same way.
+				'type'                 => [ 'array', 'object' ],
+				'items'                => $rule,
+				'additionalProperties' => $rule,
+			],
+		];
+	}
+
+	/**
+	 * Check the meta keys of a set of meta rules against is_meta_key_allowed().
+	 *
+	 * Runs before anything is generated, so there is no object yet for WordPress to check a protected key
+	 * against: those are refused here unless the user is an administrator or a filter allows the key.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param mixed $rules The `meta` request value, already valid against its schema.
+	 *
+	 * @return true|WP_Error True, or an error naming the first key that may not be generated.
+	 */
+	protected function validate_meta_keys( $rules ) {
+		foreach ( (array) $rules as $rule ) {
+			$name = is_array( $rule ) ? (string) ( $rule['name'] ?? '' ) : '';
+
+			if ( $name === '' || is_meta_key_allowed( $name, $this->get_meta_type() ) ) {
+				continue;
+			}
+
+			return new WP_Error(
+				'rest_invalid_param',
+				sprintf(
+					/* translators: %s: meta key */
+					__( 'The meta key "%s" cannot be generated: it is not a plain text key, it is managed by WordPress, or it is a protected key your user cannot write.', 'fakerpress' ),
+					$name
+				)
+			);
+		}
+
+		return true;
 	}
 
 	/**

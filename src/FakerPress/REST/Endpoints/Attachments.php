@@ -291,11 +291,8 @@ class Attachments extends Abstract_Endpoint {
 						],
 					],
 				],
-				'meta'                 => [
-					'description' => __( 'Meta data to assign to generated attachments.', 'fakerpress' ),
-					'type'        => 'object',
-				],
 			],
+			$this->get_meta_args( __( 'Meta data to assign to generated attachments.', 'fakerpress' ) ),
 			$this->get_batching_args(),
 			$this->get_locale_args()
 		);

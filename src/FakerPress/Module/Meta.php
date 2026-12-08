@@ -8,6 +8,7 @@
 namespace FakerPress\Module;
 
 use FakerPress;
+use function FakerPress\is_meta_key_allowed;
 
 /**
  * Meta Module which will generate one Meta Value at a time
@@ -105,6 +106,8 @@ class Meta extends Abstract_Module {
 	 * Clears the previous key and value first; an empty type or name leaves the module without a type,
 	 * so nothing is generated. Also tells the WP_Meta provider which object the meta is for.
 	 *
+	 * @since 0.11.1 A key `is_meta_key_allowed()` refuses for the configured object is skipped like an empty one.
+	 *
 	 * @param string $type Meta type, matching a `meta_type_{$type}()` method on the WP_Meta provider.
 	 * @param string $name Meta key to save the value under.
 	 * @param array  $args Arguments for the meta type method, passed in order.
@@ -112,6 +115,7 @@ class Meta extends Abstract_Module {
 	 * @return Interface_Module
 	 */
 	public function with( string $type, string $name, $args ): Interface_Module {
+		$this->data['meta_type']  = null;
 		$this->data['meta_key']   = null;
 		$this->data['meta_value'] = null; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Key in the module's own data array, not a query argument.
 
@@ -120,6 +124,11 @@ class Meta extends Abstract_Module {
 		}
 
 		if ( empty( $name ) ) {
+			return $this;
+		}
+
+		// Checked before generating, so a refused key has no side effects (an attachment rule downloads an image).
+		if ( ! is_meta_key_allowed( $name, (string) $this->object_name, (int) $this->object_id ) ) {
 			return $this;
 		}
 
@@ -205,7 +214,9 @@ class Meta extends Abstract_Module {
 	 * @param array           $data     Module data with `meta_key` and `meta_value`.
 	 * @param Abstract_Module $module   Module being saved.
 	 *
-	 * @return int|bool Meta ID for a new key, true on update, false when there is no key or value or the update failed.
+	 * @since 0.11.1 Saves nothing under a key `is_meta_key_allowed()` refuses.
+	 *
+	 * @return int|bool Meta ID for a new key, true on update, false when there is no key or value, the key is refused or the update failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
 		if ( ! isset( $data['meta_value'] ) ) {
@@ -213,6 +224,11 @@ class Meta extends Abstract_Module {
 		}
 
 		if ( empty( $data['meta_key'] ) ) {
+			return false;
+		}
+
+		// Checked again here, against the object the value is really saved to.
+		if ( ! is_meta_key_allowed( (string) $data['meta_key'], (string) $this->object_name, (int) $this->object_id ) ) {
 			return false;
 		}
 

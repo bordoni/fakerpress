@@ -211,11 +211,8 @@ class Users extends Abstract_Endpoint {
 					'description' => __( 'Deprecated singular alias for roles — accepts a single role slug.', 'fakerpress' ),
 					'type'        => 'string',
 				],
-				'meta'      => [
-					'description' => __( 'Meta data to assign to generated users.', 'fakerpress' ),
-					'type'        => 'object',
-				],
 			],
+			$this->get_meta_args( __( 'Meta data to assign to generated users.', 'fakerpress' ) ),
 			$this->get_batching_args(),
 			$this->get_locale_args()
 		);

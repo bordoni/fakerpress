@@ -61,6 +61,20 @@ class Post extends Abstract_Module {
 	}
 
 	/**
+	 * Gets the post types the generator may create: every public one except attachments.
+	 *
+	 * An attachment is a record of a file in the uploads folder, so only the Attachment module, which
+	 * downloads that file, creates them.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return string[] Post type names.
+	 */
+	public static function get_allowed_post_types(): array {
+		return array_values( array_diff( get_post_types( [ 'public' => true ] ), [ 'attachment' ] ) );
+	}
+
+	/**
 	 * Fetches the IDs of every post, of any status, flagged as created by FakerPress, trashed ones included.
 	 *
 	 * Covers the post types `any` covers except attachments, which the Attachment module lists.
@@ -236,7 +250,7 @@ class Post extends Abstract_Module {
 		// Fetch Post Types.
 		$post_types = get( $request, 'post_types', '' );
 		$post_types = array_map( 'trim', explode( ',', $post_types ) );
-		$post_types = array_intersect( get_post_types( [ 'public' => true ] ), $post_types );
+		$post_types = array_intersect( static::get_allowed_post_types(), $post_types );
 
 		// Fetch Post Content.
 		$post_content_size      = get( $request, 'content_size', [ 5, 15 ] );
