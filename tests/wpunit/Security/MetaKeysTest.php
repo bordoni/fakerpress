@@ -14,6 +14,7 @@ use FakerPress\Module\Meta;
 use FakerPress\Module\Post;
 use FakerPress\Module\Term;
 use FakerPress\Module\User;
+use FakerPress\Tests\Traits\Mocks_Image_Requests;
 use FakerPress\Tests\Traits\REST_Test_Case;
 
 use function FakerPress\is_meta_key_allowed;
@@ -28,6 +29,7 @@ use function FakerPress\make;
  */
 class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 	use REST_Test_Case;
+	use Mocks_Image_Requests;
 
 	/**
 	 * Set up each test.
@@ -41,47 +43,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		// These tests are about a site that lets other roles generate: by default only administrators reach the endpoints.
 		add_filter( 'fakerpress.rest.access_capability', static fn() => 'read' );
 
-		add_filter( 'pre_http_request', [ $this, 'mock_image_request' ], 10, 2 );
-	}
-
-	/**
-	 * Tear down each test.
-	 *
-	 * @since 0.11.1
-	 */
-	public function tear_down(): void {
-		remove_filter( 'pre_http_request', [ $this, 'mock_image_request' ], 10 );
-		parent::tear_down();
-	}
-
-	/**
-	 * Answers every HTTP request with a 1x1 GIF, so attachments are generated without the network.
-	 *
-	 * @since 0.11.1
-	 *
-	 * @param false|array $preempt Whether to preempt the request.
-	 * @param array       $args    HTTP request arguments.
-	 *
-	 * @return array Fake HTTP response.
-	 */
-	public function mock_image_request( $preempt, $args ): array {
-		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
-		$image = base64_decode( 'R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==' );
-
-		if ( ! empty( $args['filename'] ) ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			file_put_contents( $args['filename'], $image );
-		}
-
-		return [
-			'response' => [
-				'code'    => 200,
-				'message' => 'OK',
-			],
-			'headers'  => [ 'content-type' => 'image/gif' ],
-			'body'     => $image,
-			'filename' => $args['filename'] ?? '',
-		];
+		$this->mock_image_requests();
 	}
 
 	/**
@@ -94,7 +56,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @return array
 	 */
-	private function raw_rule( string $name, $value = 'value' ): array {
+	private function raw_rule( string $name, mixed $value = 'value' ): array {
 		return [
 			'type'   => 'raw',
 			'name'   => $name,
@@ -139,6 +101,13 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 			'trailing space'           => [ '_wp_attached_file ', 'post' ],
 			'leading space'            => [ ' _wp_attached_file', 'post' ],
 			'control character'        => [ "_wp_\x01attached_file", 'post' ],
+			'trailing line break'      => [ "plain_key\n", 'post' ],
+			'backslash, stripped on save' => [ '\\_wp_attached_file', 'post' ],
+			'backslash in a plain key' => [ 'plain\\key', 'post' ],
+			'backslash in a user key'  => [ 'wp_capabilitie\\s', 'user' ],
+			'primary site'             => [ 'primary_blog', 'user' ],
+			'user settings'            => [ 'wp_user-settings', 'user' ],
+			'profile field, line break' => [ "description\n", 'user' ],
 			'empty'                    => [ '', 'post' ],
 			'too long'                 => [ str_repeat( 'a', 256 ), 'post' ],
 			'user roles'               => [ 'wp_capabilities', 'user' ],
@@ -281,6 +250,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 				'meta' => [
 					$this->raw_rule( '_wp_attached_file', '../../outside.jpg' ),
 					$this->raw_rule( '_WP_ATTACHED_FILE', '../../outside.jpg' ),
+					$this->raw_rule( '\\_wp_attached_file', '../../outside.jpg' ),
 					$this->raw_rule( '_wp_attachment_metadata', 'replaced' ),
 					$this->raw_rule( 'fp_plain', 'kept' ),
 				],

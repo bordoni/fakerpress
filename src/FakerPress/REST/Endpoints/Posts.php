@@ -109,7 +109,7 @@ class Posts extends Abstract_Endpoint {
 		$requested_post_types = array_filter( array_map( 'trim', explode( ',', (string) ( $params['post_types'] ?? '' ) ) ) );
 		$allowed_post_types   = array_filter(
 			Post::get_allowed_post_types(),
-			static fn( $post_type ) => current_user_can( get_post_type_object( $post_type )->cap->publish_posts )
+			static fn( $post_type ) => current_user_can( get_post_type_object( $post_type )->cap->publish_posts ?? 'do_not_allow' )
 		);
 		$refused_post_types   = array_diff( $requested_post_types, $allowed_post_types );
 
@@ -125,21 +125,31 @@ class Posts extends Abstract_Endpoint {
 		}
 
 		// With no post type asked for the module would pick among every public one.
-		$params['post_types'] = implode( ',', $requested_post_types ?: $allowed_post_types );
+		$post_types = $requested_post_types ? $requested_post_types : $allowed_post_types;
+
+		if ( ! $post_types ) {
+			return $this->invalid_param_response( 'post_types', __( 'Your user cannot publish any post type.', 'fakerpress' ) );
+		}
+
+		$params['post_types'] = implode( ',', $post_types );
 
 		if ( isset( $params['author_ids'] ) && is_array( $params['author_ids'] ) ) {
 			$params['author'] = implode( ',', $params['author_ids'] );
 		}
 
-		$refused = $this->refuse_authors_and_parents( wp_parse_id_list( $params['author'] ?? '' ), wp_parse_id_list( $params['post_parent'] ?? '' ) );
+		// One list of real IDs, checked here and handed to the module as checked.
+		$authors = array_filter( wp_parse_id_list( $params['author'] ?? '' ) );
+		$refused = $this->refuse_authors_and_parents( $authors, wp_parse_id_list( $params['post_parent'] ?? '' ), $post_types );
 		if ( $refused ) {
 			return $refused;
 		}
 
 		// With no author asked for the module would pick among every user.
-		if ( empty( $params['author'] ) && ! current_user_can( 'edit_others_posts' ) ) {
-			$params['author'] = (string) get_current_user_id();
+		if ( ! $authors && ! $this->can_edit_others( $post_types ) ) {
+			$authors = [ get_current_user_id() ];
 		}
+
+		$params['author'] = implode( ',', $authors );
 
 		// Get the module.
 		$module = make( Factory::class )->get( 'posts' );

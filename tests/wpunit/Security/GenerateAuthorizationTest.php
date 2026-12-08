@@ -12,6 +12,7 @@ namespace FakerPress\Tests\Security;
 use FakerPress\Admin\View\Post_View;
 use FakerPress\Module\Meta;
 use FakerPress\REST\Endpoints\Attachments;
+use FakerPress\Tests\Traits\Mocks_Image_Requests;
 use FakerPress\Tests\Traits\REST_Test_Case;
 
 use function FakerPress\make;
@@ -26,6 +27,7 @@ use function FakerPress\make;
  */
 class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 	use REST_Test_Case;
+	use Mocks_Image_Requests;
 
 	/**
 	 * An administrator, and a private page of theirs.
@@ -60,7 +62,7 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 			]
 		);
 
-		add_filter( 'pre_http_request', [ $this, 'mock_image_request' ], 10, 2 );
+		$this->mock_image_requests();
 
 		// These tests are about a site that lets other roles generate: by default only administrators reach the endpoints.
 		add_filter( 'fakerpress.rest.access_capability', static fn() => 'read' );
@@ -94,46 +96,6 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertCount( 1, $this->generate( 'posts', [] ) );
 		$this->assertCount( 1, $this->generate( 'users', [] ) );
-	}
-
-	/**
-	 * Tear down each test.
-	 *
-	 * @since 0.11.1
-	 */
-	public function tear_down(): void {
-		remove_filter( 'pre_http_request', [ $this, 'mock_image_request' ], 10 );
-		parent::tear_down();
-	}
-
-	/**
-	 * Answers every HTTP request with a 1x1 GIF, so attachments are generated without the network.
-	 *
-	 * @since 0.11.1
-	 *
-	 * @param false|array $preempt Whether to preempt the request.
-	 * @param array       $args    HTTP request arguments.
-	 *
-	 * @return array Fake HTTP response.
-	 */
-	public function mock_image_request( $preempt, $args ): array {
-		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
-		$image = base64_decode( 'R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==' );
-
-		if ( ! empty( $args['filename'] ) ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			file_put_contents( $args['filename'], $image );
-		}
-
-		return [
-			'response' => [
-				'code'    => 200,
-				'message' => 'OK',
-			],
-			'headers'  => [ 'content-type' => 'image/gif' ],
-			'body'     => $image,
-			'filename' => $args['filename'] ?? '',
-		];
 	}
 
 	/**
@@ -213,9 +175,60 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( $author_id, (int) get_post_field( 'post_author', $this->generate( 'posts', [ 'author' => (string) $author_id ] )[0] ) );
 
+		// A list with no real ID in it is no author named.
+		foreach ( [ [ 'author' => '0,0' ], [ 'author' => ',' ], [ 'author_ids' => [ 0, 0 ] ] ] as $no_author ) {
+			foreach ( $this->generate( 'posts', $no_author + [ 'quantity' => 3 ] ) as $id ) {
+				$this->assertSame( $author_id, (int) get_post_field( 'post_author', $id ), wp_json_encode( $no_author ) );
+			}
+		}
+
 		$this->set_user_with_role( 'editor' );
 
 		$this->assertSame( $this->admin_id, (int) get_post_field( 'post_author', $this->generate( 'posts', [ 'author' => (string) $this->admin_id ] )[0] ) );
+	}
+
+	/**
+	 * Naming another author takes the capability of the post type generated, not the one for posts.
+	 *
+	 * @test
+	 */
+	public function it_should_check_the_post_types_own_capability_for_other_authors(): void {
+		// Publishes pages and edits others' posts, but not others' pages.
+		$this->set_user_with_role( 'author' );
+		$user = wp_get_current_user();
+		$user->add_cap( 'edit_others_posts' );
+		$user->add_cap( 'edit_pages' );
+		$user->add_cap( 'publish_pages' );
+
+		$this->assert_refused(
+			'posts',
+			[
+				'post_types' => 'page',
+				'author'     => (string) $this->admin_id,
+			],
+			'author'
+		);
+		$this->assert_refused(
+			'posts',
+			[
+				'post_types' => 'post,page',
+				'author'     => (string) $this->admin_id,
+			],
+			'author'
+		);
+
+		$post_id = $this->generate(
+			'posts',
+			[
+				'post_types' => 'post',
+				'author'     => (string) $this->admin_id,
+			]
+		)[0];
+
+		$this->assertSame( $this->admin_id, (int) get_post_field( 'post_author', $post_id ) );
+
+		// With no author named, their own pages.
+		$this->assertSame( $user->ID, (int) get_post_field( 'post_author', $this->generate( 'posts', [ 'post_types' => 'page' ] )[0] ) );
 	}
 
 	/**
@@ -248,6 +261,8 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 		$this->assert_refused( 'attachments', [ 'author_ids' => [ $this->admin_id ] ], 'author' );
 
 		$this->assertSame( $author_id, (int) get_post_field( 'post_author', $this->generate( 'attachments', [] )[0] ), 'No longer user 1 by default.' );
+		$this->assertSame( $author_id, (int) get_post_field( 'post_author', $this->generate( 'attachments', [ 'author' => '0,0' ] )[0] ) );
+		$this->assertSame( $author_id, (int) get_post_field( 'post_author', $this->generate( 'attachments', [ 'author_ids' => [ 0 ] ] )[0] ) );
 
 		$this->set_user_with_role( 'editor' );
 

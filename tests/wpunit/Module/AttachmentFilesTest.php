@@ -12,6 +12,7 @@ namespace FakerPress\Tests\Module;
 use FakerPress\Admin\View\Settings_View;
 use FakerPress\Module\Attachment;
 use FakerPress\Module\Post;
+use FakerPress\Tests\Traits\Mocks_Image_Requests;
 
 use function FakerPress\make;
 
@@ -23,6 +24,7 @@ use function FakerPress\make;
  * @since 0.11.1
  */
 class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
+	use Mocks_Image_Requests;
 
 	/**
 	 * Files the test wrote, removed afterwards: the database rolls back, the disk does not.
@@ -145,6 +147,58 @@ class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertNotEmpty( wp_delete_attachment( $id, true ) );
 
 		$this->assertNull( get_post( $id ) );
+		$this->assertFileExists( $outside );
+	}
+
+	/**
+	 * When another plugin stops the deletion, the attachment stays and keeps its file records.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_the_file_records_when_the_deletion_is_stopped(): void {
+		$id      = $this->upload();
+		$outside = $this->point_outside_uploads( $id );
+
+		add_filter( 'pre_delete_attachment', '__return_false' );
+
+		$this->assertFalse( wp_delete_attachment( $id, true ) );
+
+		$this->assertInstanceOf( \WP_Post::class, get_post( $id ) );
+		$this->assertSame( '../not-there.jpg', get_post_meta( $id, '_wp_attached_file', true ) );
+		$this->assertNotEmpty( get_post_meta( $id, '_wp_attachment_metadata', true ) );
+		$this->assertFileExists( $outside );
+	}
+
+	/**
+	 * An attachment whose file records leave the uploads folder while it is generated is removed and reported.
+	 *
+	 * @test
+	 */
+	public function it_should_remove_a_generated_attachment_whose_records_leave_uploads(): void {
+		$this->mock_image_requests();
+
+		$outside = $this->write_file( dirname( wp_get_upload_dir()['basedir'] ) . '/' . uniqid( 'fp-outside-' ) . '.txt' );
+
+		// Something other than a meta rule moves the records, right after the attachment is flagged.
+		$move = function ( $meta_id, $attachment_id, $meta_key ) use ( $outside ) {
+			if ( $meta_key !== Attachment::$meta_key_original_url ) {
+				return;
+			}
+
+			$this->files[] = get_attached_file( $attachment_id );
+
+			update_post_meta( $attachment_id, '_wp_attached_file', '../not-there.jpg' );
+			update_post_meta( $attachment_id, '_wp_attachment_metadata', [ 'sizes' => [ 'any' => [ 'file' => basename( $outside ) ] ] ] );
+		};
+		add_action( 'added_post_meta', $move, 10, 3 );
+
+		$module = make( Attachment::class );
+		$before = Attachment::fetch();
+
+		$this->assertSame( [], $module->parse_request( 1, [] ) );
+
+		$this->assertSame( [ 'fakerpress_attachment_outside_uploads' ], array_map( static fn( $error ) => $error->get_error_code(), $module->get_errors() ) );
+		$this->assertSame( $before, Attachment::fetch(), 'The attachment is gone.' );
 		$this->assertFileExists( $outside );
 	}
 

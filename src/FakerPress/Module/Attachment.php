@@ -61,12 +61,12 @@ class Attachment extends Abstract_Module {
 	/**
 	 * Binds the check that runs before WordPress deletes an attachment and its files.
 	 *
-	 * @since 0.11.1 Hooks `pre_delete_attachment`.
+	 * @since 0.11.1 Hooks `pre_delete_attachment`, last, so it knows whether another plugin stopped the deletion.
 	 *
 	 * @return void
 	 */
 	public function hook(): void {
-		add_filter( 'pre_delete_attachment', [ $this, 'filter_pre_delete_attachment' ], 10, 2 );
+		add_filter( 'pre_delete_attachment', [ $this, 'filter_pre_delete_attachment' ], PHP_INT_MAX, 2 );
 	}
 
 	/**
@@ -118,7 +118,8 @@ class Attachment extends Abstract_Module {
 	 *
 	 * That is an attachment with the FakerPress flag whose file meta points outside the uploads folder, or an
 	 * attachment-type post made by the Posts generator, which never had a file. Deleting those would delete
-	 * files they do not own; without the records only the attachment itself goes.
+	 * files they do not own; without the records only the attachment itself goes. When something else has
+	 * already stopped the deletion the attachment stays, and so do its records.
 	 *
 	 * @since 0.11.1
 	 *
@@ -127,8 +128,8 @@ class Attachment extends Abstract_Module {
 	 *
 	 * @return mixed The unchanged `$check`.
 	 */
-	public function filter_pre_delete_attachment( $check, $post ) {
-		if ( ! $post instanceof \WP_Post ) {
+	public function filter_pre_delete_attachment( mixed $check, mixed $post ): mixed {
+		if ( $check !== null || ! $post instanceof \WP_Post ) {
 			return $check;
 		}
 
@@ -528,13 +529,10 @@ class Attachment extends Abstract_Module {
 		}
 
 		// Process author - it comes as comma-separated string from select2.
-		$author_ids = [ get_current_user_id() ?: 1 ];
-		if ( ! empty( $request['author'] ) ) {
-			if ( is_string( $request['author'] ) ) {
-				$author_ids = array_map( 'absint', explode( ',', $request['author'] ) );
-			} elseif ( is_array( $request['author'] ) ) {
-				$author_ids = array_map( 'absint', $request['author'] );
-			}
+		$author_ids = array_filter( wp_parse_id_list( $request['author'] ?? [] ) );
+		if ( ! $author_ids ) {
+			$current_user = get_current_user_id();
+			$author_ids   = [ $current_user > 0 ? $current_user : 1 ];
 		}
 
 		// Process width range.
@@ -621,6 +619,8 @@ class Attachment extends Abstract_Module {
 			}
 
 			if ( $attachment_id ) {
+				$was_contained = static::has_contained_files( $attachment_id );
+
 				// Flag the Object as FakerPress.
 				update_post_meta( $attachment_id, static::get_flag(), 1 );
 
@@ -630,8 +630,8 @@ class Attachment extends Abstract_Module {
 				// Update additional fields.
 				$this->update_attachment_fields( $attachment_id, $attachment_data, $request );
 
-				// Nothing above may move the file records; if something did, the attachment does not stay.
-				if ( ! static::has_contained_files( $attachment_id ) ) {
+				// Nothing above may move the file records out of the uploads folder; if something did, the attachment does not stay.
+				if ( $was_contained && ! static::has_contained_files( $attachment_id ) ) {
 					wp_delete_attachment( $attachment_id, true );
 					$this->errors[] = new WP_Error( 'fakerpress_attachment_outside_uploads', __( 'The attachment was removed because its file is not inside the uploads folder.', 'fakerpress' ) );
 					continue;

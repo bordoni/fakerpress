@@ -502,18 +502,19 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	/**
 	 * Check that the current user may create content in the name of these authors, under these parent posts.
 	 *
-	 * The rules WordPress applies itself: another user's name takes `edit_others_posts`, and a parent has to be
-	 * a post the user can edit.
+	 * The rules WordPress applies itself: another user's name takes the post type's `edit_others_posts`
+	 * capability, and a parent has to be a post the user can edit.
 	 *
 	 * @since 0.11.1
 	 *
-	 * @param int[] $authors Author user IDs.
-	 * @param int[] $parents Parent post IDs.
+	 * @param int[]    $authors    Author user IDs.
+	 * @param int[]    $parents    Parent post IDs.
+	 * @param string[] $post_types Post types the content is created in.
 	 *
 	 * @return ?WP_REST_Response Null when allowed, or the 400 response naming the parameter.
 	 */
-	protected function refuse_authors_and_parents( array $authors, array $parents ): ?WP_REST_Response {
-		if ( array_diff( array_filter( $authors ), [ get_current_user_id() ] ) && ! current_user_can( 'edit_others_posts' ) ) {
+	protected function refuse_authors_and_parents( array $authors, array $parents, array $post_types ): ?WP_REST_Response {
+		if ( array_diff( array_filter( $authors ), [ get_current_user_id() ] ) && ! $this->can_edit_others( $post_types ) ) {
 			return $this->invalid_param_response( 'author', __( 'Your user can only generate content as its own author.', 'fakerpress' ) );
 		}
 
@@ -525,6 +526,25 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Whether the current user may edit other users' content in every one of these post types.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string[] $post_types Post type names.
+	 *
+	 * @return bool
+	 */
+	protected function can_edit_others( array $post_types ): bool {
+		foreach ( $post_types as $post_type ) {
+			if ( ! current_user_can( get_post_type_object( $post_type )->cap->edit_others_posts ?? 'do_not_allow' ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -635,7 +655,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 *
 	 * @return true|WP_Error True, or an error naming the first rule that may not be generated.
 	 */
-	protected function validate_meta_rules( $rules ) {
+	protected function validate_meta_rules( mixed $rules ): bool|WP_Error {
 		foreach ( (array) $rules as $rule ) {
 			$name = is_array( $rule ) ? (string) ( $rule['name'] ?? '' ) : '';
 
