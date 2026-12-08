@@ -145,6 +145,9 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 ## Changelog ##
 
+### 0.11.1 &mdash; TBD ###
+* Fix - Loading FakerPress on PHP 8.6 no longer logs "Declaring class constant called 'namespace' is deprecated". The `FakerPress\REST\Controller::NAMESPACE` constant is now `REST_NAMESPACE`; add-ons that read the old constant should call `FakerPress\REST\Controller::get_namespace()` instead. Reported by vee on the WordPress.org forums. [[#316](https://github.com/bordoni/fakerpress/pull/316)]
+
 ### 0.11.0 &mdash; 7 of December 2026 ###
 * Feature - A Locale field on every generation form and a `locale` REST parameter generate names, addresses, companies and phone numbers in one of ten languages. Props @faisalahammad [[#232](https://github.com/bordoni/fakerpress/pull/232)]
 * Feature - New FakerPress > Scramble page replaces the names, emails and author slugs of existing users with realistic fake ones, so a copy of a site can be demoed without exposing them. Logins, passwords, the account running it and users FakerPress generated are left alone, and no email goes to the old addresses. Props @faisalahammad [[#231](https://github.com/bordoni/fakerpress/pull/231)]
