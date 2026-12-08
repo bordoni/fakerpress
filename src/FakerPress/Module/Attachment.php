@@ -59,11 +59,89 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
-	 * The attachment module binds no WordPress hooks.
+	 * Binds the check that runs before WordPress deletes an attachment and its files.
+	 *
+	 * @since 0.11.1 Hooks `pre_delete_attachment`.
 	 *
 	 * @return void
 	 */
 	public function hook(): void {
+		add_filter( 'pre_delete_attachment', [ $this, 'filter_pre_delete_attachment' ], 10, 2 );
+	}
+
+	/**
+	 * Whether the files WordPress deletes with an attachment all sit inside the uploads folder.
+	 *
+	 * WordPress deletes the attached file, and looks for the other sizes in that file's folder and for
+	 * the backup sizes in the folder its metadata names. Both folders come from meta values.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 *
+	 * @return bool
+	 */
+	public static function has_contained_files( int $attachment_id ): bool {
+		$uploads = wp_get_upload_dir()['basedir'];
+		$meta    = wp_get_attachment_metadata( $attachment_id, true );
+		$files   = [ get_attached_file( $attachment_id, true ) ];
+
+		if ( is_array( $meta ) && ! empty( $meta['file'] ) && is_string( $meta['file'] ) ) {
+			$files[] = path_join( $uploads, $meta['file'] );
+		}
+
+		$uploads = realpath( $uploads );
+
+		foreach ( $files as $file ) {
+			// No file recorded: realpath() would read an empty path as the working directory.
+			if ( ! is_string( $file ) || $file === '' ) {
+				continue;
+			}
+
+			$folder = realpath( dirname( $file ) );
+
+			// A folder that does not exist holds nothing WordPress could delete.
+			if ( $folder === false ) {
+				continue;
+			}
+
+			if ( $uploads === false || ! str_starts_with( trailingslashit( wp_normalize_path( $folder ) ), trailingslashit( wp_normalize_path( $uploads ) ) ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Drops the file records of a FakerPress attachment that does not own them, before WordPress deletes it.
+	 *
+	 * That is an attachment with the FakerPress flag whose file meta points outside the uploads folder, or an
+	 * attachment-type post made by the Posts generator, which never had a file. Deleting those would delete
+	 * files they do not own; without the records only the attachment itself goes.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param mixed $check Whether to short-circuit the deletion; passed through untouched.
+	 * @param mixed $post  The attachment about to be deleted.
+	 *
+	 * @return mixed The unchanged `$check`.
+	 */
+	public function filter_pre_delete_attachment( $check, $post ) {
+		if ( ! $post instanceof \WP_Post ) {
+			return $check;
+		}
+
+		$from_posts_generator = metadata_exists( 'post', $post->ID, Post::META_KEY_MODULE );
+		$flagged              = metadata_exists( 'post', $post->ID, static::get_flag() );
+
+		if ( $from_posts_generator || ( $flagged && ! static::has_contained_files( $post->ID ) ) ) {
+			delete_post_meta( $post->ID, '_wp_attached_file' );
+			delete_post_meta( $post->ID, '_wp_attachment_metadata' );
+			delete_post_meta( $post->ID, '_wp_attachment_backup_sizes' );
+		}
+
+		return $check;
 	}
 
 	/**
@@ -550,6 +628,13 @@ class Attachment extends Abstract_Module {
 
 				// Update additional fields.
 				$this->update_attachment_fields( $attachment_id, $attachment_data, $request );
+
+				// Nothing above may move the file records; if something did, the attachment does not stay.
+				if ( ! static::has_contained_files( $attachment_id ) ) {
+					wp_delete_attachment( $attachment_id, true );
+					$this->errors[] = new WP_Error( 'fakerpress_attachment_outside_uploads', __( 'The attachment was removed because its file is not inside the uploads folder.', 'fakerpress' ) );
+					continue;
+				}
 
 				$results[] = $attachment_id;
 			}
