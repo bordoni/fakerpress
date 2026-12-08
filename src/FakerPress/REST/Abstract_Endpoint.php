@@ -664,11 +664,16 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 		foreach ( (array) $rules as $rule ) {
 			$name = is_array( $rule ) ? (string) ( $rule['name'] ?? '' ) : '';
 
-			if ( $name !== '' && ( $rule['type'] ?? '' ) === 'wp_query' && ! current_user_can( 'manage_options' ) ) {
+			// A rule with no type or no name is skipped when generating, so there is nothing to refuse.
+			if ( $name === '' || ( $rule['type'] ?? '' ) === '' ) {
+				continue;
+			}
+
+			if ( $rule['type'] === 'wp_query' && ! current_user_can( 'manage_options' ) ) {
 				return new WP_Error( 'rest_invalid_param', __( 'The wp_query meta type is for administrators only.', 'fakerpress' ) );
 			}
 
-			if ( $name === '' || is_meta_key_allowed( $name, $this->get_meta_type() ) ) {
+			if ( is_meta_key_allowed( $name, $this->get_meta_type() ) ) {
 				continue;
 			}
 

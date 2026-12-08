@@ -137,25 +137,12 @@ class Attachment extends Abstract_Module {
 		$flagged              = metadata_exists( 'post', $post->ID, static::get_flag() );
 
 		if ( $from_posts_generator || ( $flagged && ! static::has_contained_files( $post->ID ) ) ) {
-			static::drop_file_records( $post->ID );
+			delete_post_meta( $post->ID, '_wp_attached_file' );
+			delete_post_meta( $post->ID, '_wp_attachment_metadata' );
+			delete_post_meta( $post->ID, '_wp_attachment_backup_sizes' );
 		}
 
 		return $check;
-	}
-
-	/**
-	 * Deletes the meta WordPress reads an attachment's files from, so deleting the attachment deletes no file.
-	 *
-	 * @since 0.11.1
-	 *
-	 * @param int $attachment_id Attachment ID.
-	 *
-	 * @return void
-	 */
-	protected static function drop_file_records( int $attachment_id ): void {
-		delete_post_meta( $attachment_id, '_wp_attached_file' );
-		delete_post_meta( $attachment_id, '_wp_attachment_metadata' );
-		delete_post_meta( $attachment_id, '_wp_attachment_backup_sizes' );
 	}
 
 	/**
@@ -632,7 +619,9 @@ class Attachment extends Abstract_Module {
 			}
 
 			if ( $attachment_id ) {
-				$downloaded    = get_attached_file( $attachment_id, true );
+				// The file records as the download made them.
+				$attached_file = get_post_meta( $attachment_id, '_wp_attached_file', true );
+				$metadata      = get_post_meta( $attachment_id, '_wp_attachment_metadata', true );
 				$was_contained = static::has_contained_files( $attachment_id );
 
 				// Flag the Object as FakerPress.
@@ -646,9 +635,10 @@ class Attachment extends Abstract_Module {
 
 				// Nothing above may move the file records out of the uploads folder; if something did, the attachment is left out.
 				if ( $was_contained && ! static::has_contained_files( $attachment_id ) ) {
-					// The records go first, so the attachment is harmless even when something stops its deletion.
-					static::drop_file_records( $attachment_id );
-					wp_delete_file_from_directory( (string) $downloaded, wp_get_upload_dir()['basedir'] );
+					// With its own records back, WordPress deletes the files the download made and no other, and the attachment is harmless if something stops the deletion.
+					update_post_meta( $attachment_id, '_wp_attached_file', wp_slash( $attached_file ) );
+					update_post_meta( $attachment_id, '_wp_attachment_metadata', wp_slash( $metadata ) );
+					delete_post_meta( $attachment_id, '_wp_attachment_backup_sizes' );
 					wp_delete_attachment( $attachment_id, true );
 					$this->errors[] = new WP_Error( 'fakerpress_attachment_outside_uploads', __( 'An attachment was left out because its file records pointed outside the uploads folder.', 'fakerpress' ) );
 					continue;

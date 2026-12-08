@@ -219,11 +219,11 @@ class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * When something stops that removal, the attachment is still left out and no longer names a file outside uploads.
+	 * When something stops that removal, the attachment is still left out and has its own file records back.
 	 *
 	 * @test
 	 */
-	public function it_should_drop_the_records_when_a_generated_attachment_cannot_be_removed(): void {
+	public function it_should_restore_the_records_when_a_generated_attachment_cannot_be_removed(): void {
 		$this->mock_image_requests();
 
 		$move = function ( $meta_id, $attachment_id, $meta_key ) {
@@ -244,7 +244,7 @@ class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( [], $module->parse_request( 1, [] ) );
 		$this->assertCount( 1, $module->get_errors() );
 		$this->assertInstanceOf( \WP_Post::class, get_post( $this->kept_id ) );
-		$this->assertFalse( metadata_exists( 'post', $this->kept_id, '_wp_attached_file' ) );
+		$this->assertSame( end( $this->files ), get_attached_file( $this->kept_id ) );
 		$this->assertTrue( Attachment::has_contained_files( $this->kept_id ) );
 	}
 

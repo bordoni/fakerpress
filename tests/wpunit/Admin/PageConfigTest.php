@@ -45,6 +45,8 @@ class PageConfigTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * The picker offers the post types the generator creates: pages and posts, never attachments.
 	 *
+	 * @since 0.11.1
+	 *
 	 * @test
 	 */
 	public function it_should_not_offer_attachments_in_posts_page_data(): void {

@@ -151,9 +151,39 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertSame( 'post', get_post_type( $id ) );
 		}
 
+		$this->assert_refused( 'posts', [ 'post_types' => '0' ], 'post_types' );
+
 		$this->set_user_with_role( 'editor' );
 
 		$this->assertSame( 'page', get_post_type( $this->generate( 'posts', [ 'post_types' => 'page' ] )[0] ) );
+
+		// A public type nobody may create posts in, and one with no admin UI.
+		register_post_type(
+			'fp_locked',
+			[
+				'public'       => true,
+				'capabilities' => [ 'create_posts' => 'do_not_allow' ],
+			]
+		);
+		register_post_type(
+			'fp_hidden',
+			[
+				'public'  => true,
+				'show_ui' => false,
+			]
+		);
+
+		wp_set_current_user( $this->admin_id );
+
+		$this->assert_refused( 'posts', [ 'post_types' => 'fp_locked' ], 'post_types' );
+		$this->assertSame( 'fp_hidden', get_post_type( $this->generate( 'posts', [ 'post_types' => 'fp_hidden' ] )[0] ) );
+
+		foreach ( $this->generate( 'posts', [ 'post_types' => '', 'quantity' => 8 ] ) as $id ) {
+			$this->assertContains( get_post_type( $id ), [ 'post', 'page' ], 'Not named: only types with an admin UI.' );
+		}
+
+		unregister_post_type( 'fp_locked' );
+		unregister_post_type( 'fp_hidden' );
 	}
 
 	/**
