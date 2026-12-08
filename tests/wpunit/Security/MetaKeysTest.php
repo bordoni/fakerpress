@@ -542,6 +542,11 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertFalse( $saved );
 		$this->assertNotSame( 'forged', get_user_meta( $user_id, 'session_tokens', true ) );
 
+		// A refused key is skipped before its value is generated: an attachment rule downloads nothing.
+		$before = Attachment::fetch();
+		make( Meta::class )->object( $post_id, 'post' )->with( 'attachment', '_wp_attached_file', [ 'id', 'placeholder', 100 ] )->generate()->save();
+		$this->assertSame( $before, Attachment::fetch() );
+
 		$this->assertNotFalse( make( Meta::class )->object( $post_id, 'post' )->with( 'raw', 'fp_plain', [ 100, 'kept' ] )->generate()->save() );
 		$this->assertSame( 'kept', get_post_meta( $post_id, 'fp_plain', true ) );
 	}

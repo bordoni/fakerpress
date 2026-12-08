@@ -137,8 +137,9 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Get the capability every endpoint that requires a permission asks for, on top of its own.
 	 *
 	 * The FakerPress admin pages only open for administrators, so the REST API behind them asks for the
-	 * same. A site that lets other roles generate can lower it; the checks each endpoint makes on what a
-	 * request asks for still apply to them.
+	 * same. A site that lets other roles generate can lower it: each endpoint's own capability still
+	 * applies, the meta key rules too, and the posts and attachments endpoints check the post types,
+	 * authors and parents a request asks for against the user.
 	 *
 	 * @since 0.11.1
 	 *
@@ -538,6 +539,10 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @return bool
 	 */
 	protected function can_edit_others( array $post_types ): bool {
+		if ( ! $post_types ) {
+			return false;
+		}
+
 		foreach ( $post_types as $post_type ) {
 			if ( ! current_user_can( get_post_type_object( $post_type )->cap->edit_others_posts ?? 'do_not_allow' ) ) {
 				return false;

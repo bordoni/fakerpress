@@ -137,12 +137,25 @@ class Attachment extends Abstract_Module {
 		$flagged              = metadata_exists( 'post', $post->ID, static::get_flag() );
 
 		if ( $from_posts_generator || ( $flagged && ! static::has_contained_files( $post->ID ) ) ) {
-			delete_post_meta( $post->ID, '_wp_attached_file' );
-			delete_post_meta( $post->ID, '_wp_attachment_metadata' );
-			delete_post_meta( $post->ID, '_wp_attachment_backup_sizes' );
+			static::drop_file_records( $post->ID );
 		}
 
 		return $check;
+	}
+
+	/**
+	 * Deletes the meta WordPress reads an attachment's files from, so deleting the attachment deletes no file.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 *
+	 * @return void
+	 */
+	protected static function drop_file_records( int $attachment_id ): void {
+		delete_post_meta( $attachment_id, '_wp_attached_file' );
+		delete_post_meta( $attachment_id, '_wp_attachment_metadata' );
+		delete_post_meta( $attachment_id, '_wp_attachment_backup_sizes' );
 	}
 
 	/**
@@ -529,7 +542,7 @@ class Attachment extends Abstract_Module {
 		}
 
 		// Process author - it comes as comma-separated string from select2.
-		$author_ids = array_filter( wp_parse_id_list( $request['author'] ?? [] ) );
+		$author_ids = array_values( array_filter( wp_parse_id_list( $request['author'] ?? [] ) ) );
 		if ( ! $author_ids ) {
 			$current_user = get_current_user_id();
 			$author_ids   = [ $current_user > 0 ? $current_user : 1 ];
@@ -619,6 +632,7 @@ class Attachment extends Abstract_Module {
 			}
 
 			if ( $attachment_id ) {
+				$downloaded    = get_attached_file( $attachment_id, true );
 				$was_contained = static::has_contained_files( $attachment_id );
 
 				// Flag the Object as FakerPress.
@@ -630,10 +644,13 @@ class Attachment extends Abstract_Module {
 				// Update additional fields.
 				$this->update_attachment_fields( $attachment_id, $attachment_data, $request );
 
-				// Nothing above may move the file records out of the uploads folder; if something did, the attachment does not stay.
+				// Nothing above may move the file records out of the uploads folder; if something did, the attachment is left out.
 				if ( $was_contained && ! static::has_contained_files( $attachment_id ) ) {
+					// The records go first, so the attachment is harmless even when something stops its deletion.
+					static::drop_file_records( $attachment_id );
+					wp_delete_file_from_directory( (string) $downloaded, wp_get_upload_dir()['basedir'] );
 					wp_delete_attachment( $attachment_id, true );
-					$this->errors[] = new WP_Error( 'fakerpress_attachment_outside_uploads', __( 'The attachment was removed because its file is not inside the uploads folder.', 'fakerpress' ) );
+					$this->errors[] = new WP_Error( 'fakerpress_attachment_outside_uploads', __( 'An attachment was left out because its file records pointed outside the uploads folder.', 'fakerpress' ) );
 					continue;
 				}
 

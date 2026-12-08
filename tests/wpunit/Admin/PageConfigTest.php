@@ -43,6 +43,19 @@ class PageConfigTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * The picker offers the post types the generator creates: pages and posts, never attachments.
+	 *
+	 * @test
+	 */
+	public function it_should_not_offer_attachments_in_posts_page_data(): void {
+		$names = wp_list_pluck( $this->invoke_get_page_data( make( Post_View::class ) )['post_types'], 'name' );
+
+		$this->assertContains( 'post', $names );
+		$this->assertContains( 'page', $names );
+		$this->assertNotContains( 'attachment', $names );
+	}
+
+	/**
 	 * Verify that Post_View page data includes html_tags.
 	 *
 	 * @test

@@ -34,6 +34,20 @@ class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 	private array $files = [];
 
 	/**
+	 * Path of the image a generation test downloaded.
+	 *
+	 * @var string
+	 */
+	private string $downloaded = '';
+
+	/**
+	 * ID of the attachment a generation test could not remove.
+	 *
+	 * @var int
+	 */
+	private int $kept_id = 0;
+
+	/**
 	 * @inheritDoc
 	 */
 	public function tear_down(): void {
@@ -185,7 +199,7 @@ class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 				return;
 			}
 
-			$this->files[] = get_attached_file( $attachment_id );
+			$this->downloaded = get_attached_file( $attachment_id );
 
 			update_post_meta( $attachment_id, '_wp_attached_file', '../not-there.jpg' );
 			update_post_meta( $attachment_id, '_wp_attachment_metadata', [ 'sizes' => [ 'any' => [ 'file' => basename( $outside ) ] ] ] );
@@ -200,6 +214,38 @@ class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( [ 'fakerpress_attachment_outside_uploads' ], array_map( static fn( $error ) => $error->get_error_code(), $module->get_errors() ) );
 		$this->assertSame( $before, Attachment::fetch(), 'The attachment is gone.' );
 		$this->assertFileExists( $outside );
+		$this->assertNotSame( '', $this->downloaded );
+		$this->assertFileDoesNotExist( $this->downloaded, 'The image it downloaded is not left behind.' );
+	}
+
+	/**
+	 * When something stops that removal, the attachment is still left out and no longer names a file outside uploads.
+	 *
+	 * @test
+	 */
+	public function it_should_drop_the_records_when_a_generated_attachment_cannot_be_removed(): void {
+		$this->mock_image_requests();
+
+		$move = function ( $meta_id, $attachment_id, $meta_key ) {
+			if ( $meta_key !== Attachment::$meta_key_original_url ) {
+				return;
+			}
+
+			$this->files[] = get_attached_file( $attachment_id );
+			$this->kept_id = (int) $attachment_id;
+
+			update_post_meta( $attachment_id, '_wp_attached_file', '../not-there.jpg' );
+		};
+		add_action( 'added_post_meta', $move, 10, 3 );
+		add_filter( 'pre_delete_attachment', '__return_false' );
+
+		$module = make( Attachment::class );
+
+		$this->assertSame( [], $module->parse_request( 1, [] ) );
+		$this->assertCount( 1, $module->get_errors() );
+		$this->assertInstanceOf( \WP_Post::class, get_post( $this->kept_id ) );
+		$this->assertFalse( metadata_exists( 'post', $this->kept_id, '_wp_attached_file' ) );
+		$this->assertTrue( Attachment::has_contained_files( $this->kept_id ) );
 	}
 
 	/**

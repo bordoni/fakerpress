@@ -55,7 +55,8 @@ class Post_View extends Abstract_View {
 	 * @inheritDoc
 	 */
 	protected function get_page_data(): array {
-		$post_types = get_post_types( [ 'public' => true ], 'objects' );
+		// Only the post types the generator creates, so the picker never offers one the request would be refused for.
+		$post_types = array_intersect_key( get_post_types( [ 'public' => true ], 'objects' ), array_flip( Post::get_allowed_post_types() ) );
 		$taxonomies = get_taxonomies( [ 'public' => true ], 'objects' );
 
 		// Pre-fill a default taxonomy rule mirroring the stable generator
