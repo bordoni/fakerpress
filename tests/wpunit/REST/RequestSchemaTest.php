@@ -9,7 +9,6 @@
 
 namespace FakerPress\Tests\REST;
 
-use FakerPress\Limits;
 use FakerPress\Module\Factory;
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Endpoints\Attachments;
@@ -805,7 +804,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A size above Limits::SIZE is a 400 that names the field, in each shape a size can be sent in.
+	 * A size generates in each shape the admin screens and API clients send it in.
 	 *
 	 * @since 0.12.0
 	 *
@@ -815,50 +814,11 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	 * @param string $module Endpoint name.
 	 * @param string $param  Size argument name.
 	 */
-	public function it_should_reject_a_size_above_the_limit( string $module, string $param ): void {
-		$too_big = Limits::SIZE + 1;
-		$shapes  = [
-			$too_big,
-			[ 1, $too_big ],
-			[
-				'min' => 1,
-				'max' => $too_big,
-			],
-		];
-
-		foreach ( $shapes as $size ) {
-			$response = $this->generate(
-				$module,
-				[
-					'quantity' => 1,
-					$param     => $size,
-				]
-			);
-
-			$this->assert_error_response( $response, 'rest_invalid_param', 400 );
-			$this->assertArrayHasKey( $param, $response->get_data()['data']['params'] );
-		}
-
-		$maximum = make( self::ENDPOINTS[ $module ] )->get_openapi_schema()[ "/{$module}/generate" ]['post']['requestBody']['content']['application/json']['schema']['properties'][ $param ]['maximum'];
-
-		$this->assertSame( Limits::SIZE, $maximum );
-	}
-
-	/**
-	 * A size up to Limits::SIZE generates, in each shape the admin screens and API clients send.
-	 *
-	 * @since 0.12.0
-	 *
-	 * @test
-	 * @dataProvider size_args_provider
-	 *
-	 * @param string $module Endpoint name.
-	 * @param string $param  Size argument name.
-	 */
-	public function it_should_generate_with_a_size_within_the_limit( string $module, string $param ): void {
+	public function it_should_generate_with_a_size_in_every_shape( string $module, string $param ): void {
 		$shapes = [
 			3,
 			[ 1, 3 ],
+			'3',
 			[
 				'min' => 1,
 				'max' => 3,
@@ -881,109 +841,122 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A size of exactly Limits::SIZE is accepted and generated in full.
+	 * A size that is not a number, or not one of the shapes, is a 400 that names the field.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @test
+	 * @dataProvider size_args_provider
+	 *
+	 * @param string $module Endpoint name.
+	 * @param string $param  Size argument name.
+	 */
+	public function it_should_refuse_a_size_that_is_not_a_number( string $module, string $param ): void {
+		foreach ( [ 'many', [ 1, 'many' ], [ 'max' => 'many' ], [ 1, 2, 3 ], -1 ] as $size ) {
+			$response = $this->generate(
+				$module,
+				[
+					'quantity' => 1,
+					$param     => $size,
+				]
+			);
+
+			$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+			$this->assertArrayHasKey( $param, $response->get_data()['data']['params'], wp_json_encode( $size ) );
+		}
+	}
+
+	/**
+	 * The schema sets no maximum on a size, on the number of meta rules or on the length of a meta setting.
 	 *
 	 * @since 0.12.0
 	 *
 	 * @test
 	 */
-	public function it_should_generate_content_of_the_largest_size(): void {
+	public function it_should_document_no_maximum_for_sizes_and_meta_rules(): void {
+		foreach ( $this->size_args_provider() as [ $module, $param ] ) {
+			$properties = make( self::ENDPOINTS[ $module ] )->get_openapi_schema()[ "/{$module}/generate" ]['post']['requestBody']['content']['application/json']['schema']['properties'];
+			$size       = $properties[ $param ];
+			$meta       = $properties['meta'];
+
+			$this->assertSame( [ 'integer', 'array', 'object' ], $size['type'], $param );
+			$this->assertArrayNotHasKey( 'maximum', $size, $param );
+			$this->assertArrayNotHasKey( 'maximum', $size['items'], $param );
+			$this->assertArrayNotHasKey( 'maximum', $size['properties']['max'], $param );
+			$this->assertArrayNotHasKey( 'maxItems', $meta, $module );
+			$this->assertArrayNotHasKey( 'maxProperties', $meta, $module );
+
+			foreach ( [ 'template', 'separator', 'format' ] as $setting ) {
+				$this->assertArrayNotHasKey( 'maxLength', $meta['items']['properties'][ $setting ], $setting );
+			}
+		}
+	}
+
+	/**
+	 * A large content size is generated in full, with nothing left out.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @test
+	 */
+	public function it_should_generate_content_of_a_large_size_in_full(): void {
 		$response = $this->generate(
 			'posts',
 			[
 				'quantity'     => 1,
 				'use_html'     => 0,
-				'content_size' => [ Limits::SIZE, Limits::SIZE ],
+				'content_size' => [ 1000, 1000 ],
 			]
 		);
 
 		$this->assert_success_response( $response );
-		$this->assertCount( Limits::SIZE, explode( "\r\n\r\n", get_post( $response->get_data()['data']['ids'][0] )->post_content ) );
+		$this->assertSame( [], $response->get_data()['data']['warnings'] );
+		$this->assertCount( 1000, explode( "\r\n\r\n", get_post( $response->get_data()['data']['ids'][0] )->post_content ) );
 	}
 
 	/**
-	 * More meta rules than Limits::META_RULES is a 400 that names the field.
+	 * Builds meta rules that each save one letter.
 	 *
 	 * @since 0.12.0
 	 *
-	 * @test
+	 * @param int $count How many rules.
+	 *
+	 * @return array[]
 	 */
-	public function it_should_reject_more_meta_rules_than_the_limit(): void {
-		$rule = static function ( int $index ): array {
-			return [
+	private function make_letter_rules( int $count ): array {
+		$rules = [];
+
+		for ( $i = 1; $i <= $count; $i++ ) {
+			$rules[] = [
 				'type'   => 'letter',
-				'name'   => "limit_rule_{$index}",
+				'name'   => "many_rule_{$i}",
 				'weight' => 100,
 			];
-		};
+		}
 
-		$response = $this->generate(
-			'posts',
-			[
-				'quantity' => 1,
-				'meta'     => array_map( $rule, range( 1, Limits::META_RULES + 1 ) ),
-			]
-		);
-
-		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
-		$this->assertArrayHasKey( 'meta', $response->get_data()['data']['params'] );
-
-		$response = $this->generate(
-			'posts',
-			[
-				'quantity' => 1,
-				'meta'     => array_map( $rule, range( 1, Limits::META_RULES ) ),
-			]
-		);
-
-		$this->assert_success_response( $response );
-		$this->assertCount( Limits::META_RULES, array_filter( array_keys( get_post_meta( $response->get_data()['data']['ids'][0] ) ), static fn( $key ) => str_starts_with( (string) $key, 'limit_rule_' ) ) );
+		return $rules;
 	}
 
 	/**
-	 * Meta rule settings capped at Limits::TEMPLATE_LENGTH characters, as [ meta type, setting ].
-	 *
-	 * @since 0.12.0
-	 *
-	 * @return array<string, array{0: string, 1: string}>
-	 */
-	public function short_meta_settings_provider(): array {
-		return [
-			'template'  => [ 'regexify', 'template' ],
-			'separator' => [ 'text', 'separator' ],
-			'format'    => [ 'date', 'format' ],
-		];
-	}
-
-	/**
-	 * A meta template, separator or date format longer than Limits::TEMPLATE_LENGTH is a 400 that names the field.
+	 * A hundred meta rules on one item are all applied, with nothing left out.
 	 *
 	 * @since 0.12.0
 	 *
 	 * @test
-	 * @dataProvider short_meta_settings_provider
-	 *
-	 * @param string $type    The meta type.
-	 * @param string $setting The setting of that type.
 	 */
-	public function it_should_reject_an_overlong_meta_template( string $type, string $setting ): void {
+	public function it_should_apply_every_one_of_many_meta_rules(): void {
 		$response = $this->generate(
 			'posts',
 			[
 				'quantity' => 1,
-				'meta'     => [
-					[
-						'type'   => $type,
-						'name'   => 'limit_template',
-						$setting => str_repeat( 'a', Limits::TEMPLATE_LENGTH + 1 ),
-						'weight' => 100,
-					],
-				],
+				'meta'     => $this->make_letter_rules( 100 ),
 			]
 		);
 
-		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
-		$this->assertArrayHasKey( 'meta', $response->get_data()['data']['params'] );
+		$this->assert_success_response( $response );
+		$this->assertSame( [], $response->get_data()['data']['warnings'] );
+		$this->assertSame( [], $response->get_data()['data']['meta_skipped'] );
+		$this->assertCount( 100, array_filter( array_keys( get_post_meta( $response->get_data()['data']['ids'][0] ) ), static fn( $key ) => str_starts_with( (string) $key, 'many_rule_' ) ) );
 	}
 
 	/**
@@ -1003,7 +976,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A module called without the REST schema applies the first Limits::META_RULES rules and no more.
+	 * A module called without the REST layer applies every one of many meta rules too.
 	 *
 	 * @since 0.12.0
 	 *
@@ -1013,27 +986,75 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	 * @param string $module    The module to generate with.
 	 * @param string $meta_type The meta type of its items.
 	 */
-	public function it_should_apply_no_more_meta_rules_than_the_limit_when_called_directly( string $module, string $meta_type ): void {
-		$rules = [];
-		for ( $i = 1; $i <= Limits::META_RULES + 10; $i++ ) {
-			$rules[] = [
-				'type'   => 'letter',
-				'name'   => "limit_rule_{$i}",
-				'weight' => 100,
-			];
-		}
-
+	public function it_should_apply_every_one_of_many_meta_rules_when_called_directly( string $module, string $meta_type ): void {
 		$ids = make( Factory::class )->get( $module )->parse_request(
 			1,
 			[
 				'taxonomies' => 'post_tag',
-				'meta'       => $rules,
+				'meta'       => $this->make_letter_rules( 100 ),
 			]
 		);
 
-		$keys = array_keys( get_metadata( $meta_type, $ids[0] ) );
+		$this->assertCount( 100, array_filter( array_keys( get_metadata( $meta_type, $ids[0] ) ), static fn( $key ) => str_starts_with( (string) $key, 'many_rule_' ) ) );
+	}
 
-		$this->assertContains( 'limit_rule_' . Limits::META_RULES, $keys );
-		$this->assertNotContains( 'limit_rule_' . ( Limits::META_RULES + 1 ), $keys );
+	/**
+	 * Large meta settings are used as sent: a quantity of 5,000 words, and a long template, separator and date format.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @test
+	 */
+	public function it_should_generate_large_meta_values_in_full(): void {
+		$response = $this->generate(
+			'posts',
+			[
+				'quantity' => 1,
+				'meta'     => [
+					[
+						'type'   => 'words',
+						'name'   => 'large_words',
+						'qty'    => 5000,
+						'weight' => 100,
+					],
+					[
+						'type'      => 'text',
+						'name'      => 'large_text',
+						'text_type' => 'sentences',
+						'qty'       => [ 300, 300 ],
+						'separator' => str_repeat( '|', 600 ),
+						'weight'    => 100,
+					],
+					[
+						'type'     => 'regexify',
+						'name'     => 'large_template',
+						'template' => str_repeat( '[a]{300}', 100 ),
+						'weight'   => 100,
+					],
+					[
+						'type'     => 'date',
+						'name'     => 'large_date',
+						'interval' => [
+							'min' => '2020-01-01',
+							'max' => '2020-12-31',
+						],
+						'format'   => str_repeat( 'Y', 600 ),
+						'weight'   => 100,
+					],
+				],
+			]
+		);
+
+		$this->assert_success_response( $response );
+		$this->assertSame( [], $response->get_data()['data']['warnings'] );
+		$this->assertSame( [], $response->get_data()['data']['meta_skipped'] );
+
+		$post_id = $response->get_data()['data']['ids'][0];
+
+		// Faker varies a sentence by up to 40% around the size asked for.
+		$this->assertGreaterThanOrEqual( 3000, count( explode( ' ', get_post_meta( $post_id, 'large_words', true ) ) ) );
+		$this->assertCount( 300, explode( str_repeat( '|', 600 ), get_post_meta( $post_id, 'large_text', true ) ) );
+		$this->assertSame( str_repeat( 'a', 30000 ), get_post_meta( $post_id, 'large_template', true ) );
+		$this->assertSame( str_repeat( '2020', 600 ), get_post_meta( $post_id, 'large_date', true ) );
 	}
 }

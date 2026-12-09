@@ -11,7 +11,6 @@ use FakerPress\ThirdParty\Cake\Chronos\Chronos;
 use FakerPress\ThirdParty\Faker\Provider\Base;
 use FakerPress\ThirdParty\Faker\Provider\en_US\Address as English_Address;
 use FakerPress;
-use FakerPress\Limits;
 use FakerPress\Utils;
 use function FakerPress\get_generate_capability;
 use function FakerPress\make;
@@ -58,15 +57,14 @@ class WP_Meta extends Base {
 	 * Empty values in the range are ignored, and the result is never below the first non-empty value.
 	 *
 	 * @since 0.1.0
-	 * @since 0.12.0 Reads every value as a whole number and always returns one; `$max` caps the result.
+	 * @since 0.12.0 Reads every value as a whole number and always returns one.
 	 *
 	 * @param string[]|int[]|int|string $qty      Range of numbers or a single number.
 	 * @param array|null                $elements Elements the quantity is picked from; caps the result at their count.
-	 * @param int|null                  $max      Highest quantity to return; null applies no cap.
 	 *
 	 * @return int
 	 */
-	private function meta_parse_qty( $qty, $elements = null, ?int $max = null ): int {
+	private function meta_parse_qty( $qty, $elements = null ): int {
 		$qty  = array_map( 'absint', array_values( (array) $qty ) );
 		$_qty = array_filter( $qty );
 		$min  = (int) reset( $_qty );
@@ -80,20 +78,18 @@ class WP_Meta extends Base {
 			$qty = count( $elements );
 		}
 
-		return $max === null ? $qty : min( $qty, $max );
+		return $qty;
 	}
 
 	/**
 	 * Turns a separator typed in the admin into the real string, so `\n`, `\r` and `\t` become line breaks and tabs.
-	 *
-	 * @since 0.12.0 Reads the first Limits::TEMPLATE_LENGTH characters only: a separator is repeated once per item.
 	 *
 	 * @param string $separator Separator as typed.
 	 *
 	 * @return string The separator.
 	 */
 	private function meta_parse_separator( $separator ) {
-		$separator = stripcslashes( substr( (string) $separator, 0, Limits::TEMPLATE_LENGTH ) );
+		$separator = stripcslashes( $separator );
 
 		$search    = [
 			'\n',
@@ -145,7 +141,7 @@ class WP_Meta extends Base {
 		$separator = $this->meta_parse_separator( $separator );
 
 		$elements = explode( ',', $elements );
-		$qty      = $this->meta_parse_qty( $qty, $elements, Limits::SIZE );
+		$qty      = $this->meta_parse_qty( $qty, $elements );
 
 		$value = $this->generator->optional( $weight / 100, null )->randomElements( (array) $elements, $qty );
 		if ( is_null( $value ) ) {
@@ -175,7 +171,7 @@ class WP_Meta extends Base {
 	 * @return string The words, or an empty string.
 	 */
 	public function meta_type_words( $qty = 8, $weight = 50 ) {
-		$qty      = $this->meta_parse_qty( $qty, null, Limits::SIZE );
+		$qty      = $this->meta_parse_qty( $qty );
 		$sentence = $this->generator->optional( $weight / 100, '' )->sentence( $qty );
 
 		return make( Utils::class )->remove_sentence_period( $sentence );
@@ -193,7 +189,7 @@ class WP_Meta extends Base {
 	 */
 	public function meta_type_text( $type = 'sentences', $qty = 3, $separator = "\r\n\r\n", $weight = 50 ) {
 		$separator = $this->meta_parse_separator( $separator );
-		$qty       = $this->meta_parse_qty( $qty, null, Limits::SIZE );
+		$qty       = $this->meta_parse_qty( $qty );
 
 		if ( 'sentences' === $type ) {
 			$value = $this->generator->optional( $weight / 100, null )->sentences( $qty );
@@ -218,7 +214,7 @@ class WP_Meta extends Base {
 	 * @return string|null The HTML, or null.
 	 */
 	public function meta_type_html( $elements, $qty = 6, $weight = 50 ) {
-		$qty      = $this->meta_parse_qty( $qty, null, Limits::SIZE );
+		$qty      = $this->meta_parse_qty( $qty );
 		$elements = explode( ',', $elements );
 
 		$value = $this->generator->optional( $weight / 100, null )->html_elements(
@@ -359,40 +355,13 @@ class WP_Meta extends Base {
 	/**
 	 * Generates a string that matches a regular expression.
 	 *
-	 * @since 0.12.0 Quantifiers repeat at most Limits::QUANTIFIER times, Limits::GROUP_QUANTIFIER on a group. A template over Limits::TEMPLATE_LENGTH characters, or
-	 *               with an opening brace that is not a `{n}` or `{n,m}` quantifier, or with a quantifier right after
-	 *               another one, gives no value.
-	 *
 	 * @param string $template Regular expression, e.g. `[A-Z0-9._%+-]+@[A-Z0-9.-]`.
 	 * @param int    $weight   Percentage of calls that return a value.
 	 *
 	 * @return string|null The generated string, or null.
 	 */
 	public function meta_type_regexify( $template, $weight = 50 ) {
-		$template = (string) $template;
-
-		if ( strlen( $template ) > Limits::TEMPLATE_LENGTH ) {
-			return null;
-		}
-
-		// Faker builds the whole list of repetition counts in memory before it picks one, so `{1,999999999}` would run out of it.
-		$template = preg_replace_callback(
-			'/(\)?)\{(\d+)(?:,(\d+))?\}/',
-			static function ( array $bounds ): string {
-				$max = $bounds[1] === ')' ? Limits::GROUP_QUANTIFIER : Limits::QUANTIFIER;
-
-				return $bounds[1] . '{' . implode( ',', array_map( static fn( string $bound ): int => min( (int) $bound, $max ), array_slice( $bounds, 2 ) ) ) . '}';
-			},
-			$template
-		);
-
-		// Any other brace could turn into a quantifier once the parts around it are expanded, as in `a{1,[9]{0}999}`,
-		// and a quantifier on a quantifier could end up on the group before it, as in `(ab)[x]{0}{999}`.
-		if ( preg_match( '/\{(?!\d+(?:,\d+)?\})|[}?*+]\{/', $template ) ) {
-			return null;
-		}
-
-		return $this->generator->optional( $weight / 100, null )->regexify( $template );
+		return $this->generator->optional( $weight / 100, null )->regexify( (string) $template );
 	}
 
 	/**
@@ -609,8 +578,6 @@ class WP_Meta extends Base {
 	 * An invalid start falls back to the start of today, an invalid end to now, and an end
 	 * without a time is pushed to the end of that day.
 	 *
-	 * @since 0.12.0 Reads the first Limits::TEMPLATE_LENGTH characters of the format only.
-	 *
 	 * @param array  $interval Date strings under `min` and `max`.
 	 * @param string $format   PHP date format for the result.
 	 * @param int    $weight   Percentage of calls that return a value.
@@ -619,7 +586,6 @@ class WP_Meta extends Base {
 	 */
 	public function meta_type_date( $interval, $format = 'Y-m-d H:i:s', $weight = 50 ) {
 		$interval = (array) $interval;
-		$format   = substr( (string) $format, 0, Limits::TEMPLATE_LENGTH );
 
 		// Unfortunately there is not such solution to this problem, we need to try and catch with DateTime.
 		try {

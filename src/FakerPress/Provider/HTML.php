@@ -10,7 +10,6 @@ namespace FakerPress\Provider;
 use FakerPress\Module\Attachment;
 use FakerPress\Provider\Image\LoremPicsum;
 use FakerPress\Provider\Image\Placeholder;
-use FakerPress\Limits;
 use FakerPress\Utils;
 use FakerPress\ThirdParty\Faker\Provider\Base;
 use FakerPress\ThirdParty\Faker\Provider\Lorem;
@@ -155,7 +154,7 @@ class HTML extends Base {
 		}
 
 		// Randomize the quantity based on range.
-		$args->qty = make( Utils::class )->get_qty_from_range( $args->qty, Limits::SIZE );
+		$args->qty = make( Utils::class )->get_qty_from_range( $args->qty );
 
 		$max_to_more = ( $args->qty / 2 ) + $this->generator->numberBetween( 0, max( floor( $args->qty / 2 ), 1 ) );
 		$min_to_more = ( $args->qty / 2 ) - $this->generator->numberBetween( 0, max( floor( $args->qty / 2 ), 1 ) );

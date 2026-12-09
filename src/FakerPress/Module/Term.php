@@ -8,7 +8,6 @@
 namespace FakerPress\Module;
 
 use FakerPress;
-use FakerPress\Limits;
 use FakerPress\Provider\Lorem_Text;
 use WP_Error;
 
@@ -242,7 +241,7 @@ class Term extends Abstract_Module {
 			return new WP_Error( 'fakerpress_no_taxonomy', __( 'None of these taxonomies is public and open for your user to manage its terms.', 'fakerpress' ) );
 		}
 
-		$metas   = array_slice( (array) get( $request, 'meta', [] ), 0, Limits::META_RULES, true );
+		$metas   = get( $request, 'meta', [] );
 		$results = [];
 
 		for ( $i = 0; $i < $qty; $i++ ) {

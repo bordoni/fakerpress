@@ -11,7 +11,6 @@ use FakerPress\Provider\Image\Placeholder;
 use FakerPress\Provider\Image\LoremPicsum;
 use WP_Error;
 use FakerPress;
-use FakerPress\Limits;
 use function FakerPress\get;
 use function FakerPress\get_attachment_record_file_names;
 
@@ -54,15 +53,6 @@ class Attachment extends Abstract_Module {
 	protected $provider_class = FakerPress\Provider\WP_Attachment::class;
 
 	/**
-	 * How many downloads this request has started, counted against the download budget, see `handle_download()`.
-	 *
-	 * @since 0.12.0
-	 *
-	 * @var int
-	 */
-	protected $downloads = 0;
-
-	/**
 	 * Gets the slug of the module.
 	 *
 	 * @return string
@@ -75,24 +65,11 @@ class Attachment extends Abstract_Module {
 	 * Binds the check that runs before WordPress deletes an attachment and its files.
 	 *
 	 * @since 0.12.0 Hooks `pre_delete_attachment`, last, so it knows whether another plugin stopped the deletion.
-	 * @since 0.12.0 Each batch generated through the REST API starts with a full download budget.
 	 *
 	 * @return void
 	 */
 	public function hook(): void {
 		add_filter( 'pre_delete_attachment', [ $this, 'filter_pre_delete_attachment' ], PHP_INT_MAX, 2 );
-		add_action( 'fakerpress.rest.before_generation', [ $this, 'reset_downloads' ], 10, 0 );
-	}
-
-	/**
-	 * Starts counting downloads from zero again.
-	 *
-	 * @since 0.12.0
-	 *
-	 * @return void
-	 */
-	public function reset_downloads(): void {
-		$this->downloads = 0;
 	}
 
 	/**
@@ -460,8 +437,8 @@ class Attachment extends Abstract_Module {
 	 * Currently only support images.
 	 *
 	 * @since 0.5.0
-	 * @since 0.12.0 Stops at the request's download budget, respects the multisite upload space, accepts JPEG, PNG, GIF, WebP
-	 *               and AVIF images only, and always deletes the temporary file.
+	 * @since 0.12.0 Respects the multisite upload space, accepts JPEG, PNG, GIF, WebP and AVIF images only, and always
+	 *               deletes the temporary file.
 	 *
 	 * @param string  $url            Which URL we are using to download.
 	 * @param integer $post_parent_id Which post this will be attached to.
@@ -469,37 +446,9 @@ class Attachment extends Abstract_Module {
 	 * @return int|WP_Error            Attachment ID or WP_Error.
 	 */
 	protected function handle_download( $url, $post_parent_id = 0 ) {
-		/**
-		 * Filters how many images one request may download.
-		 *
-		 * Every download counts, whichever generator asks for it: an attachment, an image in the content
-		 * or an attachment meta rule. Downloads past the budget fail and their items are left out.
-		 * WP-CLI commands have no budget by default.
-		 *
-		 * @since 0.12.0
-		 *
-		 * @param int    $budget         Downloads allowed in this request.
-		 * @param string $url            Which url is about to be downloaded.
-		 * @param int    $post_parent_id Which post this will be attached to.
-		 */
-		$budget = (int) apply_filters( 'fakerpress.module.attachment.download_budget', defined( 'WP_CLI' ) && WP_CLI ? PHP_INT_MAX : Limits::DOWNLOADS, $url, $post_parent_id );
-
-		if ( $this->downloads >= $budget ) {
-			return new WP_Error(
-				'fakerpress_download_budget',
-				sprintf(
-					/* translators: %d: Number of images one request may download. */
-					__( 'This request already downloaded its limit of %d images.', 'fakerpress' ),
-					$budget
-				)
-			);
-		}
-
 		if ( is_multisite() && ! is_upload_space_available() ) {
 			return new WP_Error( 'fakerpress_upload_space', __( 'This site has used all of its upload space.', 'fakerpress' ) );
 		}
-
-		++$this->downloads;
 
 		// Include WordPress core functions, these are not present on the REST API context.
 		$this->load_media_dependencies();
@@ -972,7 +921,7 @@ class Attachment extends Abstract_Module {
 
 		// Generate the meta field rules ( type, name, config, weight ), like the other modules do.
 		if ( ! empty( $request['meta'] ) && is_array( $request['meta'] ) ) {
-			foreach ( array_slice( $request['meta'], 0, Limits::META_RULES, true ) as $meta ) {
+			foreach ( $request['meta'] as $meta ) {
 				if ( ! is_array( $meta ) || ! isset( $meta['type'], $meta['name'] ) ) {
 					continue;
 				}
