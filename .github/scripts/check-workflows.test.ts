@@ -45,6 +45,36 @@ describe( "check", () => {
 		expect( check( { "bad.yml": text }, {} ) ).toEqual( [ expect.stringContaining( "must be pinned" ) ] );
 	} );
 
+	test.each( [
+		[ "a reusable workflow of another repository pinned to a tag", "    uses: owner/repo/.github/workflows/build.yml@v1", "must be pinned" ],
+		[ "a pinned reusable workflow without its version comment", `    uses: owner/repo/.github/workflows/build.yml@${ SHA }`, "trailing comment" ],
+	] )( "refuses %s", ( _label, uses, message ) => {
+		const text = workflow().replace( /    runs-on: [\s\S]*/, uses + "\n" );
+		expect( check( { "bad.yml": text }, {} ) ).toEqual( [ expect.stringContaining( message ) ] );
+	} );
+
+	test.each( [
+		[ "a flow mapping", `- {uses: "actions/checkout@${ SHA }"} # v6.1.0` ],
+		[ "a quoted key", `- "uses": "actions/checkout@${ SHA }" # v6.1.0` ],
+	] )( "accepts a pinned action with its version comment written as %s", ( _label, step ) => {
+		expect( check( { "ok.yml": workflow().replace( /- uses: .*/, step ) }, {} ) ).toEqual( [] );
+	} );
+
+	test.each( [
+		[ "a flow mapping", `- {uses: "actions/checkout@${ SHA }"}` ],
+		[ "a quoted key", `- "uses": "actions/checkout@${ SHA }"` ],
+	] )( "refuses a pinned action without its version comment written as %s", ( _label, step ) => {
+		expect( check( { "bad.yml": workflow().replace( /- uses: .*/, step ) }, {} ) ).toEqual( [ expect.stringContaining( "trailing comment" ) ] );
+	} );
+
+	test( "ignores a pinned action in a commented-out line", () => {
+		expect( check( { "ok.yml": workflow() + `      # - uses: actions/checkout@${ SHA }\n` }, {} ) ).toEqual( [] );
+	} );
+
+	test( "refuses an empty workflow file", () => {
+		expect( check( { "bad.yml": "# nothing here\n" }, {} ) ).toEqual( [ expect.stringContaining( "top-level permissions" ) ] );
+	} );
+
 	test( "refuses a pinned action without its version comment", () => {
 		expect( check( { "bad.yml": workflow( { uses: `actions/checkout@${ SHA }` } ) }, {} ) ).toEqual( [ expect.stringContaining( "trailing comment" ) ] );
 	} );

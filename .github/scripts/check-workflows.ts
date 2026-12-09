@@ -15,15 +15,17 @@ export function check( workflows: Record<string, string>, scripts: Scripts ): st
 	const errors: string[] = [];
 
 	for ( const [ name, text ] of Object.entries( workflows ) ) {
-		const workflow = Bun.YAML.parse( text ) as Workflow;
+		// An empty file parses to null: it then fails the permissions rule instead of throwing.
+		const workflow = ( Bun.YAML.parse( text ) ?? {} ) as Workflow;
 
 		if ( JSON.stringify( workflow.permissions ) !== '{"contents":"read"}' ) {
 			errors.push( `${ name }: top-level permissions must be exactly "contents: read"` );
 		}
 
-		// The version comment is not part of the parsed value, so it is read from the raw lines.
-		for ( const [ , uses, rest ] of text.matchAll( /uses:\s*["']?([\w.-]+\/[\w./-]+@[0-9a-f]{40})["']?(.*)$/gm ) ) {
-			if ( ! /^\s+# v?\d[\w.-]*\s*$/.test( rest ) ) {
+		// The version comment is not part of the parsed value, so it is read from the raw lines: any line
+		// that is not a comment and names a pinned action must end with it, however the YAML is spelled.
+		for ( const [ , uses, rest ] of text.matchAll( /^(?!\s*#).*?([\w.-]+\/[\w./-]+@[0-9a-f]{40})(.*)$/gm ) ) {
+			if ( ! /\s# v?\d[\w.-]*\s*$/.test( rest ) ) {
 				errors.push( `${ name }: "${ uses }" needs its version in a trailing comment (# v1.2.3)` );
 			}
 		}
@@ -37,7 +39,7 @@ export function check( workflows: Record<string, string>, scripts: Scripts ): st
 			}
 
 			for ( const step of job.steps ?? [] ) {
-				if ( step.run?.includes( "${{" ) ) {
+				if ( typeof step.run === "string" && step.run.includes( "${{" ) ) {
 					errors.push( `${ name }: job "${ id }", step "${ step.name ?? step.run.split( "\n" )[ 0 ] }" expands \${{ }} inside run; pass it through env` );
 				}
 			}
