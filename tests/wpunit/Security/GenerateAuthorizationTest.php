@@ -115,6 +115,45 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Asserts a 400 that says nothing is left to generate from, and lists what was left out.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string   $module   The endpoint module.
+	 * @param array    $body     Request body.
+	 * @param string   $code     Error code expected.
+	 * @param string[] $warnings Warning codes expected, in order.
+	 */
+	private function assert_nothing_left( string $module, array $body, string $code, array $warnings ): void {
+		$response = $this->dispatch_rest_request( 'POST', "/fakerpress/v1/{$module}/generate", $body + [ 'quantity' => 1 ] );
+		$data     = $response->get_data();
+
+		$this->assertSame( 400, $response->get_status(), wp_json_encode( $data ) );
+		$this->assertSame( $code, $data['code'] );
+		$this->assertSame( $warnings, wp_list_pluck( $data['data']['warnings'], 'code' ) );
+	}
+
+	/**
+	 * Generates, asserts the warning codes of the response and returns the IDs.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string   $module   The endpoint module.
+	 * @param array    $body     Request body.
+	 * @param string[] $warnings Warning codes expected, in order.
+	 *
+	 * @return int[]
+	 */
+	private function generate_with_warnings( string $module, array $body, array $warnings ): array {
+		$response = $this->dispatch_rest_request( 'POST', "/fakerpress/v1/{$module}/generate", $body + [ 'quantity' => 1 ] );
+
+		$this->assert_success_response( $response );
+		$this->assertSame( $warnings, wp_list_pluck( $response->get_data()['data']['warnings'], 'code' ), wp_json_encode( $body ) );
+
+		return array_map( 'intval', $response->get_data()['data']['ids'] );
+	}
+
+	/**
 	 * Generates and returns the IDs.
 	 *
 	 * @since 0.11.1
@@ -140,16 +179,24 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_only_generate_post_types_the_user_can_publish(): void {
 		$this->set_user_with_role( 'author' );
 
-		$this->assert_refused( 'posts', [ 'post_types' => 'page' ], 'post_types' );
-		$this->assert_refused( 'posts', [ 'post_types' => [ 'post', 'page' ] ], 'post_types' );
-		$this->assert_refused( 'posts', [ 'post_types' => 'no_such_type' ], 'post_types' );
+		$this->assert_nothing_left( 'posts', [ 'post_types' => 'page' ], 'fakerpress_no_post_type', [ 'fakerpress_post_type_not_allowed' ] );
+		$this->assert_nothing_left( 'posts', [ 'post_types' => 'no_such_type' ], 'fakerpress_no_post_type', [ 'fakerpress_unknown_post_type' ] );
+
+		// A type the user cannot publish is left out, and the rest is generated.
+		$body = [
+			'post_types' => [ 'post', 'page' ],
+			'quantity'   => 5,
+		];
+		foreach ( $this->generate_with_warnings( 'posts', $body, [ 'fakerpress_post_type_not_allowed' ] ) as $id ) {
+			$this->assertSame( 'post', get_post_type( $id ) );
+		}
 
 		// With no post type named, never one the user cannot publish.
 		foreach ( $this->generate( 'posts', [ 'post_types' => '', 'quantity' => 5 ] ) as $id ) {
 			$this->assertSame( 'post', get_post_type( $id ) );
 		}
 
-		$this->assert_refused( 'posts', [ 'post_types' => '0' ], 'post_types' );
+		$this->assert_nothing_left( 'posts', [ 'post_types' => '0' ], 'fakerpress_no_post_type', [ 'fakerpress_unknown_post_type' ] );
 
 		$this->set_user_with_role( 'editor' );
 
@@ -173,7 +220,7 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 
 		wp_set_current_user( $this->admin_id );
 
-		$this->assert_refused( 'posts', [ 'post_types' => 'fp_locked' ], 'post_types' );
+		$this->assert_nothing_left( 'posts', [ 'post_types' => 'fp_locked' ], 'fakerpress_no_post_type', [ 'fakerpress_post_type_not_allowed' ] );
 		$this->assertSame( 'fp_hidden', get_post_type( $this->generate( 'posts', [ 'post_types' => 'fp_hidden' ] )[0] ) );
 
 		foreach ( $this->generate( 'posts', [ 'post_types' => '', 'quantity' => 8 ] ) as $id ) {
@@ -192,9 +239,12 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_only_generate_posts_as_another_author_for_users_who_edit_others_posts(): void {
 		$author_id = $this->set_user_with_role( 'author' );
 
-		$this->assert_refused( 'posts', [ 'author' => (string) $this->admin_id ], 'author' );
-		$this->assert_refused( 'posts', [ 'author' => [ $author_id, $this->admin_id ] ], 'author' );
-		$this->assert_refused( 'posts', [ 'author_ids' => [ $this->admin_id ] ], 'author' );
+		// Another user's name is left out, and the content is the current user's.
+		foreach ( [ [ 'author' => (string) $this->admin_id ], [ 'author' => [ $author_id, $this->admin_id ] ], [ 'author_ids' => [ $this->admin_id ] ] ] as $others ) {
+			foreach ( $this->generate_with_warnings( 'posts', $others + [ 'quantity' => 3 ], [ 'fakerpress_author_not_allowed' ] ) as $id ) {
+				$this->assertSame( $author_id, (int) get_post_field( 'post_author', $id ), wp_json_encode( $others ) );
+			}
+		}
 
 		// With no author named, the module would pick among every user.
 		foreach ( $this->generate( 'posts', [ 'quantity' => 5 ] ) as $id ) {
@@ -213,6 +263,11 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 		$this->set_user_with_role( 'editor' );
 
 		$this->assertSame( $this->admin_id, (int) get_post_field( 'post_author', $this->generate( 'posts', [ 'author' => (string) $this->admin_id ] )[0] ) );
+
+		// An ID no user of the site has is left out too, and with none left the content is the current user's.
+		$editor_id = get_current_user_id();
+		$this->assertSame( $editor_id, (int) get_post_field( 'post_author', $this->generate_with_warnings( 'posts', [ 'author' => '999999' ], [ 'fakerpress_unknown_author' ] )[0] ) );
+		$this->assertSame( $this->admin_id, (int) get_post_field( 'post_author', $this->generate_with_warnings( 'posts', [ 'author' => "999999,{$this->admin_id}" ], [ 'fakerpress_unknown_author' ] )[0] ) );
 	}
 
 	/**
@@ -228,22 +283,14 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 		$user->add_cap( 'edit_pages' );
 		$user->add_cap( 'publish_pages' );
 
-		$this->assert_refused(
-			'posts',
-			[
-				'post_types' => 'page',
+		foreach ( [ 'page', 'post,page' ] as $post_types ) {
+			$body = [
+				'post_types' => $post_types,
 				'author'     => (string) $this->admin_id,
-			],
-			'author'
-		);
-		$this->assert_refused(
-			'posts',
-			[
-				'post_types' => 'post,page',
-				'author'     => (string) $this->admin_id,
-			],
-			'author'
-		);
+			];
+
+			$this->assertSame( $user->ID, (int) get_post_field( 'post_author', $this->generate_with_warnings( 'posts', $body, [ 'fakerpress_author_not_allowed' ] )[0] ), $post_types );
+		}
 
 		$post_id = $this->generate(
 			'posts',
@@ -268,11 +315,20 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 		$author_id = $this->set_user_with_role( 'author' );
 		$own_post  = static::factory()->post->create( [ 'post_author' => $author_id ] );
 
-		$this->assert_refused( 'posts', [ 'post_parent' => (string) $this->private_page_id ], 'post_parent' );
-		$this->assert_refused( 'posts', [ 'post_parent' => [ $own_post, $this->private_page_id ] ], 'post_parent' );
-		$this->assert_refused( 'attachments', [ 'post_parent' => $this->private_page_id ], 'post_parent' );
-		$this->assert_refused( 'attachments', [ 'post_parent' => [ $own_post, $this->private_page_id ] ], 'post_parent' );
-		$this->assert_refused( 'attachments', [ 'post_parent' => 999999 ], 'post_parent' );
+		foreach ( [ 'posts', 'attachments' ] as $module ) {
+			$this->assert_nothing_left( $module, [ 'post_parent' => (string) $this->private_page_id ], 'fakerpress_no_parent', [ 'fakerpress_parent_not_allowed' ] );
+			$this->assert_nothing_left( $module, [ 'post_parent' => '999999' ], 'fakerpress_no_parent', [ 'fakerpress_parent_not_allowed' ] );
+
+			// A parent the user cannot edit is left out, and the rest is generated under the other one.
+			$body = [
+				'post_parent' => [ $own_post, $this->private_page_id ],
+				'quantity'    => 3,
+			];
+			foreach ( $this->generate_with_warnings( $module, $body, [ 'fakerpress_parent_not_allowed' ] ) as $id ) {
+				// The posts generator leaves some posts without a parent; an attachment always gets one.
+				$this->assertContains( wp_get_post_parent_id( $id ), $module === 'posts' ? [ 0, $own_post ] : [ $own_post ], $module );
+			}
+		}
 
 		$this->assertSame( $own_post, wp_get_post_parent_id( $this->generate( 'attachments', [ 'post_parent' => $own_post ] )[0] ) );
 	}
@@ -285,8 +341,9 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_only_generate_attachments_as_another_author_for_users_who_edit_others_posts(): void {
 		$author_id = $this->set_user_with_role( 'author' );
 
-		$this->assert_refused( 'attachments', [ 'author' => (string) $this->admin_id ], 'author' );
-		$this->assert_refused( 'attachments', [ 'author_ids' => [ $this->admin_id ] ], 'author' );
+		foreach ( [ [ 'author' => (string) $this->admin_id ], [ 'author_ids' => [ $this->admin_id ] ] ] as $others ) {
+			$this->assertSame( $author_id, (int) get_post_field( 'post_author', $this->generate_with_warnings( 'attachments', $others, [ 'fakerpress_author_not_allowed' ] )[0] ), wp_json_encode( $others ) );
+		}
 
 		$this->assertSame( $author_id, (int) get_post_field( 'post_author', $this->generate( 'attachments', [] )[0] ), 'No longer user 1 by default.' );
 		$this->assertSame( $author_id, (int) get_post_field( 'post_author', $this->generate( 'attachments', [ 'author' => '0,0' ] )[0] ) );

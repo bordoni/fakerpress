@@ -9,6 +9,7 @@ const results: GenerateResult = {
 	failed: 0,
 	errors: [],
 	metaSkipped: [],
+	warnings: [],
 	ids: [ 11, 12 ],
 	links: [],
 	time: 1.234,
@@ -260,6 +261,7 @@ describe( 'GenerateButton', () => {
 					status: 403,
 					request: { offset: 0 },
 					response: { code: 'rest_forbidden' },
+					warnings: [],
 					batches: [],
 					finishedAt: '2026-10-18T14:00:01.000Z',
 				} }
@@ -293,6 +295,7 @@ describe( 'GenerateButton', () => {
 					status: 500,
 					request: { offset: 5 },
 					response: { code: 'fakerpress_generation_failed' },
+					warnings: [],
 					batches: [
 						{
 							generated: 3,
@@ -331,6 +334,154 @@ describe( 'GenerateButton', () => {
 		expect( dialog ).toHaveTextContent(
 			'Could not insert post into the database.db_insert_error× 2'
 		);
+	} );
+
+	it( 'lists what the request left out next to the result, one line each', () => {
+		const { container } = render(
+			<GenerateButton
+				{ ...defaultProps }
+				results={ {
+					...results,
+					warnings: [
+						{
+							code: 'fakerpress_post_type_not_allowed',
+							message:
+								'Skipped post type "product": you can\'t create and publish Products.',
+							data: { field: 'post_types', value: 'product' },
+						},
+						{
+							code: 'fakerpress_author_not_allowed',
+							message:
+								'Skipped author 5: you can only generate content as yourself.',
+							data: { field: 'author', value: 5 },
+						},
+					],
+				} }
+			/>
+		);
+
+		const notice = container.querySelector(
+			'[data-warnings="warning"]'
+		) as HTMLElement;
+
+		expect( notice ).toHaveAttribute( 'role', 'alert' );
+		expect(
+			within( notice ).getByText(
+				'Some values in your request were left out'
+			)
+		).toBeInTheDocument();
+		expect(
+			within( notice ).getByText(
+				'Skipped post type "product": you can\'t create and publish Products.'
+			)
+		).toBeInTheDocument();
+		expect(
+			within( notice ).getByText(
+				'Skipped author 5: you can only generate content as yourself.'
+			)
+		).toBeInTheDocument();
+		// The result itself is still a success.
+		expect( screen.getByRole( 'status' ) ).toHaveAttribute(
+			'data-status',
+			'success'
+		);
+	} );
+
+	it( 'shows no notice when nothing was left out', () => {
+		const { container } = render(
+			<GenerateButton { ...defaultProps } results={ results } />
+		);
+
+		expect(
+			container.querySelector( '[data-warnings]' )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'lists what a refused request left out, as an error', () => {
+		const message =
+			'Nothing was generated: none of the taxonomies in the request can be used. Skipped taxonomy "tgas": it does not exist.';
+		const { container } = render(
+			<GenerateButton
+				{ ...defaultProps }
+				error={ message }
+				errorDetails={ {
+					message,
+					code: 'fakerpress_no_taxonomy',
+					status: 400,
+					request: { taxonomies: 'tgas' },
+					response: null,
+					warnings: [
+						{
+							code: 'fakerpress_unknown_taxonomy',
+							message:
+								'Skipped taxonomy "tgas": it does not exist.',
+							data: { field: 'taxonomies', value: 'tgas' },
+						},
+					],
+					batches: [],
+					finishedAt: '2026-10-18T14:00:01.000Z',
+				} }
+			/>
+		);
+
+		const notice = container.querySelector(
+			'[data-warnings="error"]'
+		) as HTMLElement;
+
+		expect(
+			within( notice ).getByText(
+				'Nothing in your request could be used'
+			)
+		).toBeInTheDocument();
+		expect(
+			within( notice ).getByText(
+				'Skipped taxonomy "tgas": it does not exist.'
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'keeps the warnings as warnings when a later batch fails', () => {
+		const { container } = render(
+			<GenerateButton
+				{ ...defaultProps }
+				error="Server error"
+				errorDetails={ {
+					message: 'Server error',
+					code: null,
+					status: 500,
+					request: null,
+					response: null,
+					warnings: [
+						{
+							code: 'fakerpress_unknown_post_type',
+							message:
+								'Skipped post type "prodcut": it does not exist.',
+							data: { field: 'post_types', value: 'prodcut' },
+						},
+					],
+					batches: [
+						{
+							generated: 15,
+							time: 1,
+							request: {},
+							response: {},
+						},
+					],
+					finishedAt: '2026-10-18T14:00:01.000Z',
+				} }
+			/>
+		);
+
+		expect(
+			container.querySelector( '[data-warnings="error"]' )
+		).not.toBeInTheDocument();
+		expect(
+			within(
+				container.querySelector(
+					'[data-warnings="warning"]'
+				) as HTMLElement
+			).getByText( 'One value in your request was left out' )
+		).toBeInTheDocument();
 	} );
 
 	it( 'dismisses the result', async () => {

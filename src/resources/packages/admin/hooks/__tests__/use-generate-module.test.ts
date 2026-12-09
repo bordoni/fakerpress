@@ -362,6 +362,99 @@ describe( 'useGenerateModule', () => {
 		);
 	} );
 
+	it( 'collects the warnings of every batch, once each', async () => {
+		const skipped = {
+			code: 'fakerpress_post_type_not_allowed',
+			message:
+				'Skipped post type "product": you can\'t create and publish Products.',
+			data: { field: 'post_types', value: 'product' },
+		};
+		const unknown = {
+			code: 'fakerpress_unknown_post_type',
+			message: 'Skipped post type "prodcut": it does not exist.',
+			data: { field: 'post_types', value: 'prodcut' },
+		};
+		mockApiFetch
+			.mockResolvedValueOnce( {
+				generated: 15,
+				ids: [],
+				links: [],
+				time: 1,
+				is_capped: true,
+				total: 20,
+				warnings: [ skipped, unknown ],
+			} )
+			.mockResolvedValueOnce( {
+				generated: 5,
+				ids: [],
+				links: [],
+				time: 1,
+				is_capped: false,
+				total: 20,
+				warnings: [ skipped, unknown ],
+			} );
+
+		const { result } = renderHook( () => useGenerateModule( 'posts' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 20 } );
+		} );
+
+		expect( mockApiFetch ).toHaveBeenCalledTimes( 2 );
+		expect( result.current.results?.warnings ).toEqual( [
+			skipped,
+			unknown,
+		] );
+	} );
+
+	it( 'has no warnings when the response has none', async () => {
+		mockApiFetch.mockResolvedValueOnce( {
+			generated: 1,
+			ids: [ 1 ],
+			links: [],
+			time: 1,
+			is_capped: false,
+			total: 1,
+		} );
+
+		const { result } = renderHook( () => useGenerateModule( 'posts' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 1 } );
+		} );
+
+		expect( result.current.results?.warnings ).toEqual( [] );
+	} );
+
+	it( 'keeps what a refused request left out', async () => {
+		const warning = {
+			code: 'fakerpress_unknown_taxonomy',
+			message: 'Skipped taxonomy "tgas": it does not exist.',
+			data: { field: 'taxonomies', value: 'tgas' },
+		};
+		mockApiFetch.mockRejectedValueOnce( {
+			success: false,
+			code: 'fakerpress_no_taxonomy',
+			message:
+				'Nothing was generated: none of the taxonomies in the request can be used. Skipped taxonomy "tgas": it does not exist.',
+			data: { status: 400, warnings: [ warning ] },
+		} );
+
+		const { result } = renderHook( () => useGenerateModule( 'terms' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 1 } );
+		} );
+
+		expect( result.current.errorDetails ).toEqual(
+			expect.objectContaining( {
+				code: 'fakerpress_no_taxonomy',
+				status: 400,
+				warnings: [ warning ],
+			} )
+		);
+	} );
+
 	it( 'reads the message, code and status from a REST error body', async () => {
 		mockApiFetch.mockRejectedValueOnce( {
 			code: 'insufficient_permissions',

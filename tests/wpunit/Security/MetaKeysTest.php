@@ -645,8 +645,16 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 			$response = $this->dispatch_rest_request( 'POST', '/fakerpress/v1/posts/generate', $body + [ 'quantity' => 1 ] );
 			$data     = $response->get_data();
 
+			// Named with another type it is left out; named alone nothing is left.
+			if ( ( $body['post_types'] ?? '' ) === 'post,attachment' ) {
+				$this->assertSame( 200, $response->get_status(), wp_json_encode( $data ) );
+				$this->assertSame( 'post', get_post_type( $data['data']['ids'][0] ) );
+				$this->assertSame( [ 'fakerpress_post_type_not_allowed' ], wp_list_pluck( $data['data']['warnings'], 'code' ) );
+				continue;
+			}
+
 			$this->assertSame( 400, $response->get_status(), wp_json_encode( $data ) );
-			$this->assertArrayHasKey( 'post_types', $data['data']['params'] );
+			$this->assertSame( 'fakerpress_no_post_type', $data['code'] );
 		}
 
 		$this->assertSame( $before, wp_count_posts( 'attachment' )->inherit + wp_count_posts( 'attachment' )->publish );

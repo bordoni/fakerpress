@@ -67,6 +67,26 @@ class Post extends Abstract_Module {
 	}
 
 	/**
+	 * Gets the post types the current user may generate: the allowed ones they can create and publish.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return string[] Post type names.
+	 */
+	public static function get_creatable_post_types(): array {
+		return array_values(
+			array_filter(
+				static::get_allowed_post_types(),
+				static function ( $post_type ) {
+					$caps = get_post_type_object( $post_type )->cap ?? null;
+
+					return $caps && current_user_can( $caps->create_posts ) && current_user_can( $caps->publish_posts );
+				}
+			)
+		);
+	}
+
+	/**
 	 * Fetches the IDs of every post, of any status, flagged as created by FakerPress, trashed ones included.
 	 *
 	 * Covers the post types `any` covers except attachments, which the Attachment module lists.

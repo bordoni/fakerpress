@@ -38,7 +38,7 @@ class PageConfigTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_include_post_types_in_posts_page_data(): void {
-		// The picker offers what the current user can publish.
+		// The page offers the post types the user can create and publish.
 		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
 
 		$view = make( Post_View::class );

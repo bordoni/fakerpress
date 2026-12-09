@@ -12,6 +12,7 @@ namespace FakerPress\REST\Endpoints;
 
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Traits\Handles_Batching;
+use FakerPress\REST\Warnings;
 use FakerPress\Module\Factory;
 use FakerPress\Admin\View\Factory as View_Factory;
 use WP_REST_Request;
@@ -74,6 +75,7 @@ class Attachments extends Abstract_Endpoint {
 	 * Generate fake attachments.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.1 Leaves out the authors and parents the user cannot use, and says so under `warnings`.
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
@@ -96,15 +98,22 @@ class Attachments extends Abstract_Endpoint {
 		// Sanitize the request data.
 		$params = $this->sanitize_request( $request );
 
+		$warnings = new Warnings();
+
 		// One list of real IDs, checked here and handed to the module as checked; without one it uses the current user.
-		$authors = array_filter( array_merge( wp_parse_id_list( $params['author'] ?? '' ), wp_parse_id_list( $params['author_ids'] ?? [] ) ) );
-		$refused = $this->refuse_authors_and_parents( $authors, wp_parse_id_list( $params['post_parent'] ?? [] ), [ 'attachment' ] );
-		if ( $refused ) {
-			return $refused;
-		}
+		$authors = $this->keep_usable_authors( array_unique( array_filter( array_merge( wp_parse_id_list( $params['author'] ?? '' ), wp_parse_id_list( $params['author_ids'] ?? [] ) ) ) ), [ 'attachment' ], $warnings );
 
 		$params['author'] = implode( ',', $authors );
 		unset( $params['author_ids'] );
+
+		$parents = $this->keep_usable_parents( wp_parse_id_list( $params['post_parent'] ?? [] ), $warnings );
+
+		if ( ! $parents && $warnings->get( 'post_parent' ) ) {
+			return $this->nothing_left_response( 'fakerpress_no_parent', __( 'Nothing was generated: none of the parents in the request can be used.', 'fakerpress' ), $warnings );
+		}
+
+		// A list, which the module picks from for each attachment.
+		$params['post_parent'] = $parents;
 
 		// Get the module.
 		$module = make( Factory::class )->get( 'attachments' );
@@ -158,14 +167,16 @@ class Attachments extends Abstract_Endpoint {
 			$formatted_links,
 			$end_time - $start_time,
 			'attachment',
-			$errors
+			$errors,
+			$warnings->get()
 		);
 
 		$message = $this->format_batched_success_message(
 			count( $results ),
 			'attachment',
 			$batch_info,
-			$errors
+			$errors,
+			$warnings->get()
 		);
 
 		return $this->success_response( $response_data, $message );
