@@ -11,8 +11,11 @@ use FakerPress\Provider\Image\Placeholder;
 use FakerPress\Provider\Image\LoremPicsum;
 use WP_Error;
 use FakerPress;
+use FakerPress\Limits;
 use function FakerPress\get;
 use function FakerPress\get_attachment_record_file_names;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Generates attachments: builds image URLs for Placehold.co or Lorem Picsum, sideloads them into the media library,
@@ -51,6 +54,15 @@ class Attachment extends Abstract_Module {
 	protected $provider_class = FakerPress\Provider\WP_Attachment::class;
 
 	/**
+	 * How many downloads this request has started, counted against the download budget, see `handle_download()`.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @var int
+	 */
+	protected $downloads = 0;
+
+	/**
 	 * Gets the slug of the module.
 	 *
 	 * @return string
@@ -63,11 +75,24 @@ class Attachment extends Abstract_Module {
 	 * Binds the check that runs before WordPress deletes an attachment and its files.
 	 *
 	 * @since 0.11.1 Hooks `pre_delete_attachment`, last, so it knows whether another plugin stopped the deletion.
+	 * @since 0.11.1 Each batch generated through the REST API starts with a full download budget.
 	 *
 	 * @return void
 	 */
 	public function hook(): void {
 		add_filter( 'pre_delete_attachment', [ $this, 'filter_pre_delete_attachment' ], PHP_INT_MAX, 2 );
+		add_action( 'fakerpress.rest.before_generation', [ $this, 'reset_downloads' ], 10, 0 );
+	}
+
+	/**
+	 * Starts counting downloads from zero again.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return void
+	 */
+	public function reset_downloads(): void {
+		$this->downloads = 0;
 	}
 
 	/**
@@ -86,6 +111,13 @@ class Attachment extends Abstract_Module {
 		$uploads = wp_get_upload_dir()['basedir'];
 		$meta    = wp_get_attachment_metadata( $attachment_id, true );
 		$files   = [ get_attached_file( $attachment_id, true ) ];
+
+		// WordPress deletes through a stream wrapper path as it is written, and realpath() cannot resolve one.
+		foreach ( [ get_post_meta( $attachment_id, '_wp_attached_file', true ), is_array( $meta ) ? ( $meta['file'] ?? '' ) : '' ] as $record ) {
+			if ( is_string( $record ) && wp_is_stream( $record ) ) {
+				return false;
+			}
+		}
 
 		if ( is_array( $meta ) && ! empty( $meta['file'] ) && is_string( $meta['file'] ) ) {
 			$files[] = path_join( $uploads, $meta['file'] );
@@ -406,9 +438,10 @@ class Attachment extends Abstract_Module {
 	 * Performs an HTTP GET request without leaking the PHP 8.1+ core IRI deprecation.
 	 *
 	 * @since 0.9.2
+	 * @since 0.11.1 Uses `wp_safe_remote_get()`, which refuses URLs and redirects that point at private addresses.
 	 *
 	 * @param string $url  The URL to request.
-	 * @param array  $args Optional. Request arguments passed to `wp_remote_get()`. Default empty array.
+	 * @param array  $args Optional. Request arguments passed to `wp_safe_remote_get()`. Default empty array.
 	 *
 	 * @return array|WP_Error The response array, or a WP_Error on failure.
 	 */
@@ -417,8 +450,7 @@ class Attachment extends Abstract_Module {
 
 		return $this->without_iri_deprecations(
 			static function () use ( $url, $args ) {
-				// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.wp_remote_get_wp_remote_get -- vip_safe_wp_remote_get() is unavailable outside VIP; the caller bounds the timeout.
-				return wp_remote_get( $url, $args );
+				return wp_safe_remote_get( $url, $args );
 			}
 		);
 	}
@@ -428,6 +460,8 @@ class Attachment extends Abstract_Module {
 	 * Currently only support images.
 	 *
 	 * @since 0.5.0
+	 * @since 0.11.1 Stops at the request's download budget, respects the multisite upload space, accepts JPEG, PNG, GIF, WebP
+	 *               and AVIF images only, and always deletes the temporary file.
 	 *
 	 * @param string  $url            Which URL we are using to download.
 	 * @param integer $post_parent_id Which post this will be attached to.
@@ -435,6 +469,38 @@ class Attachment extends Abstract_Module {
 	 * @return int|WP_Error            Attachment ID or WP_Error.
 	 */
 	protected function handle_download( $url, $post_parent_id = 0 ) {
+		/**
+		 * Filters how many images one request may download.
+		 *
+		 * Every download counts, whichever generator asks for it: an attachment, an image in the content
+		 * or an attachment meta rule. Downloads past the budget fail and their items are left out.
+		 * WP-CLI commands have no budget by default.
+		 *
+		 * @since 0.11.1
+		 *
+		 * @param int    $budget         Downloads allowed in this request.
+		 * @param string $url            Which url is about to be downloaded.
+		 * @param int    $post_parent_id Which post this will be attached to.
+		 */
+		$budget = (int) apply_filters( 'fakerpress.module.attachment.download_budget', defined( 'WP_CLI' ) && WP_CLI ? PHP_INT_MAX : Limits::DOWNLOADS, $url, $post_parent_id );
+
+		if ( $this->downloads >= $budget ) {
+			return new WP_Error(
+				'fakerpress_download_budget',
+				sprintf(
+					/* translators: %d: Number of images one request may download. */
+					__( 'This request already downloaded its limit of %d images.', 'fakerpress' ),
+					$budget
+				)
+			);
+		}
+
+		if ( is_multisite() && ! is_upload_space_available() ) {
+			return new WP_Error( 'fakerpress_upload_space', __( 'This site has used all of its upload space.', 'fakerpress' ) );
+		}
+
+		++$this->downloads;
+
 		// Include WordPress core functions, these are not present on the REST API context.
 		$this->load_media_dependencies();
 
@@ -457,40 +523,70 @@ class Attachment extends Abstract_Module {
 			}
 		);
 
-		// Check for download errors if there are error unlink the temp file name.
+		// A failed download leaves no file behind.
 		if ( is_wp_error( $temporary_file ) ) {
 			return $temporary_file;
 		}
 
+		try {
+			return $this->sideload( $temporary_file, (int) $post_parent_id );
+		} finally {
+			// download_url() leaves the file for its caller to delete; a sideload that worked has already moved it.
+			if ( file_exists( $temporary_file ) ) {
+				wp_delete_file( $temporary_file );
+			}
+		}
+	}
+
+	/**
+	 * Turns a downloaded file into an attachment, when it is an image WordPress accepts and the site has room for it.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string $temporary_file Path of the downloaded file.
+	 * @param int    $post_parent_id Which post this will be attached to.
+	 *
+	 * @return int|WP_Error Attachment ID or WP_Error.
+	 */
+	protected function sideload( string $temporary_file, int $post_parent_id ): int|WP_Error {
+		// WordPress applies the network's upload limits to uploads from the admin screens only.
+		if ( is_multisite() && ! get_site_option( 'upload_space_check_disabled' ) ) {
+			$size = (int) filesize( $temporary_file );
+
+			if ( $size > get_upload_space_available() || $size > KB_IN_BYTES * (int) get_site_option( 'fileupload_maxk', 1500 ) ) {
+				return new WP_Error( 'fakerpress_upload_space', __( 'The image is larger than the upload space this site has left, or than the largest file it accepts.', 'fakerpress' ) );
+			}
+		}
+
 		// First try to get mime type for standard images.
 		$mime_type = wp_get_image_mime( $temporary_file );
-		
+
 		// If that fails, check if it's an SVG or other file type.
 		if ( ! $mime_type ) {
 			$finfo     = finfo_open( FILEINFO_MIME_TYPE );
 			$mime_type = finfo_file( $finfo, $temporary_file );
 			finfo_close( $finfo );
-			
-			// If it's SVG, we need to handle it differently.
+
 			if ( $mime_type === 'image/svg+xml' || $mime_type === 'text/xml' ) {
-				// Delete the SVG file as we don't want to process it.
-				wp_delete_file( $temporary_file );
 				return new WP_Error( 'svg-not-supported', __( 'SVG images are not supported. Please use a different image provider or format.', 'fakerpress' ) );
 			}
 		}
-		
+
 		if ( ! $mime_type ) {
 			return new WP_Error( 'empty-mimetype', __( 'Empty MimeType', 'fakerpress' ) );
 		}
 
-		$allowed_mime_types = get_allowed_mime_types();
+		// The image formats the providers serve, each with the extension its file gets.
+		$extensions = [
+			'image/jpeg' => 'jpg',
+			'image/png'  => 'png',
+			'image/gif'  => 'gif',
+			'image/webp' => 'webp',
+			'image/avif' => 'avif',
+		];
 
-		$extension = array_search( $mime_type, $allowed_mime_types );
-		if ( $extension ) {
-			$extension = explode( '|', $extension );
-		}
-
-		if ( ! $extension ) {
+		// A format this site does not accept as an upload is refused too.
+		if ( ! isset( $extensions[ $mime_type ] ) || ! in_array( $mime_type, get_allowed_mime_types(), true ) ) {
 			return new WP_Error(
 				'invalid-image-mimetype',
 				sprintf(
@@ -501,36 +597,13 @@ class Attachment extends Abstract_Module {
 			);
 		}
 
-		// Build file name with Extension.
-		$filename = implode( '.', [ $this->get_faker()->uuid(), reset( $extension ) ] );
-
 		$file = [
-			'name'     => $filename,
+			'name'     => $this->get_faker()->uuid() . '.' . $extensions[ $mime_type ],
 			'tmp_name' => $temporary_file,
 		];
 
 		// Uploads as an attachment to WP.
-		$attachment_id = media_handle_sideload( $file, $post_parent_id );
-
-		// download_url requires deleting the file.
-		if ( file_exists( $temporary_file ) ) {
-			wp_delete_file( $temporary_file );
-		}
-
-		/**
-		* We don't want to pass something to $id
-		* if there were upload errors.
-		* So this checks for errors
-		*/
-		if ( is_wp_error( $attachment_id ) ) {
-			if ( file_exists( $temporary_file ) ) {
-				wp_delete_file( $temporary_file );
-			}
-			return $attachment_id;
-		}
-
-		// Return Attachment ID.
-		return $attachment_id;
+		return media_handle_sideload( $file, $post_parent_id );
 	}
 
 	/**
@@ -623,7 +696,7 @@ class Attachment extends Abstract_Module {
 			];
 		}
 
-		// Process author - it comes as comma-separated string from select2.
+		// Process author - it comes as a comma-separated string.
 		$author_ids = array_values( array_filter( wp_parse_id_list( $request['author'] ?? [] ) ) );
 		if ( ! $author_ids ) {
 			$current_user = get_current_user_id();
@@ -898,7 +971,7 @@ class Attachment extends Abstract_Module {
 
 		// Generate the meta field rules ( type, name, config, weight ), like the other modules do.
 		if ( ! empty( $request['meta'] ) && is_array( $request['meta'] ) ) {
-			foreach ( $request['meta'] as $meta ) {
+			foreach ( array_slice( $request['meta'], 0, Limits::META_RULES, true ) as $meta ) {
 				if ( ! is_array( $meta ) || ! isset( $meta['type'], $meta['name'] ) ) {
 					continue;
 				}

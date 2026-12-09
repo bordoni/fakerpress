@@ -11,6 +11,8 @@ use FakerPress;
 use FakerPress\Exceptions\Meta_Value_Refused;
 use function FakerPress\guard_meta_value;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Meta Module which will generate one Meta Value at a time
  *

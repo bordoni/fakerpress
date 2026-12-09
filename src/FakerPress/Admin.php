@@ -9,6 +9,8 @@ namespace FakerPress;
 
 use FakerPress\Admin\View\Factory;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Renders the FakerPress admin page templates and filters the admin chrome (notices, title, footer, body class) on FakerPress pages.
  */
@@ -43,37 +45,14 @@ class Admin extends Template {
 	/**
 	 * Checks whether the current admin request is for a FakerPress page.
 	 *
-	 * @return bool True when the `page` request variable matches the plugin slug.
+	 * @since 0.11.1 Only reads `page` from the query string, and ignores a value that is not a string.
+	 *
+	 * @return bool True when the `page` query variable matches the plugin slug.
 	 */
 	public function is_active(): bool {
-		$page = get_request_var( 'page' );
+		$page = get_query_string_var( 'page' );
 
-		return ( ! is_null( $page ) && strtolower( $page ) === Plugin::$slug );
-	}
-
-	/**
-	 * Whether the legacy field and generator assets should load on the current page.
-	 *
-	 * The React admin replaced the legacy field UI. Those assets stay registered so
-	 * third parties can enqueue them, but they are off by default.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @return bool
-	 */
-	public function should_enqueue_legacy_assets(): bool {
-		if ( ! $this->is_active() ) {
-			return false;
-		}
-
-		/**
-		 * Filters whether the legacy field and generator assets load on FakerPress pages.
-		 *
-		 * @since 0.11.0
-		 *
-		 * @param bool $enqueue Whether to enqueue the legacy assets. Default false.
-		 */
-		return (bool) apply_filters( 'fakerpress.admin.enqueue_legacy_assets', false );
+		return is_string( $page ) && strtolower( $page ) === Plugin::$slug;
 	}
 
 	/**

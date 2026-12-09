@@ -23,6 +23,8 @@ use function FakerPress\is_role_capability;
 use function FakerPress\make;
 use const FakerPress\GENERATE_CAPABILITY_OPTION;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Admin view for the settings page.
  *
@@ -289,6 +291,7 @@ class Settings_View extends Abstract_View {
 	 * Items FakerPress did not generate are never touched. Callers check the nonce and the capability first.
 	 *
 	 * @since 0.11.0
+	 * @since 0.11.1 Users, comments and terms FakerPress cannot confirm it generated count as unconfirmed.
 	 *
 	 * @return array<string,Erase_Count> Counts keyed by module slug; modules that are not registered are left out.
 	 */
@@ -315,20 +318,18 @@ class Settings_View extends Abstract_View {
 			// Term results are grouped by taxonomy, so walk the leaves.
 			array_walk_recursive(
 				$results,
-				static function ( $result, $id ) use ( &$count, $is_post ) {
+				function ( $result, $id ) use ( &$count, $is_post, $slug ) {
 					if ( $result && ! is_wp_error( $result ) ) {
 						++$count['deleted'];
 						return;
 					}
 
-					$post = $is_post ? get_post( (int) $id ) : null;
-
-					if ( $post && ! Post::is_generated( $post ) ) {
+					if ( $this->is_unconfirmed( $slug, (int) $id ) ) {
 						++$count['unconfirmed'];
 						return;
 					}
 
-					++$count[ $post && Comment::has_unflagged( $post->ID ) ? 'kept' : 'failed' ];
+					++$count[ $is_post && Comment::has_unflagged( (int) $id ) ? 'kept' : 'failed' ];
 				}
 			);
 
@@ -336,5 +337,46 @@ class Settings_View extends Abstract_View {
 		}
 
 		return $counts;
+	}
+
+	/**
+	 * Whether an item erase kept still exists and is one FakerPress cannot confirm it generated.
+	 *
+	 * The account running the erase is never erased, so it counts as one too.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string $slug Slug of the module the item belongs to.
+	 * @param int    $id   Item ID.
+	 *
+	 * @return bool
+	 */
+	protected function is_unconfirmed( string $slug, int $id ): bool {
+		if ( $slug === User::get_slug() ) {
+			$user = get_userdata( $id );
+
+			return $user && ( $id === get_current_user_id() || ! User::is_generated( $user ) );
+		}
+
+		if ( $slug === Comment::get_slug() ) {
+			$comment = get_comment( $id );
+
+			return $comment && ! Comment::is_generated( $comment );
+		}
+
+		if ( $slug === Term::get_slug() ) {
+			$term = get_term( $id );
+
+			return $term instanceof \WP_Term && ! Term::is_generated( $term, Term::fetch() );
+		}
+
+		// A module FakerPress does not know has no proof to check.
+		if ( ! in_array( $slug, [ Post::get_slug(), Attachment::get_slug() ], true ) ) {
+			return false;
+		}
+
+		$post = get_post( $id );
+
+		return $post && ! Post::is_generated( $post );
 	}
 }

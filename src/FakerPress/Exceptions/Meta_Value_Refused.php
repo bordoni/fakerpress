@@ -7,6 +7,8 @@
 
 namespace FakerPress\Exceptions;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Meta_Value_Refused.
  *

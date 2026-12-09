@@ -9,6 +9,8 @@ namespace FakerPress;
 
 use FakerPress\REST\Interface_Endpoint;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Name of the option that stores the capability required to generate.
  *

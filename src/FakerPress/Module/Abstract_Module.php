@@ -12,6 +12,8 @@ use FakerPress\ThirdParty\Faker\Generator;
 use function FakerPress\get_available_locales;
 use function FakerPress\is_truthy;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Base module: builds the Faker generator with the module providers, stores the data set for each
  * generator method, generates the values and runs the save flow with its hooks.
@@ -21,6 +23,18 @@ use function FakerPress\is_truthy;
  * @package FakerPress\Module
  */
 abstract class Abstract_Module implements Interface_Module {
+	/**
+	 * Meta key that stores the slug of the module that generated an item.
+	 *
+	 * A protected key only FakerPress writes: generator meta rules refuse it. The flag alone is not proof
+	 * an item was generated, see each module's `is_generated()`.
+	 *
+	 * @since 0.11.0
+	 * @since 0.11.1 Declared here, and also saved on users, comments and terms.
+	 *
+	 * @var string
+	 */
+	public const META_KEY_MODULE = '_fakerpress_module';
 
 	/**
 	 * Stores the Faker generator.

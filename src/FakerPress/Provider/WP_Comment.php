@@ -9,8 +9,11 @@ namespace FakerPress\Provider;
 
 use FakerPress\ThirdParty\Faker\Provider\Base;
 use FakerPress\ThirdParty\Cake\Chronos\Chronos;
+use FakerPress\Limits;
 use FakerPress\Utils;
 use function FakerPress\make;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Generates the fields of a fake comment: content, author details, post, type and date.
@@ -34,7 +37,7 @@ class WP_Comment extends Base {
 		if ( true === $html ) {
 			$content = implode( "\n", $this->generator->html_elements( $args ) );
 		} else {
-			$content = implode( "\r\n\r\n", $this->generator->paragraphs( make( Utils::class )->get_qty_from_range( $args['qty'] ) ) );
+			$content = implode( "\r\n\r\n", $this->generator->paragraphs( make( Utils::class )->get_qty_from_range( $args['qty'], Limits::SIZE ) ) );
 		}
 
 		return $content;

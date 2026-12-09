@@ -7,6 +7,8 @@
 
 namespace FakerPress\Admin\View;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Contract every FakerPress admin view implements.
  *

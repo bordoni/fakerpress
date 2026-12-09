@@ -8,8 +8,11 @@
 namespace FakerPress\Provider;
 
 use FakerPress\ThirdParty\Faker\Provider\Base;
+use FakerPress\Limits;
 use FakerPress\Utils;
 use function FakerPress\make;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Generates the fields of a fake term: name, taxonomy, description and parent.
@@ -23,7 +26,7 @@ class WP_Term extends Base {
 	 * @return string The term name.
 	 */
 	public function name( $qty = 4 ) {
-		$qty  = make( Utils::class )->get_qty_from_range( $qty );
+		$qty  = make( Utils::class )->get_qty_from_range( $qty, Limits::SIZE );
 		$name = $this->generator->sentence( $qty );
 
 		// This removes the last dot on the end of the sentence.

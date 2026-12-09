@@ -19,6 +19,8 @@ use WP_REST_Server;
 
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Documentation
  *
@@ -38,13 +40,17 @@ class Documentation extends Abstract_Endpoint {
 	protected string $base_route = '/docs';
 
 	/**
-	 * The permission required to access this endpoint.
+	 * The permission required to access this endpoint, on top of the access capability every endpoint asks for.
+	 *
+	 * The specification lists the plugin version and what is registered on the site, so it is for the users
+	 * who can generate, the same as the generate endpoints.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.1 No longer public.
 	 *
 	 * @var ?string
 	 */
-	protected ?string $permission_required = null;
+	protected ?string $permission_required = 'publish_posts';
 
 	/**
 	 * Get the routes configuration for this endpoint.

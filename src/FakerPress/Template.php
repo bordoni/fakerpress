@@ -11,6 +11,8 @@ use function FakerPress\is_truthy;
 use function FakerPress\set;
 use function FakerPress\get;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Finds PHP template files in the plugin (and optionally the theme) and renders them with context data.
  */

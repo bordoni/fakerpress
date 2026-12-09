@@ -11,6 +11,8 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 ?>
 <div class='wrap'>
 	<div id="fakerpress-react-root" data-fp-root data-page="error"></div>

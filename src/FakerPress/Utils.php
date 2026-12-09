@@ -9,6 +9,8 @@ namespace FakerPress;
 
 use FakerPress\ThirdParty\Faker\Provider\Base;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Shared helpers used by the fields, modules and providers.
  */
@@ -17,6 +19,7 @@ class Utils {
 	 * Formats an array of HTML attributes into a string.
 	 *
 	 * @since 0.5.1
+	 * @since 0.11.1 Escapes the attribute names and values.
 	 *
 	 * @param array $attributes Attributes used to build the string.
 	 *
@@ -47,7 +50,11 @@ class Utils {
 				$value = (array) $value;
 			}
 
-			$attr = $key;
+			// Anything outside an attribute name could start another attribute.
+			$attr = preg_replace( '/[^a-zA-Z0-9_:.-]/', '', (string) $key );
+			if ( $attr === '' ) {
+				continue;
+			}
 
 			if ( ! is_scalar( $value ) ) {
 				if ( 'class' === $key ) {
@@ -63,6 +70,8 @@ class Utils {
 				} else {
 					$value = htmlspecialchars( wp_json_encode( $value ), ENT_QUOTES, 'UTF-8' );
 				}
+			} elseif ( ! is_bool( $value ) ) {
+				$value = esc_attr( $value );
 			}
 			if ( ! is_bool( $value ) || true !== $value ) {
 				$attr .= '="' . $value . '"';
@@ -145,13 +154,15 @@ class Utils {
 			$total = count( $total );
 		}
 
+		// We just make sure we are dealing with an absolute number, before the cap: a negative one would pass under it.
+		$qty = absint( $qty );
+
 		// If we have a numeric total, make sure we don't go over that.
 		if ( is_numeric( $total ) ) {
-			$qty = min( $qty, $total );
+			$qty = min( $qty, absint( $total ) );
 		}
 
-		// We just make sure we are dealing with an absolute number.
-		return absint( $qty );
+		return $qty;
 	}
 
 	/**

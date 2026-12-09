@@ -13,12 +13,13 @@ use FakerPress\Plugin;
 use FakerPress\REST\Controller as REST_Controller;
 use FakerPress\REST\Interface_Endpoint;
 use FakerPress\Template;
-use FakerPress\Utils;
 use function FakerPress\get_available_locales;
 use function FakerPress\get_generate_capability;
-use function FakerPress\get_request_var;
+use function FakerPress\get_query_string_var;
 use function FakerPress\is_post_request;
 use function FakerPress\make;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Base admin view: menu registration, page data for the React app and nonce-checked POST handling.
@@ -53,14 +54,16 @@ abstract class Abstract_View extends Template implements Interface_View {
 
 	/**
 	 * @inheritDoc
+	 *
+	 * @since 0.11.1 Only reads `page` and `view` from the query string.
 	 */
 	public function is_current_view(): bool {
-		$page = get_request_var( 'page' );
+		$page = get_query_string_var( 'page' );
 		if ( Plugin::$slug !== $page ) {
 			return false;
 		}
 
-		$view = get_request_var( 'view', Settings_View::get_slug() );
+		$view = get_query_string_var( 'view', Settings_View::get_slug() );
 		if ( $view !== static::get_slug() ) {
 			return false;
 		}
@@ -248,11 +251,16 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 * page-specific data (taxonomies, post types, roles, etc.).
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.1 Prints nothing for a user without the view's capability.
 	 *
 	 * @return void
 	 */
 	public function localize_page_config(): void {
 		if ( ! $this->is_current_view() || ! $this->current_user_can_access() ) {
+			return;
+		}
+
+		if ( ! current_user_can( $this->get_capability_required() ) ) {
 			return;
 		}
 
@@ -318,17 +326,6 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 */
 	protected function get_page_data(): array {
 		return [];
-	}
-
-	/**
-	 * Gets how many items the posted request asks for, from its `qty` range.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @return int The quantity, 0 when the request has none.
-	 */
-	protected function get_request_qty(): int {
-		return make( Utils::class )->get_qty_from_range( get_request_var( [ Plugin::$slug, 'qty' ] ) );
 	}
 
 	/**

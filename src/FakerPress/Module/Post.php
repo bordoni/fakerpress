@@ -8,27 +8,19 @@
 namespace FakerPress\Module;
 
 use FakerPress;
+use FakerPress\Limits;
 use FakerPress\Provider\Lorem_Text;
 use WP_Error;
 
 use function FakerPress\make;
 use function FakerPress\get;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates posts with the WP_Post provider, flags them as FakerPress content and adds their meta.
  */
 class Post extends Abstract_Module {
-	/**
-	 * Meta key that stores the slug of the module that generated a post.
-	 *
-	 * The flag alone is not proof: see `is_generated()`.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @var string
-	 */
-	public const META_KEY_MODULE = '_fakerpress_module';
-
 	/**
 	 * Faker providers this module needs besides the WP_Post provider.
 	 *
@@ -270,7 +262,7 @@ class Post extends Abstract_Module {
 		$taxonomies_configuration = get( $request, 'taxonomy' );
 
 		// Fetch Metas It will be parsed later!
-		$metas = get( $request, 'meta', [] );
+		$metas = array_slice( (array) get( $request, 'meta', [] ), 0, Limits::META_RULES, true );
 
 		$results = [];
 

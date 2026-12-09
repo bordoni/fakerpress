@@ -9,6 +9,8 @@ namespace FakerPress;
 
 use FakerPress\Exceptions\Meta_Value_Refused;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Reduces a meta key to the plain form database collations compare it by.
  *
@@ -275,7 +277,8 @@ function get_user_access_meta_refusal( string $key, mixed $value, int $user_id )
 /**
  * Checks a meta value right before a generator saves it, and returns the value to save.
  *
- * Every key may be written. Three kinds of keys get their value checked, whatever spelling the database
+ * Every key may be written, except the marks FakerPress keeps on what it generated (`_fakerpress_*`),
+ * which erasing relies on. Three kinds of keys get their value checked, whatever spelling the database
  * would match to them (see get_meta_key_targets()):
  *
  * 1. Attachment files on posts (`_wp_attached_file`, `_wp_attachment_metadata`,
@@ -300,7 +303,7 @@ function get_user_access_meta_refusal( string $key, mixed $value, int $user_id )
  */
 function guard_meta_value( string $key, mixed $value, string $object_type = 'post', int $object_id = 0, string $meta_type = '' ): mixed {
 	$targets = get_meta_key_targets( $key, $object_type, $object_id );
-	$reason  = '';
+	$reason  = preg_grep( '/^_fakerpress_/', $targets ) ? __( 'FakerPress keeps its own records under this key', 'fakerpress' ) : '';
 
 	foreach ( $targets as $target ) {
 		if ( $reason === '' && $object_type === 'post' ) {
@@ -315,7 +318,7 @@ function guard_meta_value( string $key, mixed $value, string $object_type = 'pos
 	/**
 	 * Filters whether a generator may save a value under a meta key.
 	 *
-	 * Every key is allowed unless one of the value checks of guard_meta_value() refused the value. Returning
+	 * Every key but FakerPress's own is allowed unless one of the value checks of guard_meta_value() refused the value. Returning
 	 * false refuses more. Returning true for a refused value saves it as generated: a file an attachment
 	 * names, anywhere on the server, gets deleted with that attachment, and a role, session or application password gives
 	 * the generated user access the current user could not give. Only do that for users you trust with both.

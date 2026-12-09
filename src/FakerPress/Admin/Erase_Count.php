@@ -9,6 +9,8 @@
 
 namespace FakerPress\Admin;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * How many generated items of one module were erased, kept on purpose, or could not be erased.
  *

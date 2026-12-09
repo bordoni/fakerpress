@@ -11,6 +11,8 @@
 
 namespace FakerPress\REST\Traits;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Trait Handles_Batching
  *
@@ -112,6 +114,17 @@ trait Handles_Batching {
 		if ( ! method_exists( $module, 'parse_request' ) ) {
 			return new \WP_Error( 'fakerpress_module_cannot_generate', __( 'This module cannot generate items.', 'fakerpress' ), [ 'status' => 500 ] );
 		}
+
+		/**
+		 * Fires before a batch is generated through the REST API.
+		 *
+		 * @since 0.11.1
+		 *
+		 * @param \FakerPress\Module\Abstract_Module $module   The module about to run.
+		 * @param int                                $quantity How many items the batch generates.
+		 * @param array                              $params   Request parameters for the module.
+		 */
+		do_action( 'fakerpress.rest.before_generation', $module, $quantity, $params );
 
 		$terms_were_deferred    = wp_defer_term_counting();
 		$comments_were_deferred = wp_defer_comment_counting();

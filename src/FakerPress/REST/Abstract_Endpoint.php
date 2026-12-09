@@ -15,8 +15,11 @@ use WP_REST_Response;
 use WP_REST_Server;
 use WP_Error;
 
+use FakerPress\Limits;
 use function FakerPress\get_available_locales;
 use function FakerPress\get_generate_capability;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Abstract class Abstract_Endpoint
@@ -295,6 +298,39 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	}
 
 	/**
+	 * Build the arg for a size parameter: how many paragraphs, words or HTML elements a generated value has.
+	 *
+	 * Accepts an exact number, a [ min, max ] pair or a { min, max } range, none above Limits::SIZE.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string $description The parameter description.
+	 *
+	 * @return array
+	 */
+	protected function get_size_arg( string $description ): array {
+		$size = [
+			'type'    => 'integer',
+			'minimum' => 0,
+			'maximum' => Limits::SIZE,
+		];
+
+		return [
+			'description'          => $description,
+			'type'                 => [ 'integer', 'array', 'object' ],
+			'minimum'              => 0,
+			'maximum'              => Limits::SIZE,
+			'items'                => $size,
+			'maxItems'             => 2,
+			'properties'           => [
+				'min' => $size,
+				'max' => $size,
+			],
+			'additionalProperties' => false,
+		];
+	}
+
+	/**
 	 * Whether a schema property is a list argument built by get_list_arg().
 	 *
 	 * @since 0.11.0
@@ -568,6 +604,8 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * A list of rules, each naming a meta key and the meta type that generates its value. The settings the
 	 * built-in meta types read are typed; a setting only another meta type reads is passed along as sent.
 	 *
+	 * Takes up to Limits::META_RULES rules, and templates, separators and date formats up to Limits::TEMPLATE_LENGTH characters.
+	 *
 	 * @since 0.11.1
 	 *
 	 * @param string $description The parameter description.
@@ -576,6 +614,10 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 */
 	protected function get_meta_args( string $description ): array {
 		$text  = [ 'type' => 'string' ];
+		$short = [
+			'type'      => 'string',
+			'maxLength' => Limits::TEMPLATE_LENGTH,
+		];
 		$plain = [ 'type' => [ 'string', 'integer', 'number', 'boolean', 'null' ] ];
 		$any   = [ 'type' => [ 'string', 'integer', 'number', 'boolean', 'array', 'object', 'null' ] ];
 		$range = [
@@ -603,11 +645,11 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 				],
 				'value'     => $any,
 				'default'   => $any,
-				'template'  => $text,
+				'template'  => $short,
 				'elements'  => $text,
-				'separator' => $text,
+				'separator' => $short,
 				'text_type' => $text,
-				'format'    => $text,
+				'format'    => $short,
 				'store'     => $text,
 				'providers' => $text,
 				'gender'    => $text,
@@ -630,7 +672,9 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 				// A list of rules; an object keyed by anything is read the same way.
 				'type'                 => [ 'array', 'object' ],
 				'items'                => $rule,
+				'maxItems'             => Limits::META_RULES,
 				'additionalProperties' => $rule,
+				'maxProperties'        => Limits::META_RULES,
 			],
 		];
 	}

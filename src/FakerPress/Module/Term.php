@@ -8,13 +8,17 @@
 namespace FakerPress\Module;
 
 use FakerPress;
+use FakerPress\Limits;
+use FakerPress\Provider\Lorem_Text;
 use WP_Error;
 
 use function FakerPress\make;
 use function FakerPress\get;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
- * Generates terms with the WP_Term provider and records their IDs in an option, since terms have no flag meta here.
+ * Generates terms with the WP_Term provider, marks them with term meta and lists their IDs in an option.
  */
 class Term extends Abstract_Module {
 	/**
@@ -65,12 +69,34 @@ class Term extends Abstract_Module {
 	}
 
 	/**
+	 * Whether FakerPress generated a term, which being on the list alone does not prove.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param \WP_Term $term   Term to check.
+	 * @param array    $listed The listed term IDs grouped by taxonomy, as returned by `fetch()`.
+	 *
+	 * @return bool
+	 */
+	public static function is_generated( \WP_Term $term, array $listed ): bool {
+		if ( get_term_meta( $term->term_id, self::META_KEY_MODULE, true ) === static::get_slug() ) {
+			return true;
+		}
+
+		$listed = array_map( 'intval', (array) ( $listed[ $term->taxonomy ] ?? [] ) );
+
+		// Terms generated before 0.11.1 have no term meta, but they are on the list and their name is Faker's Latin words.
+		return in_array( $term->term_id, $listed, true ) && Lorem_Text::matches_words( $term->name );
+	}
+
+	/**
 	 * Deletes the given terms and takes them off the option that lists the FakerPress terms.
 	 *
 	 * Terms that no longer exist in a registered taxonomy (deleted by hand) are skipped and taken off the list.
-	 * Terms that could not be deleted stay on it, so a later erase tries them again.
+	 * Terms that could not be deleted, or that FakerPress did not generate (see `is_generated()`), stay on it.
 	 *
 	 * @since 0.11.0 Skips terms that no longer exist instead of reporting them as failed, and keeps the ones that failed on the list.
+	 * @since 0.11.1 Keeps listed terms FakerPress did not generate.
 	 *
 	 * @param array $items Term IDs grouped by taxonomy, as returned by `fetch()`.
 	 *
@@ -88,6 +114,13 @@ class Term extends Abstract_Module {
 				// An unregistered taxonomy is not proof the term is gone, so it still reports as failed.
 				if ( taxonomy_exists( $taxonomy ) && ! term_exists( (int) $term, $taxonomy ) ) {
 					$gone[] = $term;
+					continue;
+				}
+
+				$object = get_term( (int) $term, $taxonomy );
+
+				if ( ! $object instanceof \WP_Term || ! static::is_generated( $object, $flagged ) ) {
+					$deleted[ $taxonomy ][ $term ] = false;
 					continue;
 				}
 
@@ -115,7 +148,7 @@ class Term extends Abstract_Module {
 	}
 
 	/**
-	 * Inserts the term with `wp_insert_term()` and adds its ID to the option that lists the FakerPress terms.
+	 * Inserts the term with `wp_insert_term()`, marks it with term meta and adds its ID to the option that lists the FakerPress terms.
 	 *
 	 * @param mixed           $response Response so far, ignored.
 	 * @param array           $data     Generated `name`, `taxonomy`, `description` and `parent_term`.
@@ -135,6 +168,8 @@ class Term extends Abstract_Module {
 		if ( is_wp_error( $term_object ) ) {
 			return $term_object;
 		}
+
+		add_term_meta( $term_object['term_id'], self::META_KEY_MODULE, static::get_slug(), true );
 
 		$flagged = get_option( 'fakerpress.module_flag.' . $this::get_slug(), [] );
 
@@ -156,6 +191,22 @@ class Term extends Abstract_Module {
 
 
 	/**
+	 * Gets the taxonomies the generator may create terms in: the public ones whose terms the current user can manage.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return string[] Taxonomy names.
+	 */
+	public static function get_allowed_taxonomies(): array {
+		return array_values(
+			array_filter(
+				get_taxonomies( [ 'public' => true ] ),
+				static fn( $taxonomy ) => current_user_can( get_taxonomy( $taxonomy )->cap->manage_terms )
+			)
+		);
+	}
+
+	/**
 	 * Parse the request data and generate the terms.
 	 *
 	 * @since 0.6.4
@@ -166,8 +217,9 @@ class Term extends Abstract_Module {
 	 * @param array $request  The request data.
 	 *
 	 * @since 0.11.0 Terms that fail to save are left out and their errors kept, see `get_errors()`.
+	 * @since 0.11.1 Only uses the taxonomies from get_allowed_taxonomies().
 	 *
-	 * @return array|WP_Error IDs of the created terms, or a WP_Error when the quantity is below one.
+	 * @return array|WP_Error IDs of the created terms, or a WP_Error when the quantity is below one or no taxonomy is allowed.
 	 */
 	public function parse_request( int $qty, array $request = [] ) {
 		$this->errors = [];
@@ -180,12 +232,17 @@ class Term extends Abstract_Module {
 
 		$name_size = get( $request, 'size' );
 
-		// Fetch taxonomies.
-		$taxonomies = get( $request, 'taxonomies', '' );
-		$taxonomies = array_map( 'trim', explode( ',', $taxonomies ) );
-		$taxonomies = array_intersect( get_taxonomies( [ 'public' => true ] ), $taxonomies );
+		// With no taxonomy asked for, the allowed ones with an admin UI; a name that is not allowed never widens the choice.
+		$requested  = array_filter( array_map( 'trim', explode( ',', (string) get( $request, 'taxonomies', '' ) ) ), static fn( $taxonomy ) => $taxonomy !== '' );
+		$taxonomies = $requested
+			? array_intersect( static::get_allowed_taxonomies(), $requested )
+			: array_filter( static::get_allowed_taxonomies(), static fn( $taxonomy ) => get_taxonomy( $taxonomy )->show_ui );
 
-		$metas   = get( $request, 'meta', [] );
+		if ( ! $taxonomies ) {
+			return new WP_Error( 'fakerpress_no_taxonomy', __( 'None of these taxonomies is public and open for your user to manage its terms.', 'fakerpress' ) );
+		}
+
+		$metas   = array_slice( (array) get( $request, 'meta', [] ), 0, Limits::META_RULES, true );
 		$results = [];
 
 		for ( $i = 0; $i < $qty; $i++ ) {
