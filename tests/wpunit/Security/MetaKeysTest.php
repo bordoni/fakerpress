@@ -459,6 +459,25 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertNull( get_post( $id ) );
 		$this->assertFileExists( $upload['file'] );
 
+		// Its own main file, with a size and a backup that name the other upload in the same folder.
+		$id       = $this->generate( 'attachments', [] )['ids'][0];
+		$main     = get_attached_file( $id );
+		$metadata = [ 'sizes' => [ 'thumbnail' => [ 'file' => basename( $upload['file'] ) ] ] ] + (array) get_post_meta( $id, '_wp_attachment_metadata', true );
+		update_post_meta( $id, '_wp_attachment_metadata', $metadata );
+
+		wp_delete_attachment( $id, true );
+
+		$this->assertFileExists( $upload['file'] );
+
+		$id = $this->generate( 'attachments', [] )['ids'][0];
+		update_post_meta( $id, '_wp_attachment_backup_sizes', [ 'full-orig' => [ 'file' => basename( $upload['file'] ) ] ] );
+
+		wp_delete_attachment( $id, true );
+
+		$this->assertFileExists( $upload['file'] );
+
+		@unlink( $main ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink -- Test fixture.
+
 		// The same file under its full path, as older WordPress releases recorded it.
 		$id = $this->generate( 'attachments', [] )['ids'][0];
 		update_post_meta( $id, '_wp_attached_file', wp_slash( $upload['file'] ) );
@@ -556,8 +575,10 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertFalse( make( Meta::class )->object( get_current_user_id(), 'user' )->with( 'raw', $level_key, [ 100, 10 ] )->generate()->save() );
 		$this->assertSame( [ 'subscriber' ], get_userdata( $user->ID )->roles );
 
-		// A key that only ends like a role key and holds no roles is plain meta.
-		$this->assertSame( 'gold', guard_meta_value( 'membership_user_level', 'gold', 'user', $user->ID ) );
+		// A plugin's key that only ends like a role key is plain meta.
+		$this->assertSame( 42, guard_meta_value( 'membership_user_level', 42, 'user', $user->ID ) );
+		$this->assertSame( [ 'administrator' => true ], guard_meta_value( 'integration_capabilities', [ 'administrator' => true ], 'user', $user->ID ) );
+		$this->assertSame( 'gold', guard_meta_value( $level_key, 'gold', 'user', $user->ID ), 'Not a level.' );
 		$this->assertSame( [ 'editor' => true ], guard_meta_value( $roles_key, [ 'editor' => true ], 'post', 1 ) );
 	}
 
@@ -581,6 +602,17 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 
 		// An administrator manages those for every user in WordPress too.
 		$this->set_admin_user();
+
+		// Unless the site keeps application passwords from them: editing users is not enough.
+		$deny = static function ( $caps, $cap ) {
+			return $cap === 'create_app_password' ? [ 'do_not_allow' ] : $caps;
+		};
+		add_filter( 'map_meta_cap', $deny, 10, 2 );
+
+		$this->assertTrue( current_user_can( 'edit_user', $other_id ) );
+		$this->assertFalse( make( Meta::class )->object( $other_id, 'user' )->with( 'raw', '_application_passwords', [ 100, $rules['_application_passwords'] ] )->generate()->save() );
+
+		remove_filter( 'map_meta_cap', $deny, 10 );
 
 		$data = $this->generate( 'users', [ $this->raw_rule( 'session_tokens', $rules['session_tokens'] ), $this->raw_rule( '_application_passwords', $rules['_application_passwords'] ) ] );
 

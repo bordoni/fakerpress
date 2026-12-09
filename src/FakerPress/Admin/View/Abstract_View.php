@@ -124,6 +124,8 @@ abstract class Abstract_View extends Template implements Interface_View {
 
 	/**
 	 * @inheritDoc
+	 *
+	 * @since 0.11.1 The capability get_generate_capability() returns, `manage_options` by default, no longer `publish_posts`.
 	 */
 	public function get_capability_required(): string {
 		// The filter can answer for each endpoint, so a page asks with the endpoint it posts to.

@@ -222,11 +222,20 @@ function get_attachment_file_meta_refusal( string $key, mixed $value, int $post_
 function get_user_access_meta_refusal( string $key, mixed $value, int $user_id ): string {
 	global $wpdb;
 
-	if ( in_array( $key, [ 'session_tokens', '_application_passwords' ], true ) ) {
-		return current_user_can( 'edit_user', $user_id ) ? '' : __( 'you cannot manage the sessions and application passwords of this user', 'fakerpress' );
+	// The capabilities WordPress asks for to end a user's sessions and to give them an application password.
+	$manages = [
+		'session_tokens'         => 'edit_user',
+		'_application_passwords' => 'create_app_password',
+	];
+
+	if ( isset( $manages[ $key ] ) ) {
+		return current_user_can( $manages[ $key ], $user_id ) ? '' : __( 'you cannot manage the sessions and application passwords of this user', 'fakerpress' );
 	}
 
-	if ( ! preg_match( '/^(.*)(capabilities|user_level)$/D', $key, $matches ) ) {
+	// The keys of this site and, on a network, of its other sites. A plugin's own key that ends the same way is plain meta.
+	$prefix = preg_quote( strtolower( $wpdb->base_prefix ), '/' ) . ( is_multisite() ? '(?:\d+_)?' : '' );
+
+	if ( ! preg_match( '/^(' . $prefix . ')(capabilities|user_level)$/D', $key, $matches ) ) {
 		return '';
 	}
 
@@ -257,7 +266,7 @@ function get_user_access_meta_refusal( string $key, mixed $value, int $user_id )
 	// A role has the levels up to its own as `level_N` capabilities.
 	$granted = array_merge( ...array_values( array_map( static fn( $role ) => array_filter( (array) ( $role['capabilities'] ?? [] ) ), $roles ) ) );
 
-	return (int) $value > 0 && empty( $granted[ 'level_' . (int) $value ] ) ? __( 'it gives a user level you cannot give', 'fakerpress' ) : '';
+	return (float) $value > 0 && empty( $granted[ 'level_' . (int) $value ] ) ? __( 'it gives a user level you cannot give', 'fakerpress' ) : '';
 }
 
 /**
@@ -269,7 +278,7 @@ function get_user_access_meta_refusal( string $key, mixed $value, int $user_id )
  * 1. Attachment files on posts (`_wp_attached_file`, `_wp_attachment_metadata`,
  *    `_wp_attachment_backup_sizes`): every path has to stay inside the uploads folder, and an
  *    attachment keeps the records its own upload made.
- * 2. Access on users (`{prefix}capabilities`, `{prefix}user_level`, `session_tokens`,
+ * 2. Access on users (the site's `{prefix}capabilities` and `{prefix}user_level`, `session_tokens`,
  *    `_application_passwords`): only what the current user could give through WordPress itself.
  * 3. HTML (`_oembed_*` on posts, `description`, `first_name`, `last_name` and `nickname` on users, and
  *    any key filled by the `html` meta type): users without `unfiltered_html` get `wp_kses_post()`.
