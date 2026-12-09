@@ -22,6 +22,9 @@ class PageConfigTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_include_taxonomies_in_terms_page_data(): void {
+		// The page offers the taxonomies whose terms the user can manage.
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
 		$view = make( Term_View::class );
 		$data = $this->invoke_get_page_data( $view );
 

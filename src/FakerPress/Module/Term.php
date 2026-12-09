@@ -156,6 +156,22 @@ class Term extends Abstract_Module {
 
 
 	/**
+	 * Gets the taxonomies the generator may create terms in: the public ones whose terms the current user can manage.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return string[] Taxonomy names.
+	 */
+	public static function get_allowed_taxonomies(): array {
+		return array_values(
+			array_filter(
+				get_taxonomies( [ 'public' => true ] ),
+				static fn( $taxonomy ) => current_user_can( get_taxonomy( $taxonomy )->cap->manage_terms )
+			)
+		);
+	}
+
+	/**
 	 * Parse the request data and generate the terms.
 	 *
 	 * @since 0.6.4
@@ -166,8 +182,9 @@ class Term extends Abstract_Module {
 	 * @param array $request  The request data.
 	 *
 	 * @since 0.11.0 Terms that fail to save are left out and their errors kept, see `get_errors()`.
+	 * @since 0.11.1 Only uses the taxonomies from get_allowed_taxonomies().
 	 *
-	 * @return array|WP_Error IDs of the created terms, or a WP_Error when the quantity is below one.
+	 * @return array|WP_Error IDs of the created terms, or a WP_Error when the quantity is below one or no taxonomy is allowed.
 	 */
 	public function parse_request( int $qty, array $request = [] ) {
 		$this->errors = [];
@@ -180,10 +197,13 @@ class Term extends Abstract_Module {
 
 		$name_size = get( $request, 'size' );
 
-		// Fetch taxonomies.
-		$taxonomies = get( $request, 'taxonomies', '' );
-		$taxonomies = array_map( 'trim', explode( ',', $taxonomies ) );
-		$taxonomies = array_intersect( get_taxonomies( [ 'public' => true ] ), $taxonomies );
+		// With no taxonomy asked for, any allowed one; a name that is not allowed never widens the choice.
+		$requested  = array_filter( array_map( 'trim', explode( ',', (string) get( $request, 'taxonomies', '' ) ) ) );
+		$taxonomies = $requested ? array_intersect( static::get_allowed_taxonomies(), $requested ) : static::get_allowed_taxonomies();
+
+		if ( ! $taxonomies ) {
+			return new WP_Error( 'fakerpress_no_taxonomy', __( 'None of these taxonomies is public and open for your user to manage its terms.', 'fakerpress' ) );
+		}
 
 		$metas   = get( $request, 'meta', [] );
 		$results = [];

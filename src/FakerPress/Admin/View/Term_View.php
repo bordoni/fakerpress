@@ -53,7 +53,8 @@ class Term_View extends Abstract_View {
 	 * @inheritDoc
 	 */
 	protected function get_page_data(): array {
-		$taxonomies = get_taxonomies( [ 'public' => true ], 'objects' );
+		// The same taxonomies the generator accepts.
+		$taxonomies = array_map( 'get_taxonomy', Term::get_allowed_taxonomies() );
 
 		return [
 			'taxonomies' => array_map(
