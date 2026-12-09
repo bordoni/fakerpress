@@ -9,6 +9,8 @@ namespace FakerPress;
 
 use FakerPress\Admin\View\Factory;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Renders the FakerPress admin page templates and filters the admin chrome (notices, title, footer, body class) on FakerPress pages.
  */

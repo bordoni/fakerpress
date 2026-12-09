@@ -11,6 +11,8 @@ namespace FakerPress\Provider;
 
 use FakerPress\ThirdParty\Faker\Provider\Lorem;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Tells generated post text from text a person wrote, using the word list Faker builds it from.
  *

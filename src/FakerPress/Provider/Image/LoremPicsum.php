@@ -9,6 +9,8 @@ namespace FakerPress\Provider\Image;
 
 use FakerPress\ThirdParty\Faker\Provider\Base;
 
+defined( 'ABSPATH' ) || exit;
+
 // phpcs:disable StellarWP.Classes.ValidClassName.NotSnakeCase -- Public class name, renaming it breaks code that references the class.
 /**
  * Builds random photo URLs on Lorem Picsum (picsum.photos).

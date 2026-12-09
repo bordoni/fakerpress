@@ -15,6 +15,8 @@ use FakerPress\Provider\Image\LoremPicsum;
 use function FakerPress\get_request_var;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Admin view for the attachments generator page: React mount point plus the legacy form handler.
  *

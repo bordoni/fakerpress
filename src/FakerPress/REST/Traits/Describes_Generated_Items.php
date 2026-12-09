@@ -11,6 +11,8 @@
 
 namespace FakerPress\REST\Traits;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Trait Describes_Generated_Items
  *

@@ -7,6 +7,8 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Whether a generator meta rule may write a meta key.
  *

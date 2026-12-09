@@ -12,6 +12,8 @@ namespace FakerPress\REST;
 
 use FakerPress\Plugin;
 
+defined( 'ABSPATH' ) || exit;
+
 // phpcs:disable StellarWP.Classes.ValidClassName.NotSnakeCase -- Public class name, renaming it breaks code that references the class.
 /**
  * Class OpenAPI

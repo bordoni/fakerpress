@@ -14,6 +14,8 @@ use FakerPress\ThirdParty\Cake\Chronos\Chronos;
 use FakerPress\Utils;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates the fields of a fake post: title, content, dates, author, statuses and taxonomy terms.
  *

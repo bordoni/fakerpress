@@ -9,6 +9,8 @@ namespace FakerPress;
 
 use FakerPress\Contracts\Service_Provider;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Registers the admin scripts and styles FakerPress loads on its own pages.
  *

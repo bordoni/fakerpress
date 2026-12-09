@@ -11,6 +11,8 @@ use FakerPress\Plugin;
 use function FakerPress\get_request_var;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Admin view for missing FakerPress pages.
  *

@@ -12,6 +12,8 @@ namespace FakerPress;
 use FakerPress\ThirdParty\Cake\Chronos\Chronos;
 use WP_Error;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Creates a chronos date without throwing an error.
  *

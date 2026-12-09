@@ -9,6 +9,8 @@ namespace FakerPress;
 
 use FakerPress\ThirdParty\Faker\Provider\Base;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Shared helpers used by the fields, modules and providers.
  */

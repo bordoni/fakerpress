@@ -7,6 +7,8 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Sorting function based on Priority
  *

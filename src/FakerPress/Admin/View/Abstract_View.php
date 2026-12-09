@@ -18,6 +18,8 @@ use function FakerPress\get_request_var;
 use function FakerPress\is_post_request;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Base admin view: menu registration, page data for the React app and nonce-checked POST handling.
  *

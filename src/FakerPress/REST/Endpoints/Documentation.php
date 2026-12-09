@@ -19,6 +19,8 @@ use WP_REST_Server;
 
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Documentation
  *

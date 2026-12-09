@@ -12,6 +12,8 @@ use FakerPress\ThirdParty\Faker\Generator;
 use function FakerPress\get_available_locales;
 use function FakerPress\is_truthy;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Base module: builds the Faker generator with the module providers, stores the data set for each
  * generator method, generates the values and runs the save flow with its hooks.

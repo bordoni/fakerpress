@@ -14,6 +14,8 @@ use function FakerPress\make;
 use function FakerPress\get;
 use function FakerPress\is_truthy;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates comments with the WP_Comment provider, flags them as FakerPress content and adds their meta.
  */

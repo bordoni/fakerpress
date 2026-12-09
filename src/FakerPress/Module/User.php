@@ -15,6 +15,8 @@ use function FakerPress\get;
 use function FakerPress\make;
 use function FakerPress\is_truthy;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates users with the WP_User provider, sets their role, flags them as FakerPress content and adds their meta.
  */

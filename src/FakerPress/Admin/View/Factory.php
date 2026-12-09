@@ -13,6 +13,8 @@ use function FakerPress\get_request_var;
 use function FakerPress\singleton;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Registers the admin views, resolves the current one from the request and fires its request hooks.
  *

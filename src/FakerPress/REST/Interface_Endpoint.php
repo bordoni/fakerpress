@@ -12,6 +12,8 @@ namespace FakerPress\REST;
 
 use WP_REST_Request;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Interface Interface_Endpoint
  *

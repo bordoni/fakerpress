@@ -18,6 +18,8 @@ use FakerPress\Module\User;
 use FakerPress\Plugin;
 use function FakerPress\get_request_var;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Admin view for the settings page.
  *

@@ -7,6 +7,8 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Set key/value within an array, can set a key nested inside a multidimensional array.
  *

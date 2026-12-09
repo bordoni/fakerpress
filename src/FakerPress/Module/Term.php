@@ -13,6 +13,8 @@ use WP_Error;
 use function FakerPress\make;
 use function FakerPress\get;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates terms with the WP_Term provider and records their IDs in an option, since terms have no flag meta here.
  */

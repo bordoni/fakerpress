@@ -15,6 +15,8 @@ use FakerPress\ThirdParty\Faker\Generator;
 use WP_User_Query;
 use function FakerPress\get_request_var;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Scramble_View.
  *

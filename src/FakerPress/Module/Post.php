@@ -14,6 +14,8 @@ use WP_Error;
 use function FakerPress\make;
 use function FakerPress\get;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates posts with the WP_Post provider, flags them as FakerPress content and adds their meta.
  */

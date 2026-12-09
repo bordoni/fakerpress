@@ -13,6 +13,8 @@ use WP_Error;
 use FakerPress;
 use function FakerPress\get;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates attachments: builds image URLs for Placehold.co or Lorem Picsum, sideloads them into the media library,
  * fills in title, caption, alt text and meta, and flags them as FakerPress content.
