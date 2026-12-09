@@ -367,9 +367,11 @@ abstract class Abstract_Module implements Interface_Module {
 	/**
 	 * Saves the generated data through `filter_save_response()`, firing the before and after save hooks.
 	 *
-	 * Defines `WP_IMPORTING` (unless filtered off) so WordPress skips the `_encloseme` and `_pingme` meta.
+	 * Prevents the `_encloseme` and `_pingme` meta (unless filtered off) for items saved
+	 * through this method only, without defining `WP_IMPORTING` for the rest of the request.
 	 *
 	 * @since 0.6.0
+	 * @since 0.13.0 Stops defining `WP_IMPORTING` for the rest of the request when saving.
 	 *
 	 * @param bool $reset Whether to reset the module data after saving.
 	 *
@@ -416,12 +418,27 @@ abstract class Abstract_Module implements Interface_Module {
 		 */
 		$prevent_enclose_ping_meta = is_truthy( apply_filters( 'fakerpress.module.generate.prevent_enclose_ping_meta', true ) );
 
-		// This will prevent us having `_encloseme` and `_pingme`.
-		if ( $prevent_enclose_ping_meta && ! defined( 'WP_IMPORTING' ) ) {
-			define( 'WP_IMPORTING', true );
-		}
+		// This will prevent us having `_encloseme` and `_pingme` without defining `WP_IMPORTING`
+		// for the rest of the request, which would suppress them on later non-FakerPress saves too.
+		if ( ! $prevent_enclose_ping_meta ) {
+			$response = $this->filter_save_response( false, $data, $this );
+		} else {
+			$prevent_enclose_ping_meta_callback = static function ( $check, $object_id, $meta_key ) {
+				if ( in_array( $meta_key, [ '_pingme', '_encloseme' ], true ) ) {
+					return false;
+				}
 
-		$response = $this->filter_save_response( false, $data, $this );
+				return $check;
+			};
+
+			add_filter( 'add_post_metadata', $prevent_enclose_ping_meta_callback, PHP_INT_MAX, 3 );
+
+			try {
+				$response = $this->filter_save_response( false, $data, $this );
+			} finally {
+				remove_filter( 'add_post_metadata', $prevent_enclose_ping_meta_callback, PHP_INT_MAX );
+			}
+		}
 
 		/**
 		 * Allows the modification of the response for modules.
