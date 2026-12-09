@@ -9,6 +9,7 @@ namespace FakerPress\Module;
 
 use FakerPress;
 use FakerPress\Admin\View\Scramble_View;
+use FakerPress\Limits;
 use WP_Error;
 use WP_User;
 
@@ -257,7 +258,7 @@ class User extends Abstract_Module {
 		if ( empty( $roles ) ) {
 			$roles = [ get_option( 'default_role', 'subscriber' ) ];
 		}
-		$metas = get( $request, 'meta', [] );
+		$metas = array_slice( (array) get( $request, 'meta', [] ), 0, Limits::META_RULES, true );
 
 		$results = [];
 

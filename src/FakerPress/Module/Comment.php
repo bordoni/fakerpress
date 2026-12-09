@@ -8,6 +8,7 @@
 namespace FakerPress\Module;
 
 use FakerPress;
+use FakerPress\Limits;
 use WP_Error;
 
 use function FakerPress\make;
@@ -189,6 +190,7 @@ class Comment extends Abstract_Module {
 	 * @param Abstract_Module $module   Module being saved.
 	 *
 	 * @since 0.11.0 Returns a WP_Error instead of false when the insert failed.
+	 * @since 0.11.1 The error no longer carries the database's own message, which is logged when `WP_DEBUG` is on.
 	 *
 	 * @return int|WP_Error The new comment ID, or the error when the insert failed.
 	 */
@@ -201,10 +203,12 @@ class Comment extends Abstract_Module {
 
 		// wp_insert_comment() has no WP_Error mode, it only returns false when the database insert fails.
 		if ( ! is_numeric( $comment_id ) ) {
-			return new WP_Error(
-				'fakerpress_comment_insert_failed',
-				$wpdb->last_error ? $wpdb->last_error : __( 'The comment could not be saved to the database.', 'fakerpress' )
-			);
+			// The database error can name tables and columns, so it goes to the log and not to the response.
+			if ( $wpdb->last_error && defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'FakerPress Comment Error: ' . $wpdb->last_error ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Logs the failed insert, only when WP_DEBUG is on.
+			}
+
+			return new WP_Error( 'fakerpress_comment_insert_failed', __( 'The comment could not be saved to the database.', 'fakerpress' ) );
 		}
 
 		// Flag the Object as FakerPress.
@@ -245,7 +249,7 @@ class Comment extends Abstract_Module {
 
 		$min_date = get( $request, [ 'interval_date', 'min' ] );
 		$max_date = get( $request, [ 'interval_date', 'max' ] );
-		$metas    = get( $request, 'meta', [] );
+		$metas    = array_slice( (array) get( $request, 'meta', [] ), 0, Limits::META_RULES, true );
 
 		$results = [];
 

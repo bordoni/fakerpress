@@ -50,6 +50,9 @@ class LoremPicsum extends Base {
 			$height = call_user_func_array( [ $this->generator, 'numberBetween' ], $height );
 		}
 
+		// Only a whole number goes into the URL path.
+		$height = absint( $height );
+
 		// Builds a URL like https://picsum.photos/200/640/?random so every request returns a random photo.
 		return "https://picsum.photos/{$width}/{$height}/?random";
 	}

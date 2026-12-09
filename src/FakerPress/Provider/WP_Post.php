@@ -11,6 +11,7 @@ namespace FakerPress\Provider;
 
 use FakerPress\ThirdParty\Faker\Provider\Base;
 use FakerPress\ThirdParty\Cake\Chronos\Chronos;
+use FakerPress\Limits;
 use FakerPress\Utils;
 use function FakerPress\make;
 
@@ -152,7 +153,7 @@ class WP_Post extends Base {
 		if ( true === $html ) {
 			$content = implode( "\n", $this->generator->html_elements( $args ) );
 		} else {
-			$content = implode( "\r\n\r\n", $this->generator->paragraphs( make( Utils::class )->get_qty_from_range( $args['qty'] ) ) );
+			$content = implode( "\r\n\r\n", $this->generator->paragraphs( make( Utils::class )->get_qty_from_range( $args['qty'], Limits::SIZE ) ) );
 		}
 
 		return $content;
@@ -170,7 +171,7 @@ class WP_Post extends Base {
 	 * @return string The excerpt, or an empty string.
 	 */
 	public function post_excerpt( $qty = [ 25, 75 ], $html = false, $weight = 60 ) {
-		$words      = make( Utils::class )->get_qty_from_range( $qty );
+		$words      = make( Utils::class )->get_qty_from_range( $qty, Limits::SIZE );
 		$paragraphs = $this->generator->randomElement( [ 1, 1, 1, 1, 1, 2, 2, 2, 3, 4 ] );
 
 		for ( $i = 0; $i < $paragraphs; $i++ ) {
@@ -258,22 +259,6 @@ class WP_Post extends Base {
 		}
 
 		return $this->generator->randomElement( (array) $haystack );
-	}
-
-	/**
-	 * Builds a post password with a callback.
-	 *
-	 * @param callable|null $generator Callback that returns the password; null means no password.
-	 * @param array         $args      Arguments passed to the callback.
-	 *
-	 * @return string The password, or an empty string when there is no callback.
-	 */
-	public function post_password( $generator = null, $args = [] ) {
-		if ( is_null( $generator ) ) {
-			return '';
-		}
-
-		return call_user_func_array( $generator, $args );
 	}
 
 	/**

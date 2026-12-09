@@ -263,6 +263,8 @@ class Posts extends Abstract_Endpoint {
 				'author'         => $this->get_list_arg( __( 'Author user IDs to sample from. Accepts an array of IDs or a comma-separated string.', 'fakerpress' ), 'integer' ),
 				'comment_status' => $this->get_list_arg( __( 'Comment statuses to sample from. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
 				'html_tags'      => $this->get_list_arg( __( 'HTML tags to use in the content when use_html is on. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'content_size'   => $this->get_size_arg( __( 'Number of paragraphs, or of HTML elements when use_html is on, in the content: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ) ),
+				'excerpt_size'   => $this->get_size_arg( __( 'Number of words in each sentence of the excerpt: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ) ),
 				'images_origin'  => $this->get_list_arg( __( 'Image providers for images in the content. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
 				'taxonomy'       => [
 					'description' => __( 'Taxonomy rules: each one names taxonomies, terms, a rate and a qty range.', 'fakerpress' ),

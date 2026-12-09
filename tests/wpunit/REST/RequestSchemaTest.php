@@ -9,6 +9,7 @@
 
 namespace FakerPress\Tests\REST;
 
+use FakerPress\Limits;
 use FakerPress\Module\Factory;
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Endpoints\Attachments;
@@ -784,5 +785,255 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( [], $deprecations );
 		$this->assertIsArray( $ids );
+	}
+
+	/**
+	 * Every size argument, as [ module, param ].
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public function size_args_provider(): array {
+		return [
+			'posts content_size'     => [ 'posts', 'content_size' ],
+			'posts excerpt_size'     => [ 'posts', 'excerpt_size' ],
+			'comments content_size'  => [ 'comments', 'content_size' ],
+			'users description_size' => [ 'users', 'description_size' ],
+			'terms size'             => [ 'terms', 'size' ],
+		];
+	}
+
+	/**
+	 * A size above Limits::SIZE is a 400 that names the field, in each shape a size can be sent in.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 * @dataProvider size_args_provider
+	 *
+	 * @param string $module Endpoint name.
+	 * @param string $param  Size argument name.
+	 */
+	public function it_should_reject_a_size_above_the_limit( string $module, string $param ): void {
+		$too_big = Limits::SIZE + 1;
+		$shapes  = [
+			$too_big,
+			[ 1, $too_big ],
+			[
+				'min' => 1,
+				'max' => $too_big,
+			],
+		];
+
+		foreach ( $shapes as $size ) {
+			$response = $this->generate(
+				$module,
+				[
+					'quantity' => 1,
+					$param     => $size,
+				]
+			);
+
+			$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+			$this->assertArrayHasKey( $param, $response->get_data()['data']['params'] );
+		}
+
+		$maximum = make( self::ENDPOINTS[ $module ] )->get_openapi_schema()[ "/{$module}/generate" ]['post']['requestBody']['content']['application/json']['schema']['properties'][ $param ]['maximum'];
+
+		$this->assertSame( Limits::SIZE, $maximum );
+	}
+
+	/**
+	 * A size up to Limits::SIZE generates, in each shape the admin screens and API clients send.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 * @dataProvider size_args_provider
+	 *
+	 * @param string $module Endpoint name.
+	 * @param string $param  Size argument name.
+	 */
+	public function it_should_generate_with_a_size_within_the_limit( string $module, string $param ): void {
+		$shapes = [
+			3,
+			[ 1, 3 ],
+			[
+				'min' => 1,
+				'max' => 3,
+			],
+		];
+
+		foreach ( $shapes as $size ) {
+			$response = $this->generate(
+				$module,
+				[
+					'quantity'   => 1,
+					'taxonomies' => [ 'post_tag' ],
+					$param       => $size,
+				]
+			);
+
+			$this->assert_success_response( $response );
+			$this->assertSame( 1, $response->get_data()['data']['generated'] );
+		}
+	}
+
+	/**
+	 * A size of exactly Limits::SIZE is accepted and generated in full.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_generate_content_of_the_largest_size(): void {
+		$response = $this->generate(
+			'posts',
+			[
+				'quantity'     => 1,
+				'use_html'     => 0,
+				'content_size' => [ Limits::SIZE, Limits::SIZE ],
+			]
+		);
+
+		$this->assert_success_response( $response );
+		$this->assertCount( Limits::SIZE, explode( "\r\n\r\n", get_post( $response->get_data()['data']['ids'][0] )->post_content ) );
+	}
+
+	/**
+	 * More meta rules than Limits::META_RULES is a 400 that names the field.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_reject_more_meta_rules_than_the_limit(): void {
+		$rule = static function ( int $index ): array {
+			return [
+				'type'   => 'letter',
+				'name'   => "limit_rule_{$index}",
+				'weight' => 100,
+			];
+		};
+
+		$response = $this->generate(
+			'posts',
+			[
+				'quantity' => 1,
+				'meta'     => array_map( $rule, range( 1, Limits::META_RULES + 1 ) ),
+			]
+		);
+
+		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+		$this->assertArrayHasKey( 'meta', $response->get_data()['data']['params'] );
+
+		$response = $this->generate(
+			'posts',
+			[
+				'quantity' => 1,
+				'meta'     => array_map( $rule, range( 1, Limits::META_RULES ) ),
+			]
+		);
+
+		$this->assert_success_response( $response );
+		$this->assertCount( Limits::META_RULES, array_filter( array_keys( get_post_meta( $response->get_data()['data']['ids'][0] ) ), static fn( $key ) => str_starts_with( (string) $key, 'limit_rule_' ) ) );
+	}
+
+	/**
+	 * Meta rule settings capped at Limits::TEMPLATE_LENGTH characters, as [ meta type, setting ].
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public function short_meta_settings_provider(): array {
+		return [
+			'template'  => [ 'regexify', 'template' ],
+			'separator' => [ 'text', 'separator' ],
+			'format'    => [ 'date', 'format' ],
+		];
+	}
+
+	/**
+	 * A meta template, separator or date format longer than Limits::TEMPLATE_LENGTH is a 400 that names the field.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 * @dataProvider short_meta_settings_provider
+	 *
+	 * @param string $type    The meta type.
+	 * @param string $setting The setting of that type.
+	 */
+	public function it_should_reject_an_overlong_meta_template( string $type, string $setting ): void {
+		$response = $this->generate(
+			'posts',
+			[
+				'quantity' => 1,
+				'meta'     => [
+					[
+						'type'   => $type,
+						'name'   => 'limit_template',
+						$setting => str_repeat( 'a', Limits::TEMPLATE_LENGTH + 1 ),
+						'weight' => 100,
+					],
+				],
+			]
+		);
+
+		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
+		$this->assertArrayHasKey( 'meta', $response->get_data()['data']['params'] );
+	}
+
+	/**
+	 * Modules and the meta type their items keep rules under, as [ module, meta type ].
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public function meta_modules_provider(): array {
+		return [
+			'posts'    => [ 'posts', 'post' ],
+			'users'    => [ 'users', 'user' ],
+			'terms'    => [ 'terms', 'term' ],
+			'comments' => [ 'comments', 'comment' ],
+		];
+	}
+
+	/**
+	 * A module called without the REST schema applies the first Limits::META_RULES rules and no more.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 * @dataProvider meta_modules_provider
+	 *
+	 * @param string $module    The module to generate with.
+	 * @param string $meta_type The meta type of its items.
+	 */
+	public function it_should_apply_no_more_meta_rules_than_the_limit_when_called_directly( string $module, string $meta_type ): void {
+		$rules = [];
+		for ( $i = 1; $i <= Limits::META_RULES + 10; $i++ ) {
+			$rules[] = [
+				'type'   => 'letter',
+				'name'   => "limit_rule_{$i}",
+				'weight' => 100,
+			];
+		}
+
+		$ids = make( Factory::class )->get( $module )->parse_request(
+			1,
+			[
+				'taxonomies' => 'post_tag',
+				'meta'       => $rules,
+			]
+		);
+
+		$keys = array_keys( get_metadata( $meta_type, $ids[0] ) );
+
+		$this->assertContains( 'limit_rule_' . Limits::META_RULES, $keys );
+		$this->assertNotContains( 'limit_rule_' . ( Limits::META_RULES + 1 ), $keys );
 	}
 }

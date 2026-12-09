@@ -218,6 +218,7 @@ class Comments extends Abstract_Endpoint {
 				],
 				'type'           => $this->get_list_arg( __( 'Comment types to sample from. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
 				'post_types'     => $this->get_list_arg( __( 'Post types whose posts receive the comments. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
+				'content_size'   => $this->get_size_arg( __( 'Number of paragraphs, or of HTML elements when use_html is on, in the comment: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ) ),
 				'html_tags'      => $this->get_list_arg( __( 'HTML tags to use in the content when use_html is on. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
 				'comment_status' => [
 					'description' => __( 'Comment status for generated comments.', 'fakerpress' ),

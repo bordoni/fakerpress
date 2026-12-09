@@ -147,13 +147,15 @@ class Utils {
 			$total = count( $total );
 		}
 
+		// We just make sure we are dealing with an absolute number, before the cap: a negative one would pass under it.
+		$qty = absint( $qty );
+
 		// If we have a numeric total, make sure we don't go over that.
 		if ( is_numeric( $total ) ) {
-			$qty = min( $qty, $total );
+			$qty = min( $qty, absint( $total ) );
 		}
 
-		// We just make sure we are dealing with an absolute number.
-		return absint( $qty );
+		return $qty;
 	}
 
 	/**
