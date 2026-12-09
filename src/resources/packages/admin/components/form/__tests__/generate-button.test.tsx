@@ -235,6 +235,7 @@ describe( 'GenerateButton', () => {
 					status: 403,
 					request: { offset: 0 },
 					response: { code: 'rest_forbidden' },
+					warnings: [],
 					batches: [],
 					finishedAt: '2026-10-18T14:00:01.000Z',
 				} }
@@ -268,6 +269,7 @@ describe( 'GenerateButton', () => {
 					status: 500,
 					request: { offset: 5 },
 					response: { code: 'fakerpress_generation_failed' },
+					warnings: [],
 					batches: [
 						{
 							generated: 3,
@@ -409,6 +411,50 @@ describe( 'GenerateButton', () => {
 			within( notice ).getByText(
 				'Skipped taxonomy "tgas": it does not exist.'
 			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'keeps the warnings as warnings when a later batch fails', () => {
+		const { container } = render(
+			<GenerateButton
+				{ ...defaultProps }
+				error="Server error"
+				errorDetails={ {
+					message: 'Server error',
+					code: null,
+					status: 500,
+					request: null,
+					response: null,
+					warnings: [
+						{
+							code: 'fakerpress_unknown_post_type',
+							message:
+								'Skipped post type "prodcut": it does not exist.',
+							data: { field: 'post_types', value: 'prodcut' },
+						},
+					],
+					batches: [
+						{
+							generated: 15,
+							time: 1,
+							request: {},
+							response: {},
+						},
+					],
+					finishedAt: '2026-10-18T14:00:01.000Z',
+				} }
+			/>
+		);
+
+		expect(
+			container.querySelector( '[data-warnings="error"]' )
+		).not.toBeInTheDocument();
+		expect(
+			within(
+				container.querySelector(
+					'[data-warnings="warning"]'
+				) as HTMLElement
+			).getByText( 'One value in your request was left out' )
 		).toBeInTheDocument();
 	} );
 

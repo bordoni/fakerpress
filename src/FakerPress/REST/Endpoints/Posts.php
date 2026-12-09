@@ -179,13 +179,13 @@ class Posts extends Abstract_Endpoint {
 
 		$params['author'] = implode( ',', $authors );
 
-		$parents = wp_parse_id_list( $params['post_parent'] ?? '' );
-		// Zero means no parent: only real IDs are checked.
-		if ( array_filter( $parents ) && ! $this->keep_usable_parents( array_filter( $parents ), $warnings ) ) {
+		$parents = $this->keep_usable_parents( wp_parse_id_list( $params['post_parent'] ?? '' ), $warnings );
+
+		if ( ! $parents && $warnings->get( 'post_parent' ) ) {
 			return $this->nothing_left_response( 'fakerpress_no_parent', __( 'Nothing was generated: none of the parents in the request can be used.', 'fakerpress' ), $warnings );
 		}
 
-		$params['post_parent'] = implode( ',', array_diff( $parents, $warnings->get_values( 'post_parent' ) ) );
+		$params['post_parent'] = implode( ',', $parents );
 
 		// Get the module.
 		$module = make( Factory::class )->get( 'posts' );

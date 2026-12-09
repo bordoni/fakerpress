@@ -287,14 +287,43 @@ class WarningsTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A parent of zero means no parent: it is not a value that gets left out.
+	 * A parent of zero means no parent: it is never left out, and it is something to generate with.
 	 *
 	 * @test
 	 */
-	public function it_should_not_warn_about_a_parent_of_zero(): void {
+	public function it_should_treat_a_parent_of_zero_as_usable(): void {
 		foreach ( [ 'posts', 'attachments' ] as $module ) {
 			$this->assertSame( [], $this->request( $module, [ 'post_parent' => '0' ] )['data']['warnings'], $module );
+
+			$body = $this->request( $module, [ 'post_parent' => [ 0, 999999 ] ] );
+
+			$this->assert_warnings( [ [ 'fakerpress_parent_not_allowed', 'post_parent', 999999 ] ], $body['data']['warnings'] );
+			foreach ( $body['data']['ids'] as $id ) {
+				$this->assertSame( 0, wp_get_post_parent_id( $id ), $module );
+			}
 		}
+	}
+
+	/**
+	 * Attachments: several usable parents are all picked from, as before.
+	 *
+	 * @test
+	 */
+	public function it_should_pick_among_every_usable_attachment_parent(): void {
+		$parents = static::factory()->post->create_many( 2 );
+		$body    = $this->request(
+			'attachments',
+			[
+				'post_parent' => $parents,
+				'quantity'    => 12,
+			]
+		);
+
+		$used = array_unique( array_map( 'wp_get_post_parent_id', $body['data']['ids'] ) );
+		sort( $used );
+
+		$this->assertSame( [], $body['data']['warnings'] );
+		$this->assertSame( $parents, $used );
 	}
 
 	/**

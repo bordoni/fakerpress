@@ -104,6 +104,8 @@ export function GenerateButton( {
 	const warnings =
 		( ! isGenerating && ( results?.warnings ?? errorDetails?.warnings ) ) ||
 		[];
+	// A run that stopped after generating something was not refused: its warnings are only warnings.
+	const refused = status === 'error' && ! partial;
 
 	return (
 		<div className="fp:pt-4">
@@ -330,17 +332,17 @@ export function GenerateButton( {
 
 			{ warnings.length > 0 && (
 				<Alert
-					variant={ status === 'error' ? 'destructive' : 'default' }
-					data-warnings={ status === 'error' ? 'error' : 'warning' }
+					variant={ refused ? 'destructive' : 'default' }
+					data-warnings={ refused ? 'error' : 'warning' }
 					className={ cn(
 						'fp:mt-3',
-						status !== 'error' &&
+						! refused &&
 							'fp:border-amber-700/25 fp:bg-amber-50 fp:text-amber-950'
 					) }
 				>
 					<AlertTriangle />
 					<AlertTitle className="fp:line-clamp-none">
-						{ status === 'error'
+						{ refused
 							? __(
 									'Nothing in your request could be used',
 									'fakerpress'
@@ -353,9 +355,7 @@ export function GenerateButton( {
 							  ) }
 					</AlertTitle>
 					<AlertDescription
-						className={ cn(
-							status !== 'error' && 'fp:text-amber-950/80'
-						) }
+						className={ cn( ! refused && 'fp:text-amber-950/80' ) }
 					>
 						{ warnings.map( ( warning ) => (
 							<p

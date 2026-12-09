@@ -616,7 +616,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	}
 
 	/**
-	 * Keeps the parent posts the current user can edit.
+	 * Keeps the parent posts the current user can edit, and zero, which means no parent.
 	 *
 	 * @since 0.11.1
 	 *
@@ -631,7 +631,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 			$parents,
 			// One message for both cases, so the response does not tell which post IDs exist.
 			/* translators: %d: post ID */
-			static fn( int $parent_id ): ?array => current_user_can( 'edit_post', $parent_id ) ? null : [ 'fakerpress_parent_not_allowed', sprintf( __( 'Skipped parent %d: no post has that ID, or you can\'t edit it.', 'fakerpress' ), $parent_id ) ],
+			static fn( int $parent_id ): ?array => $parent_id === 0 || current_user_can( 'edit_post', $parent_id ) ? null : [ 'fakerpress_parent_not_allowed', sprintf( __( 'Skipped parent %d: no post has that ID, or you can\'t edit it.', 'fakerpress' ), $parent_id ) ],
 			$warnings
 		);
 	}
