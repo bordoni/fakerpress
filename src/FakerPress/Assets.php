@@ -75,9 +75,13 @@ class Assets extends Service_Provider {
 			return;
 		}
 
-		// The bundle is only for a user who can use the view that is open.
+		// The bundle is only for a user who can use the view that is open: its capability, and its generator's own.
 		$view = make( Admin\View\Factory::class )->get_current_view();
 		if ( ! $view || ! current_user_can( $view->get_capability_required() ) ) {
+			return;
+		}
+
+		if ( $view instanceof Admin\View\Abstract_View && ! $view->current_user_can_access() ) {
 			return;
 		}
 

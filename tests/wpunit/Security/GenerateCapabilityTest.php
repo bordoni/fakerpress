@@ -14,6 +14,7 @@ use FakerPress\Admin\View\Attachment_View;
 use FakerPress\Admin\View\Post_View;
 use FakerPress\Admin\View\Settings_View;
 use FakerPress\Admin\View\User_View;
+use FakerPress\Assets;
 use FakerPress\Module\Meta;
 use FakerPress\Tests\Traits\Mocks_Image_Requests;
 use FakerPress\Tests\Traits\REST_Test_Case;
@@ -238,6 +239,12 @@ class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 			make( $view )->localize_page_config();
 
 			$this->assertFalse( wp_scripts()->get_data( 'fakerpress-admin-react', 'data' ), "No page data for {$slug}." );
+
+			wp_scripts()->remove( 'fakerpress-admin-react' );
+			make( Assets::class )->register_react_assets();
+
+			$this->assertFalse( wp_script_is( 'fakerpress-admin-react', 'registered' ), "No bundle for {$slug}." );
+			wp_register_script( 'fakerpress-admin-react', 'https://example.org/admin.js', [], '1', true );
 
 			foreach ( [ [ make( $view ), 'render_view' ], [ make( Admin\Menu::class ), 'correctly_set_current_screen' ] ] as $refuses ) {
 				try {
