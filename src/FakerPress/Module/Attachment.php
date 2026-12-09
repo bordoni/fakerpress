@@ -566,10 +566,11 @@ class Attachment extends Abstract_Module {
 			$finfo     = finfo_open( FILEINFO_MIME_TYPE );
 			$mime_type = finfo_file( $finfo, $temporary_file );
 			finfo_close( $finfo );
+		}
 
-			if ( $mime_type === 'image/svg+xml' || $mime_type === 'text/xml' ) {
-				return new WP_Error( 'svg-not-supported', __( 'SVG images are not supported. Please use a different image provider or format.', 'fakerpress' ) );
-			}
+		// Checked for either answer: from PHP 8.5 on the image functions name an SVG themselves.
+		if ( $mime_type === 'image/svg+xml' || $mime_type === 'text/xml' ) {
+			return new WP_Error( 'svg-not-supported', __( 'SVG images are not supported. Please use a different image provider or format.', 'fakerpress' ) );
 		}
 
 		if ( ! $mime_type ) {
