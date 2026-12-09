@@ -23,6 +23,18 @@ defined( 'ABSPATH' ) || exit;
  * @package FakerPress\Module
  */
 abstract class Abstract_Module implements Interface_Module {
+	/**
+	 * Meta key that stores the slug of the module that generated an item.
+	 *
+	 * A protected key only FakerPress writes: generator meta rules refuse it. The flag alone is not proof
+	 * an item was generated, see each module's `is_generated()`.
+	 *
+	 * @since 0.11.0
+	 * @since 0.11.1 Declared here, and also saved on users, comments and terms.
+	 *
+	 * @var string
+	 */
+	public const META_KEY_MODULE = '_fakerpress_module';
 
 	/**
 	 * Stores the Faker generator.

@@ -118,6 +118,7 @@ class CommentTest extends \Codeception\TestCase\WPTestCase {
 
 			$generated[ $type ] = static::factory()->comment->create( $comment );
 			update_comment_meta( $generated[ $type ], Comment::get_flag(), 1 );
+			update_comment_meta( $generated[ $type ], Comment::META_KEY_MODULE, Comment::get_slug() );
 
 			$real[] = static::factory()->comment->create( $comment );
 			$real[] = static::factory()->comment->create( $comment + [ 'comment_parent' => $generated[ $type ] ] );

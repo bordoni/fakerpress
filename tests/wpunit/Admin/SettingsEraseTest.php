@@ -125,7 +125,9 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 		update_post_meta( $fake_attachment, Attachment::get_flag(), 1 );
 		update_post_meta( $fake_attachment, Attachment::$meta_key_original_url, 'https://placehold.co/10' );
 		update_comment_meta( $fake_comment, Comment::get_flag(), 1 );
+		update_comment_meta( $fake_comment, Comment::META_KEY_MODULE, Comment::get_slug() );
 		update_comment_meta( $spam_comment, Comment::get_flag(), 1 );
+		update_comment_meta( $spam_comment, Comment::META_KEY_MODULE, Comment::get_slug() );
 		update_user_meta( $fake_user, User::get_flag(), 1 );
 		$real_post       = static::factory()->post->create();
 		$real_attachment = static::factory()->attachment->create_object( 'real.png', 0, [ 'post_mime_type' => 'image/png' ] );
@@ -220,6 +222,7 @@ class SettingsEraseTest extends \Codeception\TestCase\WPTestCase {
 		// A generated comment next to the real one is still erased.
 		$fake_comment = static::factory()->comment->create( [ 'comment_post_ID' => $fake_post ] );
 		update_comment_meta( $fake_comment, Comment::get_flag(), 1 );
+		update_comment_meta( $fake_comment, Comment::META_KEY_MODULE, Comment::get_slug() );
 
 		$this->post_erase( wp_create_nonce( Settings_View::get_request_nonce_action() ) );
 		make( Settings_View::class )->parse_request();

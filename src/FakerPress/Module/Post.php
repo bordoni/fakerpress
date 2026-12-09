@@ -21,17 +21,6 @@ defined( 'ABSPATH' ) || exit;
  */
 class Post extends Abstract_Module {
 	/**
-	 * Meta key that stores the slug of the module that generated a post.
-	 *
-	 * The flag alone is not proof: see `is_generated()`.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @var string
-	 */
-	public const META_KEY_MODULE = '_fakerpress_module';
-
-	/**
 	 * Faker providers this module needs besides the WP_Post provider.
 	 *
 	 * @var string[]

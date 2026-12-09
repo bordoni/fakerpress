@@ -8,10 +8,12 @@
 namespace FakerPress\Module;
 
 use FakerPress;
+use FakerPress\Admin\View\Scramble_View;
 use WP_Error;
 use WP_User;
 
 use function FakerPress\get;
+use function FakerPress\is_example_email;
 use function FakerPress\make;
 use function FakerPress\is_truthy;
 
@@ -79,9 +81,33 @@ class User extends Abstract_Module {
 	}
 
 	/**
+	 * Whether FakerPress generated a user, which the flag alone does not prove.
+	 *
+	 * Every release gave generated users an address on a reserved example domain, so an account whose address was
+	 * changed is in use and is not a generated one any more. Scrambled users get such an address too, and are
+	 * real accounts.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param WP_User $user User to check.
+	 *
+	 * @return bool
+	 */
+	public static function is_generated( WP_User $user ): bool {
+		if ( ! is_example_email( $user->user_email ) || get_user_meta( $user->ID, Scramble_View::SCRAMBLED_FLAG, true ) ) {
+			return false;
+		}
+
+		// Users generated before 0.11.1 have the flag only.
+		return get_user_meta( $user->ID, self::META_KEY_MODULE, true ) === static::get_slug() || get_user_meta( $user->ID, static::get_flag(), true );
+	}
+
+	/**
 	 * Deletes a user, or a list of users, created by FakerPress, reassigning their content to the current user.
 	 *
-	 * Users without the FakerPress flag are left alone.
+	 * Users FakerPress did not generate are left alone, see `is_generated()`, and so is the current user.
+	 *
+	 * @since 0.11.1 Keeps the current user and flagged users FakerPress did not generate.
 	 *
 	 * @param int|\WP_User|array $user User ID, user object, or a list of either.
 	 *
@@ -112,9 +138,7 @@ class User extends Abstract_Module {
 			return false;
 		}
 
-		$flag = (bool) get_user_meta( $user->ID, static::get_flag(), true );
-
-		if ( true !== $flag ) {
+		if ( $user->ID === get_current_user_id() || ! static::is_generated( $user ) ) {
 			return false;
 		}
 
@@ -154,6 +178,7 @@ class User extends Abstract_Module {
 
 		// Flag the Object as FakerPress.
 		update_user_meta( $user_id, static::get_flag(), 1 );
+		update_user_meta( $user_id, self::META_KEY_MODULE, static::get_slug() );
 
 		return $user_id;
 	}

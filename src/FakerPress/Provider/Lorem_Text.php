@@ -64,6 +64,19 @@ final class Lorem_Text extends Lorem {
 	}
 
 	/**
+	 * Whether a text is one or more of Faker's words and nothing else, like the names `WP_Term::name()` makes.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string $text Text to check, such as a term name.
+	 *
+	 * @return bool
+	 */
+	public static function matches_words( string $text ): bool {
+		return preg_match( '/^[A-Za-z ]+$/D', $text ) && self::only_has_list_words( $text );
+	}
+
+	/**
 	 * Whether a text has words, and all of them are in Faker's list.
 	 *
 	 * @since 0.11.0
