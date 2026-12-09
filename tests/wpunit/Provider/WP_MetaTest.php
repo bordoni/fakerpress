@@ -112,4 +112,86 @@ class WP_MetaTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertIsString( $result );
 		$this->assertMatchesRegularExpression( '/^2021-06-\d{2} \d{2}:\d{2}:\d{2}$/', $result );
 	}
+
+	/**
+	 * The `wp_query` meta type picks only among the posts the current user can read.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @test
+	 */
+	public function it_should_only_pick_posts_the_user_can_read_with_wp_query(): void {
+		// A site that lets authors generate.
+		update_option( 'fakerpress_generate_capability', 'edit_posts' );
+
+		$admin_id  = static::factory()->user->create( [ 'role' => 'administrator' ] );
+		$author_id = static::factory()->user->create( [ 'role' => 'author' ] );
+		$create    = static function ( int $user_id, string $status, string $title ): int {
+			$post_id = static::factory()->post->create(
+				[
+					'post_author' => $user_id,
+					'post_status' => $status,
+					'post_title'  => $title,
+				]
+			);
+			update_post_meta( $post_id, 'fp_budget', $title );
+
+			return $post_id;
+		};
+
+		$private   = $create( $admin_id, 'private', 'Quarterplan private' );
+		$draft     = $create( $admin_id, 'draft', 'Quarterplan draft' );
+		$pending   = $create( $admin_id, 'pending', 'Quarterplan pending' );
+		$published = $create( $admin_id, 'publish', 'Quarterplan published' );
+		$own_draft = $create( $author_id, 'draft', 'Quarterplan own draft' );
+		$own_post  = $create( $author_id, 'publish', 'Quarterplan own post' );
+		$faker     = $this->make_generator();
+
+		// Every post, asked for by status and search, and by a meta condition.
+		$by_status = static function ( int $post_id ): array {
+			return [
+				'p'           => $post_id,
+				'post_status' => get_post_status( $post_id ),
+				's'           => 'Quarterplan',
+			];
+		};
+		$by_meta   = static function ( int $post_id ): array {
+			return [
+				'post_status' => 'any',
+				'meta_query'  => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Test query.
+					[
+						'key'     => 'fp_budget',
+						'value'   => '^' . get_post( $post_id )->post_title . '$',
+						'compare' => 'REGEXP',
+					],
+				],
+			];
+		};
+
+		wp_set_current_user( $author_id );
+
+		foreach ( [ $private, $draft, $pending ] as $hidden ) {
+			$this->assertNull( $faker->meta_type_wp_query( $by_status( $hidden ), 100 ), get_post_status( $hidden ) );
+			$this->assertNull( $faker->meta_type_wp_query( $by_meta( $hidden ), 100 ), get_post_status( $hidden ) );
+			$this->assertNull( $faker->meta_type_wp_query( "p={$hidden}&post_status=any", 100 ), get_post_status( $hidden ) );
+		}
+
+		foreach ( [ $published, $own_draft, $own_post ] as $readable ) {
+			$this->assertSame( $readable, $faker->meta_type_wp_query( $by_status( $readable ), 100 ), get_the_title( $readable ) );
+			$this->assertSame( $readable, $faker->meta_type_wp_query( $by_meta( $readable ), 100 ), get_the_title( $readable ) );
+		}
+
+		// A query that matches posts of both kinds only ever picks a readable one.
+		for ( $i = 0; $i < 20; $i++ ) {
+			$this->assertContains( $faker->meta_type_wp_query( 'post_status=any&s=Quarterplan', 100 ), [ $published, $own_draft, $own_post ] );
+		}
+
+		// An administrator picks every one of them, as before.
+		wp_set_current_user( $admin_id );
+
+		foreach ( [ $private, $draft, $pending, $published, $own_draft, $own_post ] as $post_id ) {
+			$this->assertSame( $post_id, $faker->meta_type_wp_query( $by_status( $post_id ), 100 ), get_the_title( $post_id ) );
+			$this->assertSame( $post_id, $faker->meta_type_wp_query( $by_meta( $post_id ), 100 ), get_the_title( $post_id ) );
+		}
+	}
 }
