@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { AlertTriangle, Check, ChevronRight, Loader2, X } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
 import { Button } from '../ui/button';
 import { cn } from '../../lib/utils';
 import {
@@ -57,6 +58,8 @@ function useElapsed( running: boolean ): number {
  * On wide screens the status sits to the right of the button as one control; on narrow
  * screens it hangs below the full-width button.
  *
+ * What the request asked for and was left out is listed in a notice below, one line each.
+ *
  * @param props              Component props.
  * @param props.onClick
  * @param props.isGenerating
@@ -98,6 +101,9 @@ export function GenerateButton( {
 		( sum, batch ) => sum + batch.generated,
 		0
 	);
+	const warnings =
+		( ! isGenerating && ( results?.warnings ?? errorDetails?.warnings ) ) ||
+		[];
 
 	return (
 		<div className="fp:pt-4">
@@ -321,6 +327,50 @@ export function GenerateButton( {
 					</div>
 				) }
 			</div>
+
+			{ warnings.length > 0 && (
+				<Alert
+					variant={ status === 'error' ? 'destructive' : 'default' }
+					data-warnings={ status === 'error' ? 'error' : 'warning' }
+					className={ cn(
+						'fp:mt-3',
+						status !== 'error' &&
+							'fp:border-amber-700/25 fp:bg-amber-50 fp:text-amber-950'
+					) }
+				>
+					<AlertTriangle />
+					<AlertTitle className="fp:line-clamp-none">
+						{ status === 'error'
+							? __(
+									'Nothing in your request could be used',
+									'fakerpress'
+							  )
+							: _n(
+									'One value in your request was left out',
+									'Some values in your request were left out',
+									warnings.length,
+									'fakerpress'
+							  ) }
+					</AlertTitle>
+					<AlertDescription
+						className={ cn(
+							status !== 'error' && 'fp:text-amber-950/80'
+						) }
+					>
+						{ warnings.map( ( warning ) => (
+							<p
+								key={ [
+									warning.code,
+									warning.data?.field,
+									warning.data?.value,
+								].join( '|' ) }
+							>
+								{ warning.message }
+							</p>
+						) ) }
+					</AlertDescription>
+				</Alert>
+			) }
 
 			{ ( results || errorDetails ) && (
 				<GenerateDetailsDialog

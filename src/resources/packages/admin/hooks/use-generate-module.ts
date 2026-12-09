@@ -6,6 +6,7 @@ import type {
 	GenerateItemError,
 	GenerateResponse,
 	GenerateResult,
+	GenerateWarning,
 	GeneratedItem,
 } from '../lib/types';
 
@@ -57,11 +58,41 @@ function describeError( err: unknown ): {
 }
 
 /**
+ * Adds warnings to the ones already collected, once each: every batch of a run repeats the same ones.
+ *
+ * @param collected Warnings collected so far, by code, field and value.
+ * @param warnings  Warnings of one response, or anything else when it has none.
+ */
+function collectWarnings(
+	collected: Map< string, GenerateWarning >,
+	warnings: unknown
+): void {
+	if ( ! Array.isArray( warnings ) ) {
+		return;
+	}
+
+	warnings.forEach( ( warning: GenerateWarning ) => {
+		if ( ! warning || typeof warning.message !== 'string' ) {
+			return;
+		}
+		const key = [
+			warning.code,
+			warning.data?.field,
+			warning.data?.value,
+		].join( '|' );
+		if ( ! collected.has( key ) ) {
+			collected.set( key, warning );
+		}
+	} );
+}
+
+/**
  * Hook that handles the full generate lifecycle for a module.
  *
  * POSTs to /fakerpress/v1/{endpoint}/generate, handles batching
  * when the response indicates `is_capped`, and tracks progress.
- * Keeps every batch's request and raw response for the details view.
+ * Keeps every batch's request and raw response for the details view, and the
+ * warnings of every batch, once each.
  *
  * @param endpoint The REST endpoint path (e.g., 'terms', 'posts').
  * @return Generate controls and state.
@@ -95,6 +126,7 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 			const allLinks: ( string | number )[] = [];
 			const allItems: GeneratedItem[] = [];
 			const allErrors: GenerateItemError[] = [];
+			const allWarnings = new Map< string, GenerateWarning >();
 			const batches: GenerateBatch[] = [];
 			let listUrl: string | null = null;
 			let totalGenerated = 0;
@@ -130,6 +162,7 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					totalGenerated += response.generated ?? 0;
 					totalFailed += response.failed ?? 0;
 					allErrors.push( ...( response.errors ?? [] ) );
+					collectWarnings( allWarnings, response.warnings );
 					totalTime += response.time ?? 0;
 					allIds.push( ...( response.ids ?? [] ) );
 					// Links arrive as a list; older responses keyed them by index, which made batches overwrite each other.
@@ -168,6 +201,7 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					generated: totalGenerated,
 					failed: totalFailed,
 					errors: allErrors,
+					warnings: [ ...allWarnings.values() ],
 					ids: allIds,
 					links: allLinks,
 					time: totalTime,
@@ -177,10 +211,17 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					finishedAt: new Date().toISOString(),
 				} );
 			} catch ( err: unknown ) {
+				// A request with nothing left to generate from lists what it left out in the error data.
+				collectWarnings(
+					allWarnings,
+					( err as { data?: { warnings?: unknown } } | null )?.data
+						?.warnings
+				);
 				setErrorDetails( {
 					...describeError( err ),
 					request,
 					response: err instanceof Error ? null : err,
+					warnings: [ ...allWarnings.values() ],
 					batches,
 					finishedAt: new Date().toISOString(),
 				} );
