@@ -78,6 +78,8 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Plain text content, descriptions and comments have at most Limits::SIZE paragraphs.
 	 *
+	 * @since 0.11.1
+	 *
 	 * @test
 	 */
 	public function it_should_cap_the_paragraphs_of_plain_text(): void {
@@ -91,6 +93,8 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * A negative size is read as its absolute value, and capped like any other.
+	 *
+	 * @since 0.11.1
 	 *
 	 * @test
 	 */
@@ -116,6 +120,8 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * HTML content has at most Limits::SIZE elements.
 	 *
+	 * @since 0.11.1
+	 *
 	 * @test
 	 */
 	public function it_should_cap_the_elements_of_html_content(): void {
@@ -134,6 +140,8 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Term names and excerpt sentences are built from at most Limits::SIZE words.
 	 *
+	 * @since 0.11.1
+	 *
 	 * @test
 	 */
 	public function it_should_cap_the_words_of_names_and_excerpts(): void {
@@ -146,6 +154,8 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * The words, text and HTML meta types generate at most Limits::SIZE of their unit.
+	 *
+	 * @since 0.11.1
 	 *
 	 * @test
 	 */
@@ -179,13 +189,15 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * The meta quantity parser returns a whole number whatever it is given.
 	 *
+	 * @since 0.11.1
+	 *
 	 * @test
 	 * @dataProvider quantities_provider
 	 *
 	 * @param mixed $qty      The quantity as sent.
 	 * @param int   $expected The quantity read.
 	 */
-	public function it_should_read_a_meta_quantity_as_a_whole_number( $qty, int $expected ): void {
+	public function it_should_read_a_meta_quantity_as_a_whole_number( mixed $qty, int $expected ): void {
 		$provider = new WP_Meta( Factory::create() );
 		$method   = new \ReflectionMethod( $provider, 'meta_parse_qty' );
 		$method->setAccessible( true );
@@ -195,6 +207,8 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * A range still picks a number inside it.
+	 *
+	 * @since 0.11.1
 	 *
 	 * @test
 	 */
@@ -211,6 +225,8 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Image URLs carry whole numbers only, whatever is passed as the size.
+	 *
+	 * @since 0.11.1
 	 *
 	 * @test
 	 */
@@ -244,6 +260,8 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A regular expression template repeats at most Limits::QUANTIFIER times per quantifier.
 	 *
+	 * @since 0.11.1
+	 *
 	 * @test
 	 */
 	public function it_should_cap_the_quantifiers_of_a_regular_expression_template(): void {
@@ -257,7 +275,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Templates whose braces would only become a quantifier while the template is expanded.
+	 * Templates whose braces would only become a quantifier, or move to another part, while the template is expanded.
 	 *
 	 * @since 0.11.1
 	 *
@@ -272,11 +290,17 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 			'escaped braces'          => [ 'a\{1,999999999\}' ],
 			'open ended'              => [ 'a{5,}' ],
 			'unclosed'                => [ 'a{5' ],
+			'after an emptied class'  => [ '(ab)[x]{0}{999}' ],
+			'after an optional class' => [ '(ab)[x]?{999}' ],
+			'after a starred class'   => [ '(ab)[x]*{999}' ],
+			'after a repeated class'  => [ '(ab)[x]+{999}' ],
 		];
 	}
 
 	/**
-	 * A template with an opening brace that is not a whole quantifier gives no value.
+	 * A template with an opening brace that is not a whole quantifier, or with a quantifier on a quantifier, gives no value.
+	 *
+	 * @since 0.11.1
 	 *
 	 * @test
 	 * @dataProvider stray_brace_templates_provider
@@ -292,6 +316,8 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Templates within the limits generate as before.
 	 *
+	 * @since 0.11.1
+	 *
 	 * @test
 	 */
 	public function it_should_generate_from_an_ordinary_regular_expression_template(): void {
@@ -302,6 +328,8 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * A template longer than Limits::TEMPLATE_LENGTH gives no value.
+	 *
+	 * @since 0.11.1
 	 *
 	 * @test
 	 */

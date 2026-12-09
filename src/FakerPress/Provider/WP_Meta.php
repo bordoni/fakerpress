@@ -355,7 +355,8 @@ class WP_Meta extends Base {
 	 * Generates a string that matches a regular expression.
 	 *
 	 * @since 0.11.1 Quantifiers repeat at most Limits::QUANTIFIER times, Limits::GROUP_QUANTIFIER on a group. A template over Limits::TEMPLATE_LENGTH characters, or
-	 *               with an opening brace that is not a `{n}` or `{n,m}` quantifier, gives no value.
+	 *               with an opening brace that is not a `{n}` or `{n,m}` quantifier, or with a quantifier right after
+	 *               another one, gives no value.
 	 *
 	 * @param string $template Regular expression, e.g. `[A-Z0-9._%+-]+@[A-Z0-9.-]`.
 	 * @param int    $weight   Percentage of calls that return a value.
@@ -380,8 +381,9 @@ class WP_Meta extends Base {
 			$template
 		);
 
-		// Any other brace could turn into a quantifier once the parts around it are expanded, as in `a{1,[9]{0}999}`.
-		if ( preg_match( '/\{(?!\d+(?:,\d+)?\})/', $template ) ) {
+		// Any other brace could turn into a quantifier once the parts around it are expanded, as in `a{1,[9]{0}999}`,
+		// and a quantifier on a quantifier could end up on the group before it, as in `(ab)[x]{0}{999}`.
+		if ( preg_match( '/\{(?!\d+(?:,\d+)?\})|[}?*+]\{/', $template ) ) {
 			return null;
 		}
 

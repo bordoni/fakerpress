@@ -110,6 +110,8 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Downloads past the budget fail before any HTTP request is made.
 	 *
+	 * @since 0.11.1
+	 *
 	 * @test
 	 */
 	public function it_should_stop_downloading_at_the_budget(): void {
@@ -145,6 +147,8 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Without a filter the budget is Limits::DOWNLOADS, and failed downloads count too.
 	 *
+	 * @since 0.11.1
+	 *
 	 * @test
 	 */
 	public function it_should_count_failed_downloads_against_the_default_budget(): void {
@@ -162,6 +166,8 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Each batch generated through the REST API starts with a full budget.
+	 *
+	 * @since 0.11.1
 	 *
 	 * @test
 	 */
@@ -203,6 +209,8 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A download that is not an image is refused, creates no attachment and leaves no temporary file.
 	 *
+	 * @since 0.11.1
+	 *
 	 * @test
 	 * @dataProvider refused_downloads_provider
 	 *
@@ -225,6 +233,8 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * An image still becomes an attachment, and its temporary file is gone afterwards.
 	 *
+	 * @since 0.11.1
+	 *
 	 * @test
 	 */
 	public function it_should_sideload_an_image_and_remove_the_temporary_file(): void {
@@ -241,6 +251,8 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * The attribution lookup refuses URLs and redirects that point at private addresses.
+	 *
+	 * @since 0.11.1
 	 *
 	 * @test
 	 */
@@ -270,6 +282,8 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * On a network, a site with no upload space left downloads nothing.
+	 *
+	 * @since 0.11.1
 	 *
 	 * @test
 	 */
@@ -301,6 +315,8 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * On a network, a download larger than the largest file the network accepts is refused and removed.
 	 *
+	 * @since 0.11.1
+	 *
 	 * @test
 	 */
 	public function it_should_refuse_a_download_over_the_network_file_size_limit(): void {
@@ -322,6 +338,8 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * On a network with the space check on and room left, an image is still sideloaded.
+	 *
+	 * @since 0.11.1
 	 *
 	 * @test
 	 */
