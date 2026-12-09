@@ -173,6 +173,42 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A user whose sessions or pending email change could not be removed is not marked as scrambled.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_leave_a_user_eligible_when_sessions_or_the_pending_email_stay(): void {
+		$user_id = $this->create_real_user();
+
+		foreach ( [ 'session_tokens', '_new_email' ] as $kept ) {
+			// The run before removed the one it was not stopped from removing.
+			\WP_Session_Tokens::get_instance( $user_id )->create( time() + DAY_IN_SECONDS );
+			update_user_meta( $user_id, '_new_email', [ 'newemail' => 'new.real@company.test' ] );
+
+			$block = static function ( $check, $object_id, $meta_key ) use ( $kept ) {
+				return $meta_key === $kept ? false : $check;
+			};
+			add_filter( 'delete_user_metadata', $block, 10, 3 );
+
+			try {
+				$this->run_scramble();
+			} finally {
+				remove_filter( 'delete_user_metadata', $block, 10 );
+			}
+
+			$this->assertSame( '', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), $kept );
+		}
+
+		$this->run_scramble();
+
+		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+		$this->assertSame( '', get_user_meta( $user_id, 'session_tokens', true ) );
+		$this->assertSame( '', get_user_meta( $user_id, '_new_email', true ) );
+	}
+
+	/**
 	 * A user whose comments could not be changed is not marked as scrambled, so the next run tries again.
 	 *
 	 * @since 0.11.1

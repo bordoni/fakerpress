@@ -445,6 +445,11 @@ class Scramble_View extends Abstract_View {
 		\WP_Session_Tokens::get_instance( $user_id )->destroy_all();
 		delete_user_meta( $user_id, '_new_email' );
 
+		// Another plugin can stop either removal: a user who still has them stays eligible.
+		if ( get_user_meta( $user_id, 'session_tokens', true ) || get_user_meta( $user_id, '_new_email', true ) ) {
+			return 'failed';
+		}
+
 		// A user whose comments could not be changed stays eligible, so the next run tries again.
 		if ( ! $this->scramble_comments( $user_id, $stored ) ) {
 			return 'failed';
