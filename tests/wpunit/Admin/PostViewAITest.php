@@ -54,7 +54,7 @@ class PostViewAITest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Users who cannot manage the site cannot ask the deprecated form to spend its key.
+	 * Users who cannot manage the site cannot ask the deprecated form to spend its provider quota.
 	 *
 	 * @test
 	 */

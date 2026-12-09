@@ -19,7 +19,6 @@ export const postsSchema = z.object( {
 	authors: z.array( z.number() ).default( [] ),
 	use_ai: z.boolean().default( false ),
 	ai_prompt: z.string().max( 500 ).default( '' ),
-	ai_model: z.string().max( 64 ).default( 'gpt-4o-mini' ),
 	use_html: z.boolean().default( true ),
 	content_size: z.object( {
 		min: z.number().min( 0 ).default( 5 ),

@@ -12,13 +12,15 @@ namespace FakerPress\Tests\REST;
 use FakerPress\Tests\Traits\REST_Test_Case;
 use FakerPress\Module\Factory as Module_Factory;
 use FakerPress\Module\Post;
-use FakerPress\Utils\Openai;
+use FakerPress\Utils\AI_Content;
+use FakerPress\Tests\Utils\Fake_Prompt_Builder;
 use function FakerPress\make;
+use function FakerPress\singleton;
 
 /**
  * Class PostsAITest
  *
- * Tests POST /fakerpress/v1/posts/generate with `use_ai`, `ai_prompt` and `ai_model`.
+ * Tests POST /fakerpress/v1/posts/generate with `use_ai` and `ai_prompt`.
  *
  * @since 0.11.0
  */
@@ -37,25 +39,36 @@ class PostsAITest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Set up each test.
 	 *
+	 * The module is built once at plugin boot, so give it the AI source this test needs.
+	 *
 	 * @since 0.11.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
 		$this->init_rest_server();
-		// The module is built once at plugin boot, so give it the OpenAI client this test needs.
-		$this->use_module_with_key( '' );
+		$this->use_module_with_source( new AI_Content( static fn() => null ) );
 	}
 
 	/**
-	 * Swap the booted Post module for one with the given OpenAI API key.
+	 * @inheritDoc
+	 */
+	public function tear_down(): void {
+		// Leave the shared module without a working provider, so a later test never sees this one's client.
+		$this->use_module_with_source( new AI_Content( static fn() => null ) );
+
+		parent::tear_down();
+	}
+
+	/**
+	 * Swap the booted Post module for one with the given AI content source.
 	 *
-	 * At plugin boot no key is saved yet, so the module the Factory holds would otherwise keep the empty one.
+	 * At plugin boot the Factory builds the module with the site's default source, which a test cannot steer.
 	 *
-	 * @param string $key API key for the module's client.
+	 * @param AI_Content $ai_content AI content source for the module's client.
 	 *
 	 * @return void
 	 */
-	private function use_module_with_key( string $key ): void {
+	private function use_module_with_source( AI_Content $ai_content ): void {
 		$factory  = make( Module_Factory::class );
 		$property = new \ReflectionProperty( Module_Factory::class, 'modules' );
 		$property->setAccessible( true );
@@ -63,22 +76,29 @@ class PostsAITest extends \Codeception\TestCase\WPTestCase {
 
 		foreach ( $modules as $index => $module ) {
 			if ( $module instanceof Post ) {
-				$modules[ $index ] = new Post( new Openai( $key ) );
+				$modules[ $index ] = new Post( $ai_content );
 			}
 		}
 
 		$property->setValue( $factory, $modules );
+		// The endpoint and the module must see the same source; set_up/tear_down reset both, so no test leaks it.
+		$this->share_source( $ai_content );
 	}
 
 	/**
-	 * @inheritDoc
+	 * Bind an available AI source as the shared one, so the endpoint's own check passes.
+	 *
+	 * The endpoint asks the container for the source, while the module holds the one this test swapped in.
+	 * Both must agree, or the endpoint answers 400 before the module runs.
+	 *
+	 * @param AI_Content $ai_content AI content source to share.
+	 *
+	 * @return void
 	 */
-	public function tear_down(): void {
-		remove_all_filters( 'pre_http_request' );
-		// Leave the shared module without a key, so a later test never sees this one's client.
-		$this->use_module_with_key( '' );
-
-		parent::tear_down();
+	private function share_source( AI_Content $ai_content ): void {
+		singleton( AI_Content::class, static function () use ( $ai_content ) {
+			return $ai_content;
+		} );
 	}
 
 	/**
@@ -93,25 +113,24 @@ class PostsAITest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( 'boolean', $args['use_ai']['type'] );
 		$this->assertFalse( $args['use_ai']['default'] );
 		$this->assertSame( 500, $args['ai_prompt']['maxLength'] );
-		$this->assertSame( Openai::DEFAULT_MODEL, $args['ai_model']['default'] );
-		$this->assertSame( '^[A-Za-z0-9._:-]{1,64}$', $args['ai_model']['pattern'] );
+		$this->assertArrayNotHasKey( 'ai_model', $args, 'The connected provider picks the model.' );
 	}
 
 	/**
-	 * Asking for AI without a saved key answers 400, not lorem posts.
+	 * Asking for AI where no provider is connected answers 400, not lorem posts.
 	 *
 	 * @test
 	 */
-	public function it_should_reject_ai_when_no_key_is_saved(): void {
+	public function it_should_reject_ai_without_a_provider(): void {
 		$this->set_admin_user();
 
 		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'quantity' => 1, 'use_ai' => true ] );
 
-		$this->assert_error_response( $response, 'fakerpress_openai_key', 400 );
+		$this->assert_error_response( $response, 'fakerpress_ai_unavailable', 400 );
 	}
 
 	/**
-	 * Users who cannot manage the site cannot spend its key.
+	 * Users who cannot manage the site cannot spend its provider quota.
 	 *
 	 * @test
 	 */
@@ -120,42 +139,36 @@ class PostsAITest extends \Codeception\TestCase\WPTestCase {
 
 		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'quantity' => 1, 'use_ai' => true ] );
 
-		$this->assert_error_response( $response, 'openai_insufficient_permissions', 403 );
+		$this->assert_error_response( $response, 'ai_insufficient_permissions', 403 );
 	}
 
 	/**
-	 * A saved key is used for the request, and the reply supplies the title and body.
+	 * The provider is asked for each post, and the reply supplies the title and body.
 	 *
 	 * @test
 	 */
-	public function it_should_generate_a_post_from_openai(): void {
-		$calls = 0;
+	public function it_should_generate_a_post_from_the_provider(): void {
+		$generated = 0;
 
-		add_filter(
-			'pre_http_request',
-			static function ( $preempt, $args, $url ) use ( &$calls ) {
-				++$calls;
+		$source = new AI_Content(
+			static function ( string $prompt ) use ( &$generated ) {
+				// The availability probe builds without a prompt, so only real prompts count as asks.
+				if ( '' !== $prompt ) {
+					++$generated;
+				}
 
-				return [
-					'response' => [ 'code' => 200 ],
-					'body'     => wp_json_encode(
+				return new Fake_Prompt_Builder(
+					wp_json_encode(
 						[
-							'output_text' => wp_json_encode(
-								[
-									'title'   => 'From OpenAI',
-									'content' => 'Written by OpenAI.',
-								]
-							),
+							'title'   => 'From the provider',
+							'content' => 'Written by the provider.',
 						]
-					),
-					'headers'  => [],
-				];
-			},
-			10,
-			3
+					)
+				);
+			}
 		);
-		\FakerPress\Plugin::update( [ 'openai', 'api_key' ], 'sk-rest-test' );
-		$this->use_module_with_key( 'sk-rest-test' );
+		$this->use_module_with_source( $source );
+		$this->share_source( $source );
 
 		$this->set_admin_user();
 
@@ -171,18 +184,18 @@ class PostsAITest extends \Codeception\TestCase\WPTestCase {
 			]
 		);
 
-		$this->assertSame( 1, $calls, 'OpenAI should be called once for one post.' );
+		$this->assertSame( 1, $generated, 'The provider should be asked once for one post.' );
 
 		$data = $response->get_data();
 
 		$this->assertTrue( $data['success'] ?? false, wp_json_encode( $data ) );
 		$id = $data['data']['ids'][0];
-		$this->assertSame( 'From OpenAI', get_post( $id )->post_title );
-		$this->assertSame( 'Written by OpenAI.', get_post( $id )->post_content );
+		$this->assertSame( 'From the provider', get_post( $id )->post_title );
+		$this->assertSame( 'Written by the provider.', get_post( $id )->post_content );
 	}
 
 	/**
-	 * A prompt longer than the schema allows is a 400, not a request to OpenAI.
+	 * A prompt longer than the schema allows is a 400, not a request to the provider.
 	 *
 	 * @test
 	 */
@@ -195,26 +208,6 @@ class PostsAITest extends \Codeception\TestCase\WPTestCase {
 			[
 				'quantity'  => 1,
 				'ai_prompt' => str_repeat( 'a', 501 ),
-			]
-		);
-
-		$this->assertSame( 400, $response->get_status() );
-	}
-
-	/**
-	 * A model name with characters the API does not accept is a 400.
-	 *
-	 * @test
-	 */
-	public function it_should_reject_an_invalid_model_name(): void {
-		$this->set_admin_user();
-
-		$response = $this->dispatch_rest_request(
-			'POST',
-			$this->route,
-			[
-				'quantity' => 1,
-				'ai_model' => 'not a model!',
 			]
 		);
 

@@ -64,51 +64,70 @@ describe( 'PostsPage', () => {
 		expect( screen.getByText( 'Meta Field Rules' ) ).toBeInTheDocument();
 	} );
 
-	it( 'tells users without site management to ask an administrator', () => {
+	it( 'hides the AI switch and tells non-managers to ask an administrator when no provider is connected', () => {
 		render( <PostsPage /> );
 
 		expect(
+			screen.queryByRole( 'switch', { name: /AI/i } )
+		).not.toBeInTheDocument();
+		expect(
 			screen.getByText(
-				'Ask a site administrator to configure OpenAI in Settings.'
+				'Ask a site administrator to connect an AI provider in Settings > Connectors.'
 			)
 		).toBeInTheDocument();
 	} );
 
-	it( 'points to Settings for a site manager with no key', () => {
-		( window as any ).fakerpressPageConfig.data.can_manage_openai = true;
-		( window as any ).fakerpressPageConfig.data.openai_settings_url =
-			'http://localhost/wp-admin/admin.php?page=fakerpress&view=settings';
+	it( 'points to Connectors for a site manager with no provider', () => {
+		( window as any ).fakerpressPageConfig.data.can_manage_ai = true;
+		( window as any ).fakerpressPageConfig.data.ai_connectors_url =
+			'http://localhost/wp-admin/options-connectors.php';
 
 		render( <PostsPage /> );
 
 		expect(
 			screen.getByText(
-				'Add an OpenAI API key in Settings to generate posts with AI.'
+				'Connect an AI provider in Settings > Connectors to generate posts with AI.'
 			)
 		).toBeInTheDocument();
 		expect(
-			screen.getByRole( 'link', { name: 'Open Settings' } )
+			screen.getByRole( 'link', { name: 'Open Connectors' } )
 		).toBeInTheDocument();
 	} );
 
-	it( 'offers the AI switch once a key is saved', () => {
-		( window as any ).fakerpressPageConfig.data.has_openai_key = true;
-		( window as any ).fakerpressPageConfig.data.can_use_openai = true;
-		( window as any ).fakerpressPageConfig.data.can_manage_openai = true;
-		( window as any ).fakerpressPageConfig.data.openai_settings_url =
-			'http://localhost/wp-admin/admin.php?page=fakerpress&view=settings';
+	it( 'offers the AI switch once a provider is connected', () => {
+		( window as any ).fakerpressPageConfig.data.has_ai_provider = true;
+		( window as any ).fakerpressPageConfig.data.can_use_ai = true;
+		( window as any ).fakerpressPageConfig.data.can_manage_ai = true;
+		( window as any ).fakerpressPageConfig.data.ai_connectors_url =
+			'http://localhost/wp-admin/options-connectors.php';
 
 		render( <PostsPage /> );
 
 		expect(
-			screen.getByText( 'Generate titles and content with OpenAI' )
+			screen.getByText( 'Generate titles and content with AI' )
 		).toBeInTheDocument();
 	} );
 
-	it( 'shows the prompt and model only while AI is on', () => {
-		( window as any ).fakerpressPageConfig.data.has_openai_key = true;
-		( window as any ).fakerpressPageConfig.data.can_use_openai = true;
-		( window as any ).fakerpressPageConfig.data.can_manage_openai = true;
+	it( 'hides the AI switch for non-managers even when a provider is connected', () => {
+		( window as any ).fakerpressPageConfig.data.has_ai_provider = true;
+		( window as any ).fakerpressPageConfig.data.can_use_ai = false;
+
+		render( <PostsPage /> );
+
+		expect(
+			screen.queryByRole( 'switch', { name: /AI/i } )
+		).not.toBeInTheDocument();
+		expect(
+			screen.getByText(
+				'Only users who can manage the site can generate posts with AI.'
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'shows the prompt only while AI is on', () => {
+		( window as any ).fakerpressPageConfig.data.has_ai_provider = true;
+		( window as any ).fakerpressPageConfig.data.can_use_ai = true;
+		( window as any ).fakerpressPageConfig.data.can_manage_ai = true;
 
 		render( <PostsPage /> );
 
@@ -117,13 +136,14 @@ describe( 'PostsPage', () => {
 		).not.toBeInTheDocument();
 
 		const aiSwitch = screen.getByRole( 'switch', {
-			name: 'Generate titles and content with OpenAI',
+			name: 'Generate titles and content with AI',
 		} );
 
 		fireEvent.click( aiSwitch );
 
 		expect( screen.getByLabelText( 'AI Prompt' ) ).toBeInTheDocument();
-		expect( screen.getByLabelText( 'AI Model' ) ).toBeInTheDocument();
+		// The provider picks the model, so there is no model input to fill in.
+		expect( screen.queryByLabelText( 'AI Model' ) ).not.toBeInTheDocument();
 		expect( screen.queryByText( 'HTML Tags' ) ).not.toBeInTheDocument();
 
 		fireEvent.click( aiSwitch );

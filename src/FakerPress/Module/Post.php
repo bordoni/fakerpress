@@ -8,9 +8,9 @@
 namespace FakerPress\Module;
 
 use FakerPress;
-use FakerPress\Exceptions\Openai_Exception;
+use FakerPress\Exceptions\Ai_Exception;
 use FakerPress\Utils;
-use FakerPress\Utils\Openai;
+use FakerPress\Utils\AI_Content;
 use FakerPress\Provider\Lorem_Text;
 use WP_Error;
 
@@ -34,21 +34,21 @@ class Post extends Abstract_Module {
 	public const META_KEY_MODULE = '_fakerpress_module';
 
 	/**
-	 * Fetches post text from OpenAI when the request asks for that content source.
+	 * Fetches post text from the connected AI provider when the request asks for that content source.
 	 *
 	 * @since 0.11.0
 	 *
-	 * @var Openai
+	 * @var AI_Content
 	 */
-	protected Openai $openai;
+	protected AI_Content $ai_content;
 
 	/**
 	 * @since 0.11.0
 	 *
-	 * @param Openai $openai OpenAI client.
+	 * @param AI_Content $ai_content AI content source.
 	 */
-	public function __construct( Openai $openai ) {
-		$this->openai = $openai;
+	public function __construct( AI_Content $ai_content ) {
+		$this->ai_content = $ai_content;
 	}
 
 	/**
@@ -274,14 +274,13 @@ class Post extends Abstract_Module {
 
 		$images_origin = array_map( 'trim', explode( ',', get( $request, 'images_origin', '' ) ) );
 
-		// Fetch the optional OpenAI source.
+		// Fetch the optional AI source.
 		$use_ai    = is_truthy( get( $request, 'use_ai', false ) );
 		$ai_prompt = trim( (string) get( $request, 'ai_prompt', '' ) );
-		$ai_model  = trim( (string) get( $request, 'ai_model', Openai::DEFAULT_MODEL ) );
 		$ai_posts  = [];
 
 		if ( $use_ai ) {
-			$ai_posts = $this->get_ai_posts( $qty, $ai_prompt, $ai_model, $post_content_size, $post_content_use_html );
+			$ai_posts = $this->get_ai_posts( $qty, $ai_prompt, $post_content_size, $post_content_use_html );
 
 			if ( is_wp_error( $ai_posts ) ) {
 				return $ai_posts;
@@ -366,23 +365,22 @@ class Post extends Abstract_Module {
 	 * Fetches AI titles and bodies for the posts being generated.
 	 *
 	 * A request that fails after the first post falls back to lorem for the posts left, so one bad reply
-	 * never loses the whole run. A missing or rejected key, or a first call that returns nothing usable,
-	 * stops the run instead: lorem posts would hide the setting or the API problem that needs attention.
+	 * never loses the whole run. An unavailable provider, or a first call that returns nothing usable,
+	 * stops the run instead: lorem posts would hide the connector problem that needs attention.
 	 *
 	 * @since 0.11.0
 	 *
 	 * @param int       $qty          Number of posts requested.
 	 * @param string    $prompt       Topic or instructions typed on the form.
-	 * @param string    $model        Model name.
 	 * @param array|int $content_size Paragraph count or range.
 	 * @param bool      $use_html     Whether the body may contain HTML.
 	 *
-	 * @return array<int, array<string, string>>|WP_Error Title and body keyed by post index, or the key problem.
+	 * @return array<int, array<string, string>>|WP_Error Title and body keyed by post index, or the availability problem.
 	 */
-	private function get_ai_posts( int $qty, string $prompt, string $model, $content_size, bool $use_html ) {
+	private function get_ai_posts( int $qty, string $prompt, $content_size, bool $use_html ) {
 		$paragraphs = max( 1, (int) make( Utils::class )->get_qty_from_range( $content_size ) );
-		$limit      = min( $qty, $this->openai->get_max_requests_per_run() );
-		$deadline   = microtime( true ) + max( 1, (int) apply_filters( 'fakerpress/openai/time_budget', 60 ) );
+		$limit      = min( $qty, $this->ai_content->get_requests_remaining() );
+		$deadline   = microtime( true ) + max( 1, (int) apply_filters( 'fakerpress/ai/time_budget', 60 ) );
 		$posts      = [];
 
 		for ( $i = 0; $i < $limit; $i++ ) {
@@ -394,29 +392,30 @@ class Post extends Abstract_Module {
 			}
 
 			try {
-				$post = $this->openai->generate_post( $prompt, $model, $paragraphs, $use_html, $remaining );
-			} catch ( Openai_Exception $exception ) {
-				if ( in_array( $exception->getCode(), [ Openai_Exception::NO_KEY, Openai_Exception::AUTH ], true ) ) {
+				// Pass the seconds left, so a slow provider cannot run past the rest of the run.
+				$post = $this->ai_content->generate_post( $prompt, $paragraphs, $use_html, $remaining );
+			} catch ( Ai_Exception $exception ) {
+				if ( Ai_Exception::UNAVAILABLE === $exception->getCode() ) {
 					return new WP_Error(
-						'fakerpress_openai_key',
+						'fakerpress_ai_unavailable',
 						$exception->getMessage(),
 						[ 'status' => 400 ]
 					);
 				}
 
 				/**
-				 * Fires when a post falls back to lorem text because OpenAI did not answer.
+				 * Fires when a post falls back to lorem text because the AI provider did not answer.
 				 *
 				 * @since 0.11.0
 				 *
-				 * @param Openai_Exception $exception The failure that stopped the AI source.
+				 * @param Ai_Exception $exception The failure that stopped the AI source.
 				 */
-				do_action( 'fakerpress.openai.fallback', $exception );
+				do_action( 'fakerpress.ai.fallback', $exception );
 
 				// A run with no AI post at all must not look like a lorem-only request that succeeded.
 				if ( 0 === $i ) {
 					return new WP_Error(
-						'fakerpress_openai_unavailable',
+						'fakerpress_ai_request_failed',
 						$exception->getMessage(),
 						[ 'status' => 502 ]
 					);

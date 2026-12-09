@@ -15,7 +15,7 @@ use FakerPress\Provider\HTML;
 use FakerPress\Provider\Lorem_Text;
 use FakerPress\Provider\WP_Post as WP_Post_Provider;
 use FakerPress\ThirdParty\Faker\Factory;
-use FakerPress\Utils\Openai;
+use FakerPress\Utils\AI_Content;
 
 /**
  * Class StrayFlagTest
@@ -249,7 +249,7 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_erase_newly_generated_posts_with_any_text(): void {
-			$module  = new Post( new Openai( '' ) );
+		$module  = new Post( new AI_Content() );
 		$post_id = $module->filter_save_response(
 			null,
 			[

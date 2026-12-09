@@ -165,6 +165,21 @@ You can report any issues or feature requests via the [WordPress Plugin Forums](
 
 For help with or questions about FakerPress, visit the [WordPress Plugin Forums](https://wordpress.org/support/plugin/fakerpress/).
 
+== External services ==
+
+FakerPress uses third-party services for images, and for AI post generation when you turn on the **Use AI** switch. No data is sent to any of them unless you ask for generated content.
+
+= Image providers =
+
+When you generate attachments with Placehold.co or Lorem Picsum, your site requests images from those services. The request includes the image size and text you asked for. FakerPress itself sends no site data to them.
+
+* [Placehold.co](https://placehold.co/) - terms: https://placehold.co/terms, privacy: https://placehold.co/privacy
+* [Lorem Picsum](https://picsum.photos/) - terms: https://picsum.photos/terms, privacy: https://picsum.photos/privacy
+
+= AI provider =
+
+When you turn on **Use AI** on the Posts page, each post title and body is written by the AI provider connected in WordPress (Settings > Connectors), through the WordPress AI Client. One request is made per post, up to 20 per generation run. The request carries the topic or instructions from the AI Prompt field, the requested length and format, and the fixed instructions FakerPress sends with every post. It carries no site content, file or credential of yours: the provider connection and its credentials stay in WordPress. The generated title and body come back to your site and are saved as the post, after the usual WordPress sanitization. The provider bills the connected account for every request. Which provider is used, and what it does with the data it receives, is governed by that provider's own terms and privacy policy. FakerPress stores no API key and never sends one to the browser.
+
 == Changelog ==
 
 = 0.11.1 &mdash; TBD =

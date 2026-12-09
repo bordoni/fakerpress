@@ -30,7 +30,6 @@ const postsForm = (
 	authors: [],
 	use_ai: false,
 	ai_prompt: '',
-	ai_model: 'gpt-4o-mini',
 	use_html: false,
 	content_size: { min: 1, max: 5 },
 	html_tags: [],
@@ -168,36 +167,30 @@ describe( 'transform', () => {
 		const off = transformPostsForm( {
 			...postsForm( [] ),
 			ai_prompt: 'saved prompt',
-			ai_model: 'gpt-4o-mini',
 		} );
 
 		expect( off ).not.toHaveProperty( 'use_ai' );
 		expect( off ).not.toHaveProperty( 'ai_prompt' );
-		expect( off ).not.toHaveProperty( 'ai_model' );
 
 		const on = transformPostsForm( {
 			...postsForm( [] ),
 			use_ai: true,
 			ai_prompt: '  balcony gardens  ',
-			ai_model: 'gpt-4o-mini',
 		} );
 
 		expect( on.use_ai ).toBe( true );
 		expect( on.ai_prompt ).toBe( 'balcony gardens' );
-		expect( on.ai_model ).toBe( 'gpt-4o-mini' );
 	} );
 
-	it( 'lets the backend fill the prompt and model defaults', () => {
+	it( 'lets the backend fill the prompt default', () => {
 		const result = transformPostsForm( {
 			...postsForm( [] ),
 			use_ai: true,
 			ai_prompt: '   ',
-			ai_model: '',
 		} );
 
 		expect( result.use_ai ).toBe( true );
 		expect( result.ai_prompt ).toBeUndefined();
-		expect( result.ai_model ).toBeUndefined();
 	} );
 
 	describe( 'module contract (keys and formats the PHP generator modules read)', () => {

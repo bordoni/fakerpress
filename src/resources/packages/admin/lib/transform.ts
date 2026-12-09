@@ -329,7 +329,6 @@ export function transformAttachmentsForm( data: {
  * @param data.authors
  * @param data.use_ai
  * @param data.ai_prompt
- * @param data.ai_model
  * @param data.use_html
  * @param data.content_size
  * @param data.html_tags
@@ -348,7 +347,6 @@ export function transformPostsForm( data: {
 	authors: number[];
 	use_ai: boolean;
 	ai_prompt: string;
-	ai_model: string;
 	use_html: boolean;
 	content_size: RangeValue;
 	html_tags: string[];
@@ -374,7 +372,6 @@ export function transformPostsForm( data: {
 			? {
 					use_ai: true,
 					ai_prompt: data.ai_prompt.trim() || undefined,
-					ai_model: data.ai_model.trim() || undefined,
 			  }
 			: {} ),
 		use_html: data.use_html,

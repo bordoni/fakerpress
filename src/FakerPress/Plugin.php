@@ -206,8 +206,8 @@ class Plugin {
 		bind( REST\Endpoints\Users::class, REST\Endpoints\Users::class );
 		bind( REST\Endpoints\Terms::class, REST\Endpoints\Terms::class );
 
-		// Build the OpenAI client with the key saved on the Settings page.
-		singleton( Utils\Openai::class, [ static::class, 'make_openai' ] );
+		// AI prompts go through the providers connected in WordPress, never a FakerPress setting.
+		singleton( Utils\AI_Content::class, Utils\AI_Content::class );
 
 		// Register all the Service Providers.
 		register( Assets::class );
@@ -216,22 +216,6 @@ class Plugin {
 
 		register( Module\Factory::class );
 		register( Admin\View\Factory::class );
-	}
-
-	/**
-	 * Builds the OpenAI client from the key saved on the Settings page.
-	 *
-	 * The container calls this when something first needs the client, so a key saved during a request
-	 * is picked up on the next one.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @return Utils\Openai The client, with an empty key when the site has none.
-	 */
-	public static function make_openai(): Utils\Openai {
-		$api_key = static::get( [ 'openai', 'api_key' ], '' );
-
-		return new Utils\Openai( is_string( $api_key ) ? $api_key : '' );
 	}
 
 	/**

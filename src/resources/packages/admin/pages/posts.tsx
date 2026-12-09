@@ -23,7 +23,6 @@ import { GenerateButton } from '../components/form/generate-button';
 import { LocaleField } from '../components/form/locale-field';
 import { Switch } from '../components/ui/switch';
 import { Label } from '../components/ui/label';
-import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
 import type { MetaRule, TaxonomyRule } from '../lib/types';
 
@@ -37,7 +36,6 @@ interface PostsFormData {
 	authors: number[];
 	use_ai: boolean;
 	ai_prompt: string;
-	ai_model: string;
 	use_html: boolean;
 	content_size: { min: number | undefined; max: number | undefined };
 	html_tags: string[];
@@ -80,20 +78,20 @@ function mergeDefaultMeta(
 }
 
 /**
- * Explain why the AI switch is unavailable, and link to Settings when the user can open it.
+ * Explain why the AI switch is unavailable, and link to Connectors when the user can open it.
  *
- * @param props             Hint data.
- * @param props.hasKey      Whether the site has an API key saved.
- * @param props.canManage   Whether the current user can manage the site.
- * @param props.settingsUrl URL of the Settings page.
+ * @param props               Hint data.
+ * @param props.hasProvider   Whether a provider for AI text generation is connected.
+ * @param props.canManage     Whether the current user can manage the site.
+ * @param props.connectorsUrl URL of the Connectors screen.
  */
-function OpenAiHint( props: {
-	hasKey: boolean;
+function AiHint( props: {
+	hasProvider: boolean;
 	canManage: boolean;
-	settingsUrl: string;
+	connectorsUrl: string;
 } ) {
-	const { hasKey, canManage, settingsUrl } = props;
-	if ( hasKey ) {
+	const { hasProvider, canManage, connectorsUrl } = props;
+	if ( hasProvider ) {
 		return (
 			<p className="fp:text-sm fp:text-muted-foreground">
 				{ __(
@@ -108,7 +106,7 @@ function OpenAiHint( props: {
 		return (
 			<p className="fp:text-sm fp:text-muted-foreground">
 				{ __(
-					'Ask a site administrator to configure OpenAI in Settings.',
+					'Ask a site administrator to connect an AI provider in Settings > Connectors.',
 					'fakerpress'
 				) }
 			</p>
@@ -118,15 +116,15 @@ function OpenAiHint( props: {
 	return (
 		<p className="fp:text-sm fp:text-muted-foreground">
 			{ __(
-				'Add an OpenAI API key in Settings to generate posts with AI.',
+				'Connect an AI provider in Settings > Connectors to generate posts with AI.',
 				'fakerpress'
 			) }{ ' ' }
-			{ settingsUrl && (
+			{ connectorsUrl && (
 				<a
-					href={ settingsUrl }
+					href={ connectorsUrl }
 					className="fp:text-primary fp:underline"
 				>
-					{ __( 'Open Settings', 'fakerpress' ) }
+					{ __( 'Open Connectors', 'fakerpress' ) }
 				</a>
 			) }
 		</p>
@@ -135,10 +133,10 @@ function OpenAiHint( props: {
 
 export default function PostsPage() {
 	const { data, ajaxNonces } = usePageConfig();
-	const hasOpenAiKey = Boolean( data.has_openai_key );
-	const canUseOpenAi = Boolean( data.can_use_openai );
-	const canManageOpenAi = Boolean( data.can_manage_openai );
-	const openAiSettingsUrl = ( data.openai_settings_url as string ) || '';
+	const hasAiProvider = Boolean( data.has_ai_provider );
+	const canUseAi = Boolean( data.can_use_ai );
+	const canManageAi = Boolean( data.can_manage_ai );
+	const aiConnectorsUrl = ( data.ai_connectors_url as string ) || '';
 	const {
 		generate,
 		isGenerating,
@@ -268,7 +266,6 @@ export default function PostsPage() {
 				authors: [],
 				use_ai: false,
 				ai_prompt: '',
-				ai_model: 'gpt-4o-mini',
 				use_html: true,
 				content_size: { min: 1, max: 5 },
 				html_tags: defaultHtmlTags,
@@ -478,11 +475,11 @@ export default function PostsPage() {
 						<FormField
 							label={ __( 'Use AI', 'fakerpress' ) }
 							description={ __(
-								'Write each post title and body with the OpenAI API. This is slower and billed per post, and posts beyond the per-batch limit fall back to lorem text.',
+								'Write each post title and body with the AI provider connected in WordPress. This is slower and billed by the provider per post, and posts beyond the per-batch limit fall back to lorem text.',
 								'fakerpress'
 							) }
 						>
-							{ canUseOpenAi ? (
+							{ canUseAi ? (
 								<div className="fp:flex fp:items-center fp:gap-2">
 									<Switch
 										id="use_ai"
@@ -494,79 +491,49 @@ export default function PostsPage() {
 										className="fp:text-sm"
 									>
 										{ __(
-											'Generate titles and content with OpenAI',
+											'Generate titles and content with AI',
 											'fakerpress'
 										) }
 									</Label>
 								</div>
 							) : (
-								<OpenAiHint
-									hasKey={ hasOpenAiKey }
-									canManage={ canManageOpenAi }
-									settingsUrl={ openAiSettingsUrl }
+								<AiHint
+									hasProvider={ hasAiProvider }
+									canManage={ canManageAi }
+									connectorsUrl={ aiConnectorsUrl }
 								/>
 							) }
 						</FormField>
 					) }
 				/>
 
-				{ useAi && canUseOpenAi && (
-					<>
-						<Controller
-							name="ai_prompt"
-							control={ control }
-							render={ ( { field } ) => (
-								<FormField
-									label={ __( 'AI Prompt', 'fakerpress' ) }
-									htmlFor="ai_prompt"
-									description={ __(
-										'Topic or instructions for the posts. Leave empty to let the model pick a topic.',
+				{ useAi && canUseAi && (
+					<Controller
+						name="ai_prompt"
+						control={ control }
+						render={ ( { field } ) => (
+							<FormField
+								label={ __( 'AI Prompt', 'fakerpress' ) }
+								htmlFor="ai_prompt"
+								description={ __(
+									'Topic or instructions for the posts. Leave empty to let the model pick a topic.',
+									'fakerpress'
+								) }
+							>
+								<Textarea
+									id="ai_prompt"
+									rows={ 3 }
+									maxLength={ 500 }
+									value={ field.value }
+									onChange={ field.onChange }
+									placeholder={ __(
+										'Write about keeping a small garden on a balcony.',
 										'fakerpress'
 									) }
-								>
-									<Textarea
-										id="ai_prompt"
-										rows={ 3 }
-										maxLength={ 500 }
-										value={ field.value }
-										onChange={ field.onChange }
-										placeholder={ __(
-											'Write about keeping a small garden on a balcony.',
-											'fakerpress'
-										) }
-									/>
-								</FormField>
-							) }
-						/>
-
-						<Controller
-							name="ai_model"
-							control={ control }
-							render={ ( { field } ) => (
-								<FormField
-									label={ __( 'AI Model', 'fakerpress' ) }
-									htmlFor="ai_model"
-									description={ __(
-										'OpenAI model name. gpt-4o-mini keeps the cost down.',
-										'fakerpress'
-									) }
-								>
-									<Input
-										id="ai_model"
-										value={ field.value }
-										onChange={ field.onChange }
-										maxLength={ 64 }
-										pattern="[A-Za-z0-9._:-]{1,64}"
-										title={ __(
-											'Letters, numbers, dots, underscores, colons and dashes only.',
-											'fakerpress'
-										) }
-										placeholder="gpt-4o-mini"
-									/>
-								</FormField>
-							) }
-						/>
-					</>
+								/>
+							</FormField>
+						) }
+					/>
 				) }
 
 				<Controller
@@ -626,7 +593,7 @@ export default function PostsPage() {
 					) }
 				/>
 
-				{ useHtml && ! ( useAi && canUseOpenAi ) && (
+				{ useHtml && ! ( useAi && canUseAi ) && (
 					<Controller
 						name="html_tags"
 						control={ control }
@@ -653,7 +620,7 @@ export default function PostsPage() {
 					/>
 				) }
 
-				{ useHtml && ! ( useAi && canUseOpenAi ) && (
+				{ useHtml && ! ( useAi && canUseAi ) && (
 					<Controller
 						name="image_providers"
 						control={ control }

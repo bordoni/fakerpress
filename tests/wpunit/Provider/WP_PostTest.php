@@ -112,7 +112,7 @@ class WP_PostTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_use_the_ai_title_when_one_is_given(): void {
 		$faker = $this->make_generator();
 
-		$this->assertSame( 'From OpenAI', $faker->post_title( 5, [ 'ai' => [ 'title' => 'From OpenAI' ] ] ) );
+		$this->assertSame( 'From the provider', $faker->post_title( 5, [ 'ai' => [ 'title' => 'From the provider' ] ] ) );
 	}
 
 	/**

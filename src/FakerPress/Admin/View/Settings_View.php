@@ -106,12 +106,8 @@ class Settings_View extends Abstract_View {
 	 * @inheritDoc
 	 */
 	protected function get_page_data(): array {
-		$api_key = Plugin::get( [ 'openai', 'api_key' ], '' );
-
 		return [
-			'erase_phrase'   => 'Let it Go!',
-			// The key itself is never sent to the browser, only whether there is one.
-			'has_openai_key' => is_string( $api_key ) && '' !== trim( $api_key ),
+			'erase_phrase' => 'Let it Go!',
 		];
 	}
 
@@ -125,13 +121,6 @@ class Settings_View extends Abstract_View {
 		}
 
 		// After this point we are safe to say that we have a good POST request.
-		$save_openai  = is_string( get_request_var( [ 'fakerpress', 'actions', 'save_openai' ] ) );
-		$clear_openai = is_string( get_request_var( [ 'fakerpress', 'actions', 'clear_openai' ] ) );
-
-		if ( $save_openai || $clear_openai ) {
-			return $this->save_openai_key( $clear_openai );
-		}
-
 		$erase_intention = is_string( get_request_var( [ 'fakerpress', 'actions', 'delete' ] ) );
 		$erase_check     = in_array(
 			strtolower( get_request_var( [ 'fakerpress', 'erase_phrase' ] ) ),
@@ -206,42 +195,6 @@ class Settings_View extends Abstract_View {
 
 		/* translators: %l: List of item counts, like "5 posts, 3 attachments and 0 users". */
 		return Admin::add_message( wp_sprintf( __( 'Erased %l.', 'fakerpress' ), $deleted ), 'success' );
-	}
-
-	/**
-	 * Saves or removes the OpenAI API key posted by the Settings page.
-	 *
-	 * The caller has already checked the request nonce.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @param bool $clear Whether the request asked to remove the saved key.
-	 *
-	 * @return object The admin message.
-	 */
-	private function save_openai_key( bool $clear ) {
-		if ( ! current_user_can( $this->get_capability_required() ) ) {
-			return Admin::add_message( __( 'You do not have the permissions to change the OpenAI API key.', 'fakerpress' ), 'error' );
-		}
-
-		$key = $clear ? '' : trim( (string) get_request_var( [ 'fakerpress', 'openai_api_key' ] ) );
-
-		if ( ! $clear && '' === $key ) {
-			return Admin::add_message( __( 'The OpenAI API key was empty, so nothing changed.', 'fakerpress' ), 'warning' );
-		}
-
-		if ( mb_strlen( $key ) > 200 ) {
-			return Admin::add_message( __( 'That OpenAI API key is too long to be a key.', 'fakerpress' ), 'error' );
-		}
-
-		Plugin::update( [ 'openai', 'api_key' ], sanitize_text_field( $key ) );
-
-		return Admin::add_message(
-			$clear
-				? __( 'The OpenAI API key was removed.', 'fakerpress' )
-				: __( 'The OpenAI API key was saved.', 'fakerpress' ),
-			'success'
-		);
 	}
 
 	/**

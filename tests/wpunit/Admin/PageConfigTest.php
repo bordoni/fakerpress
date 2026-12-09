@@ -83,20 +83,26 @@ class PageConfigTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify that the posts page data exposes the OpenAI flags, not the key.
+	 * Verify that the posts page data exposes the AI availability flags, not a provider credential.
+	 *
+	 * On a test WordPress without a connected provider the switch stays hidden.
 	 *
 	 * @since 0.11.0
 	 *
 	 * @test
 	 */
-	public function it_should_include_openai_flags_in_posts_page_data(): void {
+	public function it_should_include_ai_flags_in_posts_page_data(): void {
 		$view = make( Post_View::class );
 		$data = $this->invoke_get_page_data( $view );
 
-		$this->assertFalse( $data['has_openai_key'] );
-		$this->assertFalse( $data['can_use_openai'] );
-		$this->assertFalse( $data['can_manage_openai'] );
-		$this->assertStringContainsString( 'view=settings', $data['openai_settings_url'] );
+		$this->assertFalse( $data['has_ai_provider'] );
+		$this->assertFalse( $data['can_use_ai'] );
+		$this->assertFalse( $data['can_manage_ai'] );
+		$this->assertStringContainsString( 'options-connectors.php', $data['ai_connectors_url'] );
+
+		foreach ( array_keys( $data ) as $key ) {
+			$this->assertStringNotContainsString( 'key', $key, 'No credential material reaches the browser.' );
+		}
 	}
 
 	/**

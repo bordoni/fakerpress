@@ -5,7 +5,6 @@ import { PageLayout } from '../components/layout/page-layout';
 import { AdminNotice } from '../components/layout/admin-notice';
 import { FormField } from '../components/form/form-field';
 import { Input } from '../components/ui/input';
-import { Separator } from '../components/ui/separator';
 import { Button } from '../components/ui/button';
 import {
 	Dialog,
@@ -20,9 +19,6 @@ import {
 export default function SettingsPage() {
 	const { data, requestNonce } = usePageConfig();
 	const erasePhrase = ( data.erase_phrase as string ) || 'Let it Go!';
-	const hasOpenAiKey = Boolean( data.has_openai_key );
-
-	const [ apiKey, setApiKey ] = useState( '' );
 
 	const [ phrase, setPhrase ] = useState( '' );
 	const [ dialogOpen, setDialogOpen ] = useState( false );
@@ -88,54 +84,6 @@ export default function SettingsPage() {
 					onDismiss={ () => setStatus( null ) }
 				/>
 			) }
-
-			<form method="post" className="fp:space-y-3">
-				<input type="hidden" name="_wpnonce" value={ requestNonce } />
-				<input
-					type="hidden"
-					name="fakerpress[actions][save_openai]"
-					value="1"
-				/>
-				<FormField
-					label={ __( 'OpenAI API key', 'fakerpress' ) }
-					htmlFor="openai_api_key"
-					description={ __(
-						'Used when the Posts generator has Use AI enabled. The key is stored on this site and never shown again.',
-						'fakerpress'
-					) }
-				>
-					<Input
-						id="openai_api_key"
-						name="fakerpress[openai_api_key]"
-						type="password"
-						autoComplete="off"
-						value={ apiKey }
-						onChange={ ( e ) => setApiKey( e.target.value ) }
-						placeholder={
-							hasOpenAiKey ? '••••••••••••••••' : 'sk-...'
-						}
-					/>
-				</FormField>
-				<div className="fp:flex fp:gap-2">
-					<Button type="submit" disabled={ ! apiKey.trim() }>
-						{ hasOpenAiKey
-							? __( 'Replace key', 'fakerpress' )
-							: __( 'Save key', 'fakerpress' ) }
-					</Button>
-					{ hasOpenAiKey && (
-						<Button
-							type="submit"
-							name="fakerpress[actions][clear_openai]"
-							value="1"
-							variant="outline"
-						>
-							{ __( 'Remove key', 'fakerpress' ) }
-						</Button>
-					) }
-				</div>
-			</form>
-
-			<Separator className="fp:my-6" />
 
 			<FormField
 				label={ __( 'Erase faked data', 'fakerpress' ) }

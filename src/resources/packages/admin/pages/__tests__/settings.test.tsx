@@ -82,49 +82,17 @@ describe( 'SettingsPage', () => {
 		submit.mockRestore();
 	} );
 
-	it( 'posts the key with the request nonce and the save action', () => {
-		render( <SettingsPage /> );
+	it( 'does not offer API key management, credentials live in WordPress', () => {
+		const { container } = render( <SettingsPage /> );
 
-		const form = screen
-			.getByLabelText( 'OpenAI API key' )
-			.closest( 'form' );
-
-		expect( form ).not.toBeNull();
-
-		const data = new FormData( form! );
-
-		expect( data.get( '_wpnonce' ) ).toBe( 'settings-request-nonce' );
-		expect( data.get( 'fakerpress[actions][save_openai]' ) ).toBe( '1' );
-		expect( data.get( 'fakerpress[openai_api_key]' ) ).toBe( '' );
-	} );
-
-	it( 'enables Save only once a key is typed', async () => {
-		render( <SettingsPage /> );
-
-		const save = screen.getByRole( 'button', { name: 'Save key' } );
-		expect( save ).toBeDisabled();
-
-		await userEvent.type(
-			screen.getByLabelText( 'OpenAI API key' ),
-			'sk-test'
-		);
-
-		expect( save ).not.toBeDisabled();
-	} );
-
-	it( 'offers Remove only when a key is saved, and never reveals it', () => {
-		( window as any ).fakerpressPageConfig.data.has_openai_key = true;
-
-		render( <SettingsPage /> );
-
-		const remove = screen.getByRole( 'button', { name: 'Remove key' } );
-		expect( remove ).toHaveAttribute(
-			'name',
-			'fakerpress[actions][clear_openai]'
-		);
-
-		const key = screen.getByLabelText( 'OpenAI API key' );
-		expect( key ).toHaveAttribute( 'type', 'password' );
-		expect( key ).toHaveValue( '' );
+		expect(
+			container.querySelectorAll( 'input[type="password"]' )
+		).toHaveLength( 0 );
+		expect(
+			screen.queryByRole( 'button', { name: 'Save key' } )
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole( 'button', { name: 'Remove key' } )
+		).not.toBeInTheDocument();
 	} );
 } );
