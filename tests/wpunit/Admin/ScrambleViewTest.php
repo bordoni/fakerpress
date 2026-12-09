@@ -110,7 +110,178 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( $before_user->user_login, $after_user->user_login, 'Changing user_login would break logins.' );
 		$this->assertSame( $before_user->user_pass, $after_user->user_pass, 'The password must stay untouched.' );
 
-		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+	}
+
+	/**
+	 * The other personal fields WordPress keeps about a user are cleared, and the user's comments are scrambled.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_clear_the_other_personal_fields_and_scramble_the_users_comments(): void {
+		$user_id = $this->create_real_user();
+		wp_update_user(
+			[
+				'ID'          => $user_id,
+				'user_url'    => 'https://real-person.test',
+				'description' => 'Born in Lisbon, works at Company.',
+			]
+		);
+		\WP_Session_Tokens::get_instance( $user_id )->create( time() + DAY_IN_SECONDS );
+		update_user_meta( $user_id, '_new_email', [ 'newemail' => 'new.real@company.test' ] );
+
+		$comment = [
+			'comment_author'       => 'Realfirst Reallast',
+			'comment_author_email' => 'real.person@example.org',
+			'comment_author_url'   => 'https://real-person.test',
+			'comment_author_IP'    => '203.0.113.7',
+			'comment_agent'        => 'RealBrowser/1.0',
+		];
+		$own     = static::factory()->comment->create( $comment + [ 'user_id' => $user_id ] );
+		$spam    = static::factory()->comment->create(
+			$comment + [
+				'user_id'          => $user_id,
+				'comment_approved' => 'spam',
+			]
+		);
+		$visitor = static::factory()->comment->create( $comment );
+
+		$this->assertNotEmpty( get_user_meta( $user_id, 'session_tokens', true ) );
+
+		$this->run_scramble();
+
+		$user = get_userdata( $user_id );
+
+		$this->assertSame( '', $user->user_url );
+		$this->assertSame( '', $user->description );
+		$this->assertSame( '', get_user_meta( $user_id, 'session_tokens', true ) );
+		$this->assertSame( '', get_user_meta( $user_id, '_new_email', true ) );
+
+		foreach ( [ $own, $spam ] as $comment_id ) {
+			$stored = get_comment( $comment_id );
+
+			$this->assertSame( $user->display_name, $stored->comment_author );
+			$this->assertSame( $user->user_email, $stored->comment_author_email );
+			$this->assertSame( '', $stored->comment_author_url );
+			$this->assertSame( '', $stored->comment_author_IP );
+			$this->assertSame( '', $stored->comment_agent );
+		}
+
+		$this->assertSame( '203.0.113.7', get_comment( $visitor )->comment_author_IP, 'Comments not linked to the account are left alone.' );
+	}
+
+	/**
+	 * A user scrambled by 0.11.0, which left the website, biography and comments, is scrambled once more.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_scramble_again_a_user_scrambled_by_the_first_release(): void {
+		$user_id = $this->create_real_user();
+		wp_update_user(
+			[
+				'ID'          => $user_id,
+				'description' => 'Born in Lisbon, works at Company.',
+			]
+		);
+		update_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, 1 );
+
+		$this->run_scramble();
+
+		$this->assertSame( '', get_userdata( $user_id )->description );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+
+		$email = get_userdata( $user_id )->user_email;
+		$this->run_scramble();
+
+		$this->assertSame( $email, get_userdata( $user_id )->user_email, 'A user scrambled by this release is left alone.' );
+	}
+
+	/**
+	 * A user whose sessions or pending email change could not be removed is not marked as scrambled.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_leave_a_user_eligible_when_sessions_or_the_pending_email_stay(): void {
+		$user_id = $this->create_real_user();
+
+		foreach ( [ 'session_tokens', '_new_email' ] as $kept ) {
+			// The run before removed the one it was not stopped from removing.
+			\WP_Session_Tokens::get_instance( $user_id )->create( time() + DAY_IN_SECONDS );
+			update_user_meta( $user_id, '_new_email', [ 'newemail' => 'new.real@company.test' ] );
+
+			$block = static function ( $check, $object_id, $meta_key ) use ( $kept ) {
+				return $meta_key === $kept ? false : $check;
+			};
+			add_filter( 'delete_user_metadata', $block, 10, 3 );
+
+			try {
+				$this->run_scramble();
+			} finally {
+				remove_filter( 'delete_user_metadata', $block, 10 );
+			}
+
+			$this->assertSame( '', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), $kept );
+		}
+
+		$this->run_scramble();
+
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+		$this->assertSame( '', get_user_meta( $user_id, 'session_tokens', true ) );
+		$this->assertSame( '', get_user_meta( $user_id, '_new_email', true ) );
+	}
+
+	/**
+	 * A user whose comments could not be changed is not marked as scrambled, so the next run tries again.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_leave_a_user_eligible_when_the_comments_could_not_be_changed(): void {
+		global $wpdb;
+
+		$user_id    = $this->create_real_user();
+		$comment_id = static::factory()->comment->create(
+			[
+				'user_id'           => $user_id,
+				'comment_author_IP' => '203.0.113.7',
+			]
+		);
+
+		// A failed write, then a failed read: neither may count as done.
+		$breaks = [
+			"UPDATE `{$wpdb->comments}`"                  => '',
+			"SELECT comment_ID FROM {$wpdb->comments} WHERE" => 'SELECT comment_ID FROM',
+		];
+
+		foreach ( $breaks as $start => $broken ) {
+			$block = static function ( $query ) use ( $start, $broken ) {
+				return str_starts_with( $query, $start ) ? $broken : $query;
+			};
+			add_filter( 'query', $block );
+			$suppressed = $wpdb->suppress_errors( true );
+
+			try {
+				$this->run_scramble();
+			} finally {
+				$wpdb->suppress_errors( $suppressed );
+				remove_filter( 'query', $block );
+			}
+
+			$this->assertSame( '', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), $start );
+			$this->assertSame( '203.0.113.7', get_comment( $comment_id )->comment_author_IP, $start );
+		}
+
+		$this->run_scramble();
+
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+		$this->assertSame( '', get_comment( $comment_id )->comment_author_IP );
 	}
 
 	/**
@@ -164,7 +335,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$first_email = get_userdata( $user_id )->user_email;
 
 		$this->assertNotSame( 'Realfirst', $first_first, 'The first run must scramble the user.' );
-		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
 
 		$this->run_scramble();
 
@@ -294,7 +465,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		remove_filter( 'map_meta_cap', $deny_all_but_target, 10 );
 
-		$this->assertSame( '1', get_user_meta( $target_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The editable user behind a full page of denied users must be scrambled.' );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $target_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The editable user behind a full page of denied users must be scrambled.' );
 		$this->assertNotSame( 'Realfirst', get_user_meta( $target_id, 'first_name', true ) );
 		$this->assertSame( $denied_email, get_userdata( $denied_id )->user_email, 'Users the current account cannot edit must not change.' );
 	}
@@ -350,7 +521,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		remove_filter( 'map_meta_cap', $deny_all_but_target, 10 );
 
-		$this->assertSame( '1', get_user_meta( $target_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next run must resume past the scanned prefix.' );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $target_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next run must resume past the scanned prefix.' );
 	}
 
 	/**
@@ -444,7 +615,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$taken_email  = get_userdata( get_current_user_id() )->user_email;
 
 		// Leave the target as the only candidate, so attempts count one user.
-		update_user_meta( 1, Scramble_View::SCRAMBLED_FLAG, 1 );
+		update_user_meta( 1, Scramble_View::SCRAMBLED_FLAG, Scramble_View::SCRAMBLED_VERSION );
 
 		$attempts = 0;
 		$collide  = static function () use ( &$attempts, $taken_email ) {
@@ -466,7 +637,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->run_scramble();
 
-		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next run must scramble the user once the update works.' );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next run must scramble the user once the update works.' );
 	}
 
 	/**
@@ -610,7 +781,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$user_id = $this->create_real_user();
 
 		// Leave the target as the only candidate.
-		update_user_meta( 1, Scramble_View::SCRAMBLED_FLAG, 1 );
+		update_user_meta( 1, Scramble_View::SCRAMBLED_FLAG, Scramble_View::SCRAMBLED_VERSION );
 
 		$rename = static function () {
 			return 'Someone Else';
@@ -640,7 +811,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->run_scramble();
 
-		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next working run must scramble the user.' );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next working run must scramble the user.' );
 	}
 
 	/**

@@ -16,6 +16,8 @@ use FakerPress\ThirdParty\Faker\Provider\Lorem;
 use FakerPress\ThirdParty\Faker\Provider\Internet;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates random HTML markup (headings, paragraphs, lists, links, images, more tags) for post content.
  */

@@ -9,6 +9,8 @@ namespace FakerPress\Fields;
 
 use function FakerPress\get;
 
+defined( 'ABSPATH' ) || exit;
+
 _deprecated_file( 'src/FakerPress/Fields/Raw_Field.php', '0.11.0', '', 'Use the React admin components instead.' );
 
 /**

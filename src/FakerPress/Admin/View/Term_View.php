@@ -7,14 +7,10 @@
 
 namespace FakerPress\Admin\View;
 
-use FakerPress\Admin;
-use FakerPress\Module\Term;
-use FakerPress\Plugin;
-use function FakerPress\get_request_var;
-use function FakerPress\make;
+defined( 'ABSPATH' ) || exit;
 
 /**
- * Admin view for the terms generator page: React mount point plus the legacy form handler.
+ * Admin view for the terms generator page: the React mount point and its page data.
  *
  * @since 0.6.4
  *
@@ -79,41 +75,5 @@ class Term_View extends Abstract_View {
 	 */
 	public function format_link( $id ) {
 		return absint( $id );
-	}
-
-	/**
-	 * @inheritDoc
-	 * @deprecated 0.11.0 Use the REST API endpoint /fakerpress/v1/terms/generate instead.
-	 */
-	public function parse_request() {
-		// The Abstract just checks for a nonce actually super handy.
-		if ( ! parent::parse_request() ) {
-			return null;
-		}
-
-		_deprecated_function( __METHOD__, '0.11.0', 'the REST API endpoint /fakerpress/v1/terms/generate' );
-
-		// After this point we are safe to say that we have a good POST request.
-		$results = make( Term::class )->parse_request( $this->get_request_qty(), get_request_var( Plugin::$slug, [] ) );
-
-		if ( is_wp_error( $results ) ) {
-			return Admin::add_message( $results->get_error_message(), 'error' );
-		}
-
-		$results = (array) $results;
-
-		if ( ! empty( $results ) ) {
-			return Admin::add_message(
-				sprintf(
-					/* translators: 1: Number of items created, 2: Item type label (singular or plural), 3: Comma-separated links to the new items. */
-					__( 'Faked %1$d new %2$s: [ %3$s ]', 'fakerpress' ),
-					count( $results ),
-					_n( 'term', 'terms', count( $results ), 'fakerpress' ),
-					implode( ', ', array_map( [ $this, 'format_link' ], $results ) )
-				)
-			);
-		}
-
-		return null;
 	}
 }

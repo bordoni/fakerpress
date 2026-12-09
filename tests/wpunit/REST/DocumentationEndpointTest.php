@@ -16,7 +16,7 @@ use FakerPress\Tests\Traits\REST_Test_Case;
 /**
  * Class DocumentationEndpointTest
  *
- * Tests GET /fakerpress/v1/docs/openapi (public, no auth).
+ * Tests GET /fakerpress/v1/docs/openapi (administrators only).
  *
  * @since 0.9.0
  */
@@ -40,6 +40,7 @@ class DocumentationEndpointTest extends \Codeception\TestCase\WPTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		$this->init_rest_server();
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
 	}
 
 	/**
@@ -54,16 +55,26 @@ class DocumentationEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify that the endpoint is accessible without authentication.
+	 * Verify that the specification, which lists the plugin version and what the site registers, is for administrators.
+	 *
+	 * @since 0.11.1
 	 *
 	 * @test
 	 */
-	public function it_should_be_accessible_without_authentication(): void {
-		wp_set_current_user( 0 );
+	public function it_should_only_answer_users_who_can_generate(): void {
+		$this->assertSame( 200, $this->dispatch_rest_request( 'GET', $this->route )->get_status() );
 
+		wp_set_current_user( 0 );
 		$response = $this->dispatch_rest_request( 'GET', $this->route );
 
-		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 401, $response->get_status() );
+		$this->assertArrayNotHasKey( 'info', (array) $response->get_data() );
+
+		foreach ( [ 'subscriber', 'author', 'editor' ] as $role ) {
+			wp_set_current_user( static::factory()->user->create( [ 'role' => $role ] ) );
+
+			$this->assertSame( 403, $this->dispatch_rest_request( 'GET', $this->route )->get_status(), $role );
+		}
 	}
 
 	/**

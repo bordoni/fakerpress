@@ -18,6 +18,8 @@ use WP_Error;
 use function FakerPress\get_available_locales;
 use function FakerPress\is_meta_key_allowed;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Abstract class Abstract_Endpoint
  *

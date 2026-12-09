@@ -7,6 +7,8 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Whether a generator meta rule may write a meta key.
  *
@@ -18,7 +20,8 @@ namespace FakerPress;
  *    refused below.
  * 2. Keys WordPress manages itself are refused for everyone and no filter brings them back:
  *    `_wp_*` (attachment files and metadata, page templates, trash and old slug records), the edit
- *    lock, the ping queues and the embed cache (`_oembed_*`, printed as HTML). On users also roles,
+ *    lock, the ping queues, the embed cache (`_oembed_*`, printed as HTML) and the marks FakerPress keeps
+ *    on what it generated (`_fakerpress_*`). On users also roles,
  *    levels, sessions, application passwords, pending email changes, the profile fields
  *    `wp_insert_user()` sanitizes and saves, and the account settings WordPress keeps. Their own APIs
  *    write them.
@@ -43,7 +46,7 @@ function is_meta_key_allowed( string $key, string $object_type = 'post', int $ob
 
 	$lowercase = strtolower( $key );
 
-	if ( preg_match( '/^_wp_|^_oembed_|^_(edit_lock|edit_last|encloseme|pingme|trackbackme)$/D', $lowercase ) ) {
+	if ( preg_match( '/^_wp_|^_oembed_|^_fakerpress_|^_(edit_lock|edit_last|encloseme|pingme|trackbackme)$/D', $lowercase ) ) {
 		return false;
 	}
 

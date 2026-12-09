@@ -15,6 +15,8 @@ use FakerPress\Contracts\Service_Provider;
 use function FakerPress\singleton;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Controller
  *

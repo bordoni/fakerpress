@@ -10,6 +10,8 @@ namespace FakerPress\Module;
 use FakerPress;
 use function FakerPress\is_meta_key_allowed;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Meta Module which will generate one Meta Value at a time
  *

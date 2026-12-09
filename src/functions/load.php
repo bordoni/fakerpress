@@ -5,6 +5,8 @@
  * @package FakerPress
  */
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Loads the whole FakerPress plugin.
  *

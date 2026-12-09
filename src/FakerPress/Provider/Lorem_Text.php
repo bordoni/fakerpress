@@ -11,6 +11,8 @@ namespace FakerPress\Provider;
 
 use FakerPress\ThirdParty\Faker\Provider\Lorem;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Tells generated post text from text a person wrote, using the word list Faker builds it from.
  *
@@ -60,6 +62,19 @@ final class Lorem_Text extends Lorem {
 
 		// Link titles and alt texts are generated too, so they stay in the text. Any other markup fails the word check.
 		return self::only_has_list_words( (string) preg_replace( $tags, ' $1 ', $content ) );
+	}
+
+	/**
+	 * Whether a text is one or more of Faker's words and nothing else, like the names `WP_Term::name()` makes.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string $text Text to check, such as a term name.
+	 *
+	 * @return bool
+	 */
+	public static function matches_words( string $text ): bool {
+		return preg_match( '/^[A-Za-z ]+$/D', $text ) && self::only_has_list_words( $text );
 	}
 
 	/**

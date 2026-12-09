@@ -12,6 +12,8 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Main plugin class used to setup all the necessary components.
  *

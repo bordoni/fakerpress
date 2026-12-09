@@ -9,6 +9,8 @@
  * @package FakerPress
  */
 
+defined( 'ABSPATH' ) || exit;
+
 $container_classes[] = 'field-container';
 $container_classes[] = 'type-' . $field::get_slug() . '-container';
 

@@ -9,6 +9,8 @@ namespace FakerPress;
 
 use FakerPress\Contracts\Service_Provider;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Registers the admin scripts and styles FakerPress loads on its own pages.
  *
@@ -19,9 +21,9 @@ use FakerPress\Contracts\Service_Provider;
 class Assets extends Service_Provider {
 
 	/**
-	 * Registers the legacy admin assets, which only load on FakerPress pages when the
-	 * `fakerpress.admin.enqueue_legacy_assets` filter turns them on, and hooks the
-	 * React bundle and script translations into `admin_enqueue_scripts`.
+	 * Registers the admin styles, and hooks the React bundle into `admin_enqueue_scripts`.
+	 *
+	 * @since 0.11.1 The legacy field and generator assets (Select2, qs, `fields.js`, `module.js` and their styles) are gone.
 	 *
 	 * @return void
 	 */
@@ -29,70 +31,6 @@ class Assets extends Service_Provider {
 		singleton( static::class, $this );
 
 		$admin = make( Admin::class );
-
-		// Font icon CSS removed - now using SVG icon for admin menu.
-
-		// Legacy field UI assets. Deprecated in 0.11.0; they only load when filtered back in.
-		// Register QS.js.
-		register_asset(
-			'fakerpress-qs',
-			'qs.js',
-			[],
-			'admin_enqueue_scripts',
-			[
-				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
-			]
-		);
-
-		// Register Vendor Select2.
-		register_asset(
-			'fakerpress-select2-styles',
-			'select2.css',
-			[],
-			'admin_enqueue_scripts',
-			[
-				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
-			]
-		);
-		register_asset(
-			'fakerpress-select2-wordpress',
-			'select2-wordpress.css',
-			[ 'fakerpress-select2-styles' ],
-			'admin_enqueue_scripts',
-			[
-				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
-			]
-		);
-
-		register_asset(
-			'fakerpress-select2',
-			'select2.js',
-			[ 'jquery' ],
-			'admin_enqueue_scripts',
-			[
-				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
-			]
-		);
-
-		// Register DatePicker Skins.
-		register_asset(
-			'fakerpress-jquery-ui',
-			'jquery-ui.css',
-			[],
-			'admin_enqueue_scripts',
-			[
-				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
-			]
-		);
-		register_asset(
-			'fakerpress-datepicker',
-			'datepicker.css',
-			[ 'fakerpress-jquery-ui' ],
-			'admin_enqueue_scripts',
-			[
-				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
-			]
-		);
 
 		// Register the plugin CSS files.
 		register_asset(
@@ -114,35 +52,8 @@ class Assets extends Service_Provider {
 			]
 		);
 
-		// Register the legacy plugin JS files. Deprecated in 0.11.0.
-		register_asset(
-			'fakerpress-fields',
-			'fields.js',
-			[ 'jquery', 'underscore', 'fakerpress-select2', 'jquery-ui-datepicker', 'fakerpress-module' ],
-			'admin_enqueue_scripts',
-			[
-				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
-			]
-		);
-		register_asset(
-			'fakerpress-module',
-			'module.js',
-			[ 'jquery', 'underscore', 'fakerpress-qs', 'wp-api-request', 'wp-i18n' ],
-			'admin_enqueue_scripts',
-			[
-				'conditionals' => [ $admin, 'should_enqueue_legacy_assets' ],
-				'localize'     => [
-					'name' => 'fakerpressRestApi',
-					'data' => [ $this, 'get_rest_localization_data' ],
-				],
-			]
-		);
-
 		// Register React admin bundle.
 		add_action( 'admin_enqueue_scripts', [ $this, 'register_react_assets' ] );
-
-		// Set up script translations.
-		add_action( 'admin_enqueue_scripts', [ $this, 'setup_script_translations' ], 20 );
 	}
 
 	/**
@@ -188,33 +99,5 @@ class Assets extends Service_Provider {
 
 		wp_enqueue_script( 'fakerpress-admin-react' );
 		wp_enqueue_style( 'fakerpress-admin-react-styles' );
-	}
-
-	/**
-	 * Get REST API localization data for the module script.
-	 *
-	 * @since TBD
-	 *
-	 * @return array
-	 */
-	public function get_rest_localization_data() {
-		return [
-			'root'  => esc_url_raw( rest_url() ),
-			'nonce' => wp_create_nonce( 'wp_rest' ),
-		];
-	}
-
-	/**
-	 * Set up script translations for FakerPress scripts.
-	 *
-	 * @since TBD
-	 *
-	 * @return void
-	 */
-	public function setup_script_translations() {
-		// Only set up translations if the script is enqueued.
-		if ( wp_script_is( 'fakerpress-module', 'enqueued' ) ) {
-			wp_set_script_translations( 'fakerpress-module', 'fakerpress' );
-		}
 	}
 }

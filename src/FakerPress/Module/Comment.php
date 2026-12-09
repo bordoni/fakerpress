@@ -14,6 +14,8 @@ use function FakerPress\make;
 use function FakerPress\get;
 use function FakerPress\is_truthy;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates comments with the WP_Comment provider, flags them as FakerPress content and adds their meta.
  */
@@ -85,12 +87,34 @@ class Comment extends Abstract_Module {
 	}
 
 	/**
-	 * Whether a post has comments without the FakerPress flag, in any status and of any type.
+	 * Whether FakerPress generated a comment, which the flag alone does not prove.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param \WP_Comment $comment Comment to check.
+	 *
+	 * @return bool
+	 */
+	public static function is_generated( \WP_Comment $comment ): bool {
+		$comment_id = (int) $comment->comment_ID;
+
+		if ( get_comment_meta( $comment_id, self::META_KEY_MODULE, true ) === static::get_slug() ) {
+			return true;
+		}
+
+		// Comments generated before 0.11.1 have the flag only, belong to no user and have an address on a reserved example domain.
+		// Releases before 0.11.0 cut the last character of that address, so it can end in `example.co`, `.ne` or `.or`.
+		return get_comment_meta( $comment_id, static::get_flag(), true ) && ! (int) $comment->user_id && preg_match( '/@example\.(com?|net?|org?)$/Di', $comment->comment_author_email );
+	}
+
+	/**
+	 * Whether a post has comments FakerPress did not generate, in any status and of any type.
 	 *
 	 * Deleting a post deletes all of its comments, so posts and attachments with such comments are not erased.
 	 * Comments generated before 0.9.0 have no comment flag, so they count as comments people wrote.
 	 *
 	 * @since 0.11.0
+	 * @since 0.11.1 Counts flagged comments FakerPress did not generate, see `is_generated()`.
 	 *
 	 * @param int $post_id Post or attachment ID.
 	 *
@@ -100,13 +124,13 @@ class Comment extends Abstract_Module {
 		global $wpdb;
 
 		// The query wp_delete_post() uses: get_comments() can be filtered, and would miss comments that get deleted anyway.
-		$comment_ids = $wpdb->get_col( $wpdb->prepare( "SELECT comment_ID FROM {$wpdb->comments} WHERE comment_post_ID = %d", $post_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Has to match what is in the table right before deleting.
+		$comments = $wpdb->get_results( $wpdb->prepare( "SELECT comment_ID, user_id, comment_author_email FROM {$wpdb->comments} WHERE comment_post_ID = %d", $post_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Has to match what is in the table right before deleting.
 
-		update_meta_cache( 'comment', $comment_ids );
+		update_meta_cache( 'comment', wp_list_pluck( $comments, 'comment_ID' ) );
 
-		// Same flag check as delete(), so a comment it would keep is never lost with its post.
-		foreach ( $comment_ids as $comment_id ) {
-			if ( ! get_comment_meta( $comment_id, static::get_flag(), true ) ) {
+		// Same check as delete(), so a comment it would keep is never lost with its post.
+		foreach ( $comments as $comment ) {
+			if ( ! static::is_generated( new \WP_Comment( $comment ) ) ) {
 				return true;
 			}
 		}
@@ -117,7 +141,9 @@ class Comment extends Abstract_Module {
 	/**
 	 * Permanently deletes a comment, or a list of comments, created by FakerPress.
 	 *
-	 * Comments without the FakerPress flag are left alone.
+	 * Comments FakerPress did not generate are left alone, see `is_generated()`.
+	 *
+	 * @since 0.11.1 Keeps flagged comments FakerPress did not generate.
 	 *
 	 * @param int|\WP_Comment|array $comment Comment ID, comment object, or a list of either.
 	 *
@@ -148,9 +174,7 @@ class Comment extends Abstract_Module {
 			return false;
 		}
 
-		$flag = (bool) get_comment_meta( $comment->comment_ID, static::get_flag(), true );
-
-		if ( true !== $flag ) {
+		if ( ! static::is_generated( $comment ) ) {
 			return false;
 		}
 
@@ -185,6 +209,7 @@ class Comment extends Abstract_Module {
 
 		// Flag the Object as FakerPress.
 		update_comment_meta( $comment_id, static::get_flag(), 1 );
+		update_comment_meta( $comment_id, self::META_KEY_MODULE, static::get_slug() );
 
 		return $comment_id;
 	}

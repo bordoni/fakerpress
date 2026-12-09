@@ -14,6 +14,8 @@ use FakerPress;
 use FakerPress\Utils;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates meta values for every meta field type the generator offers (numbers, text, HTML, dates, attachments, ...).
  *

@@ -12,6 +12,8 @@ use FakerPress\Provider\Image\LoremPicsum;
 use FakerPress\Provider\Image\Placeholder;
 use function FakerPress\carbon;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates the fields of a fake attachment post, including the remote image URL to download.
  */

@@ -10,6 +10,8 @@ namespace FakerPress\Utils;
 use function FakerPress\get;
 use function FakerPress\is_truthy;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class used to register and enqueue assets across our plugins.
  *

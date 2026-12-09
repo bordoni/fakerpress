@@ -14,6 +14,8 @@
  * GitHub Plugin URI: https://github.com/bordoni/fakerpress
  */
 
+defined( 'ABSPATH' ) || exit;
+
 // Need to store this variable before leaving this file.
 define( '__FP_FILE__', __FILE__ );
 

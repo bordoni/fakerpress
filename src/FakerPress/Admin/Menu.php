@@ -13,6 +13,8 @@ use FakerPress\Admin;
 
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Menu
  *

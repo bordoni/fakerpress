@@ -9,6 +9,8 @@ namespace FakerPress\Provider\Image;
 
 use FakerPress\ThirdParty\Faker\Provider\Base;
 
+defined( 'ABSPATH' ) || exit;
+
 
 /**
  * Builds random-size placeholder image URLs on placehold.co.

@@ -9,6 +9,8 @@ namespace FakerPress;
 
 use FakerPress\ThirdParty\Cake\Chronos\Chronos;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Builds the named date intervals (today, this week, last 15 days, ...) offered by date fields.
  */
