@@ -288,7 +288,16 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 				]
 			);
 
-			$this->assert_refused_param( $response, 'post_types' );
+			// Named with another type it is left out; named alone nothing is left.
+			if ( $post_types === 'post,attachment' ) {
+				$this->assertSame( 200, $response->get_status() );
+				$this->assertSame( 'post', get_post_type( $response->get_data()['data']['ids'][0] ) );
+				$this->assertSame( [ 'fakerpress_post_type_not_allowed' ], wp_list_pluck( $response->get_data()['data']['warnings'], 'code' ) );
+				continue;
+			}
+
+			$this->assertSame( 400, $response->get_status() );
+			$this->assertSame( 'fakerpress_no_post_type', $response->get_data()['code'] );
 		}
 
 		$response = $this->dispatch_rest_request(
@@ -300,7 +309,8 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 			]
 		);
 
-		$this->assert_refused_param( $response, 'post_types' );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'fakerpress_no_post_type', $response->get_data()['code'] );
 		$this->assertSame( $before, wp_count_posts( 'attachment' )->inherit + wp_count_posts( 'attachment' )->publish );
 	}
 

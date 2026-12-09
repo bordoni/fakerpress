@@ -7,6 +7,8 @@
 
 namespace FakerPress\Admin\View;
 
+use FakerPress\Module\Comment;
+
 defined( 'ABSPATH' ) || exit;
 
 /**

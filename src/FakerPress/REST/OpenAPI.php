@@ -112,7 +112,7 @@ class OpenAPI {
 					],
 					'data'    => [
 						'type'        => 'object',
-						'description' => __( 'Optional error data.', 'fakerpress' ),
+						'description' => __( 'Optional error data. A request with nothing left to generate from lists what was left out under warnings, in the shape the success response uses.', 'fakerpress' ),
 					],
 				],
 				'required'   => [ 'success', 'code', 'message' ],
@@ -138,6 +138,37 @@ class OpenAPI {
 							'properties' => [
 								'code'    => [ 'type' => 'string' ],
 								'message' => [ 'type' => 'string' ],
+							],
+						],
+					],
+					'warnings'  => [
+						'type'        => 'array',
+						'description' => __( 'One warning per value the request asked for and the user cannot use (a post type, taxonomy, author or parent). Those values are left out and the rest is generated. When nothing is left the request is answered with a 400 error that carries the same list under data.warnings.', 'fakerpress' ),
+						'items'       => [
+							'type'       => 'object',
+							'properties' => [
+								'code'    => [
+									'type'        => 'string',
+									'description' => __( 'Stable code, such as fakerpress_post_type_not_allowed, fakerpress_unknown_post_type, fakerpress_taxonomy_not_allowed, fakerpress_unknown_taxonomy, fakerpress_author_not_allowed, fakerpress_unknown_author or fakerpress_parent_not_allowed.', 'fakerpress' ),
+								],
+								'message' => [
+									'type'        => 'string',
+									'description' => __( 'What was left out and why.', 'fakerpress' ),
+									'examples'    => [ __( 'Skipped post type "product": you can\'t create and publish Products.', 'fakerpress' ) ],
+								],
+								'data'    => [
+									'type'       => 'object',
+									'properties' => [
+										'field' => [
+											'type'        => 'string',
+											'description' => __( 'The request field the value came in.', 'fakerpress' ),
+										],
+										'value' => [
+											'type'        => [ 'string', 'integer' ],
+											'description' => __( 'The value that was left out.', 'fakerpress' ),
+										],
+									],
+								],
 							],
 						],
 					],

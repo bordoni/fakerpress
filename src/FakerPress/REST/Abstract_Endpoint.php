@@ -537,32 +537,126 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	}
 
 	/**
-	 * Check that the current user may create content in the name of these authors, under these parent posts.
-	 *
-	 * The rules WordPress applies itself: another user's name takes the post type's `edit_others_posts`
-	 * capability, and a parent has to be a post the user can edit.
+	 * Keeps the values of a request field the user may use, and adds a warning for each one left out.
 	 *
 	 * @since 0.11.1
 	 *
-	 * @param int[]    $authors    Author user IDs.
-	 * @param int[]    $parents    Parent post IDs.
-	 * @param string[] $post_types Post types the content is created in.
+	 * @param string                 $field    The request field the values came in.
+	 * @param array<int, int|string> $values   The values asked for.
+	 * @param callable               $refusal  Called with a value: gives the warning code and message when it cannot be used, null when it can.
+	 * @param Warnings               $warnings Collects the warnings.
 	 *
-	 * @return ?WP_REST_Response Null when allowed, or the 400 response naming the parameter.
+	 * @return array<int, int|string> The values that can be used.
 	 */
-	protected function refuse_authors_and_parents( array $authors, array $parents, array $post_types ): ?WP_REST_Response {
-		if ( array_diff( array_filter( $authors ), [ get_current_user_id() ] ) && ! $this->can_edit_others( $post_types ) ) {
-			return $this->invalid_param_response( 'author', __( 'Your user can only generate content as its own author.', 'fakerpress' ) );
-		}
+	protected function keep_usable( string $field, array $values, callable $refusal, Warnings $warnings ): array {
+		$kept = [];
 
-		foreach ( array_filter( $parents ) as $parent ) {
-			if ( ! current_user_can( 'edit_post', $parent ) ) {
-				/* translators: %d: post ID */
-				return $this->invalid_param_response( 'post_parent', sprintf( __( 'Your user cannot edit the parent post %d.', 'fakerpress' ), $parent ) );
+		foreach ( $values as $value ) {
+			$refused = $refusal( $value );
+
+			if ( $refused === null ) {
+				$kept[] = $value;
+				continue;
 			}
+
+			$warnings->add( $refused[0], $refused[1], $field, $value );
 		}
 
-		return null;
+		return $kept;
+	}
+
+	/**
+	 * Keeps the authors the current user may create content as: itself, and with the post types'
+	 * `edit_others_posts` capability any user of the site.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param int[]    $authors    Author user IDs asked for.
+	 * @param string[] $post_types Post types the content is created in.
+	 * @param Warnings $warnings   Collects a warning for each author left out.
+	 *
+	 * @return int[] The authors that can be used.
+	 */
+	protected function keep_usable_authors( array $authors, array $post_types, Warnings $warnings ): array {
+		$can_edit_others = $this->can_edit_others( $post_types );
+		$site_users      = $authors && $can_edit_others
+			? array_map(
+				'intval',
+				get_users(
+					[
+						'include' => $authors,
+						'fields'  => 'ID',
+					]
+				)
+			)
+			: [];
+
+		return $this->keep_usable(
+			'author',
+			$authors,
+			static function ( int $author ) use ( $can_edit_others, $site_users ): ?array {
+				if ( $author === get_current_user_id() ) {
+					return null;
+				}
+
+				if ( ! $can_edit_others ) {
+					/* translators: %d: user ID */
+					return [ 'fakerpress_author_not_allowed', sprintf( __( 'Skipped author %d: you can only generate content as yourself.', 'fakerpress' ), $author ) ];
+				}
+
+				if ( ! in_array( $author, $site_users, true ) ) {
+					/* translators: %d: user ID */
+					return [ 'fakerpress_unknown_author', sprintf( __( 'Skipped author %d: no user of this site has that ID.', 'fakerpress' ), $author ) ];
+				}
+
+				return null;
+			},
+			$warnings
+		);
+	}
+
+	/**
+	 * Keeps the parent posts the current user can edit.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param int[]    $parents  Parent post IDs asked for.
+	 * @param Warnings $warnings Collects a warning for each parent left out.
+	 *
+	 * @return int[] The parents that can be used.
+	 */
+	protected function keep_usable_parents( array $parents, Warnings $warnings ): array {
+		return $this->keep_usable(
+			'post_parent',
+			$parents,
+			// One message for both cases, so the response does not tell which post IDs exist.
+			/* translators: %d: post ID */
+			static fn( int $parent_id ): ?array => current_user_can( 'edit_post', $parent_id ) ? null : [ 'fakerpress_parent_not_allowed', sprintf( __( 'Skipped parent %d: no post has that ID, or you can\'t edit it.', 'fakerpress' ), $parent_id ) ],
+			$warnings
+		);
+	}
+
+	/**
+	 * Create the 400 response for a request with nothing left to generate from, listing what was left out and why.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param string   $code     Error code, such as `fakerpress_no_post_type`.
+	 * @param string   $summary  What the request has nothing left of.
+	 * @param Warnings $warnings The warnings collected so far.
+	 *
+	 * @return WP_REST_Response
+	 */
+	protected function nothing_left_response( string $code, string $summary, Warnings $warnings ): WP_REST_Response {
+		return $this->error_response(
+			$summary . ' ' . implode( ' ', array_column( $warnings->get(), 'message' ) ),
+			$code,
+			400,
+			[
+				'status'   => 400,
+				'warnings' => $warnings->get(),
+			]
+		);
 	}
 
 	/**

@@ -183,14 +183,18 @@ trait Handles_Batching {
 	 * @param float       $generation_time Time taken for generation.
 	 * @param string|null $item_type       Type of item (post, user, term, comment or attachment), to describe each one.
 	 * @param array[]     $errors          Failed items from get_batched_errors().
+	 * @param array[]     $warnings        What the request asked for and was left out, from Warnings::get().
+	 *
+	 * @since 0.11.1 Adds `warnings`.
 	 *
 	 * @return array
 	 */
-	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [] ) {
+	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [], $warnings = [] ) {
 		$response_data = [
 			'generated' => count( $results ),
 			'failed'    => count( $errors ),
 			'errors'    => $errors,
+			'warnings'  => $warnings,
 			'ids'       => $results,
 			'links'     => $formatted_links,
 			'time'      => round( $generation_time, 3 ),
@@ -221,10 +225,13 @@ trait Handles_Batching {
 	 * @param string  $item_type       Type of items (posts, users, etc.).
 	 * @param array   $batch_info      Batching information.
 	 * @param array[] $errors          Failed items from get_batched_errors().
+	 * @param array[] $warnings        What the request asked for and was left out, from Warnings::get().
+	 *
+	 * @since 0.11.1 Adds how many values of the request were left out.
 	 *
 	 * @return string
 	 */
-	protected function format_batched_success_message( $generated_count, $item_type, $batch_info, $errors = [] ) {
+	protected function format_batched_success_message( $generated_count, $item_type, $batch_info, $errors = [], $warnings = [] ) {
 		$message = sprintf(
 			/* translators: 1: Number of items generated, 2: Item type label (singular or plural). */
 			__( 'Successfully generated %1$d %2$s.', 'fakerpress' ),
@@ -249,6 +256,14 @@ trait Handles_Batching {
 				_n( '%1$d failed: %2$s', '%1$d failed, first error: %2$s', count( $errors ), 'fakerpress' ),
 				count( $errors ),
 				$errors[0]['message']
+			);
+		}
+
+		if ( $warnings ) {
+			$message .= ' ' . sprintf(
+				/* translators: %d: Number of values in the request that were left out. */
+				_n( '%d value in the request was left out, see "warnings".', '%d values in the request were left out, see "warnings".', count( $warnings ), 'fakerpress' ),
+				count( $warnings )
 			);
 		}
 
