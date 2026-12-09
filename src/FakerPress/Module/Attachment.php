@@ -86,6 +86,13 @@ class Attachment extends Abstract_Module {
 		$meta    = wp_get_attachment_metadata( $attachment_id, true );
 		$files   = [ get_attached_file( $attachment_id, true ) ];
 
+		// WordPress deletes through a stream wrapper path as it is written, and realpath() cannot resolve one.
+		foreach ( [ get_post_meta( $attachment_id, '_wp_attached_file', true ), is_array( $meta ) ? ( $meta['file'] ?? '' ) : '' ] as $record ) {
+			if ( is_string( $record ) && wp_is_stream( $record ) ) {
+				return false;
+			}
+		}
+
 		if ( is_array( $meta ) && ! empty( $meta['file'] ) && is_string( $meta['file'] ) ) {
 			$files[] = path_join( $uploads, $meta['file'] );
 		}

@@ -165,6 +165,25 @@ class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A folder named through a stream wrapper is not contained, and deleting the attachment deletes no file there.
+	 *
+	 * @test
+	 */
+	public function it_should_not_delete_files_named_through_a_stream_wrapper(): void {
+		$id      = $this->upload();
+		$outside = $this->write_file( dirname( wp_get_upload_dir()['basedir'] ) . '/' . uniqid( 'fp-outside-' ) . '.txt' );
+
+		update_post_meta( $id, '_wp_attachment_metadata', [ 'file' => 'file://' . dirname( $outside ) . '/not-there.jpg' ] );
+		update_post_meta( $id, '_wp_attachment_backup_sizes', [ 'full-orig' => [ 'file' => basename( $outside ) ] ] );
+
+		$this->assertFalse( Attachment::has_contained_files( $id ) );
+		$this->assertNotEmpty( wp_delete_attachment( $id, true ) );
+
+		$this->assertNull( get_post( $id ) );
+		$this->assertFileExists( $outside );
+	}
+
+	/**
 	 * When another plugin stops the deletion, the attachment stays and keeps its file records.
 	 *
 	 * @test
