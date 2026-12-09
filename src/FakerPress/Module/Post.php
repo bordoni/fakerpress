@@ -8,7 +8,6 @@
 namespace FakerPress\Module;
 
 use FakerPress;
-use FakerPress\Limits;
 use FakerPress\Provider\Lorem_Text;
 use WP_Error;
 
@@ -282,7 +281,7 @@ class Post extends Abstract_Module {
 		$taxonomies_configuration = get( $request, 'taxonomy' );
 
 		// Fetch Metas It will be parsed later!
-		$metas = array_slice( (array) get( $request, 'meta', [] ), 0, Limits::META_RULES, true );
+		$metas = get( $request, 'meta', [] );
 
 		$results = [];
 

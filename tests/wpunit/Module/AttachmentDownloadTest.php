@@ -9,17 +9,15 @@
 
 namespace FakerPress\Tests\Module;
 
-use FakerPress\Limits;
 use FakerPress\Module\Attachment;
 use FakerPress\Tests\Traits\Mocks_Image_Requests;
 use WP_Error;
-use function FakerPress\make;
 
 /**
  * Class AttachmentDownloadTest
  *
- * One request downloads a bounded number of images, a download becomes an attachment only when it is
- * an image, and the temporary file never stays behind. No test reaches the network.
+ * A download becomes an attachment only when it is an image, the temporary file never stays behind, and
+ * one request downloads as many images as it asks for. No test reaches the network.
  *
  * @since 0.12.0
  */
@@ -50,7 +48,6 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	 * @since 0.12.0
 	 */
 	public function tear_down(): void {
-		make( Attachment::class )->reset_downloads();
 		$this->remove_added_uploads();
 		parent::tear_down();
 	}
@@ -108,13 +105,13 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Downloads past the budget fail before any HTTP request is made.
+	 * One request downloads every image it asks for, sixty here, and gives each attachment its meta.
 	 *
 	 * @since 0.12.0
 	 *
 	 * @test
 	 */
-	public function it_should_stop_downloading_at_the_budget(): void {
+	public function it_should_download_every_image_of_a_large_request(): void {
 		$this->mock_image_requests();
 		add_filter(
 			'pre_http_request',
@@ -125,96 +122,24 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 			},
 			5
 		);
-		add_filter(
-			'fakerpress.module.attachment.download_budget',
-			static function (): int {
-				return 2;
-			}
-		);
-
-		$module = new Attachment();
-
-		$this->assertIsInt( $this->download( $module ) );
-		$this->assertIsInt( $this->download( $module ) );
-
-		$refused = $this->download( $module );
-
-		$this->assertWPError( $refused );
-		$this->assertSame( 'fakerpress_download_budget', $refused->get_error_code() );
-		$this->assertSame( 2, $this->requests, 'The refused download should not reach the HTTP layer.' );
-	}
-
-	/**
-	 * Without a filter the budget is Limits::DOWNLOADS, and failed downloads count too.
-	 *
-	 * @since 0.12.0
-	 *
-	 * @test
-	 */
-	public function it_should_count_failed_downloads_against_the_default_budget(): void {
-		$this->serve( new WP_Error( 'http_request_failed', 'Forced download failure.' ) );
-
-		$module = new Attachment();
-
-		for ( $i = 0; $i < Limits::DOWNLOADS; $i++ ) {
-			$this->assertSame( 'http_request_failed', $this->download( $module )->get_error_code() );
-		}
-
-		$this->assertSame( 'fakerpress_download_budget', $this->download( $module )->get_error_code() );
-		$this->assertSame( Limits::DOWNLOADS, $this->requests );
-	}
-
-	/**
-	 * Each batch generated through the REST API starts with a full budget.
-	 *
-	 * @since 0.12.0
-	 *
-	 * @test
-	 */
-	public function it_should_start_each_rest_batch_with_a_full_budget(): void {
-		$this->serve( new WP_Error( 'http_request_failed', 'Forced download failure.' ) );
-		add_filter(
-			'fakerpress.module.attachment.download_budget',
-			static function (): int {
-				return 1;
-			}
-		);
-
-		$module = make( Attachment::class );
-
-		$this->assertSame( 'http_request_failed', $this->download( $module )->get_error_code() );
-		$this->assertSame( 'fakerpress_download_budget', $this->download( $module )->get_error_code() );
-
-		do_action( 'fakerpress.rest.before_generation', $module, 1, [] );
-
-		$this->assertSame( 'http_request_failed', $this->download( $module )->get_error_code() );
-	}
-
-	/**
-	 * The module applies the first Limits::META_RULES meta rules to an attachment and no more.
-	 *
-	 * @since 0.12.0
-	 *
-	 * @test
-	 */
-	public function it_should_apply_no_more_meta_rules_than_the_limit(): void {
-		$this->mock_image_requests();
 		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
 
 		$rules = [];
-		for ( $i = 1; $i <= Limits::META_RULES + 10; $i++ ) {
+		for ( $i = 1; $i <= 60; $i++ ) {
 			$rules[] = [
 				'type'   => 'letter',
-				'name'   => "limit_rule_{$i}",
+				'name'   => "many_rule_{$i}",
 				'weight' => 100,
 			];
 		}
 
-		$ids  = ( new Attachment() )->parse_request( 1, [ 'meta' => $rules ] );
-		$keys = array_keys( get_post_meta( $ids[0] ) );
+		$module = new Attachment();
+		$ids    = $module->parse_request( 60, [ 'meta' => $rules ] );
 
-		$this->assertContains( 'limit_rule_' . Limits::META_RULES, $keys );
-		$this->assertNotContains( 'limit_rule_' . ( Limits::META_RULES + 1 ), $keys );
+		$this->assertCount( 60, $ids );
+		$this->assertSame( [], $module->get_errors() );
+		$this->assertSame( 60, $this->requests );
+		$this->assertCount( 60, array_filter( array_keys( get_post_meta( end( $ids ) ) ), static fn( $key ) => str_starts_with( (string) $key, 'many_rule_' ) ) );
 	}
 
 	/**

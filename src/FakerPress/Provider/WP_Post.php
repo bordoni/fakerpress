@@ -11,7 +11,6 @@ namespace FakerPress\Provider;
 
 use FakerPress\ThirdParty\Faker\Provider\Base;
 use FakerPress\ThirdParty\Cake\Chronos\Chronos;
-use FakerPress\Limits;
 use FakerPress\Utils;
 use function FakerPress\make;
 
@@ -153,7 +152,7 @@ class WP_Post extends Base {
 		if ( true === $html ) {
 			$content = implode( "\n", $this->generator->html_elements( $args ) );
 		} else {
-			$content = implode( "\r\n\r\n", $this->generator->paragraphs( make( Utils::class )->get_qty_from_range( $args['qty'], Limits::SIZE ) ) );
+			$content = implode( "\r\n\r\n", $this->generator->paragraphs( make( Utils::class )->get_qty_from_range( $args['qty'] ) ) );
 		}
 
 		return $content;
@@ -171,7 +170,7 @@ class WP_Post extends Base {
 	 * @return string The excerpt, or an empty string.
 	 */
 	public function post_excerpt( $qty = [ 25, 75 ], $html = false, $weight = 60 ) {
-		$words      = make( Utils::class )->get_qty_from_range( $qty, Limits::SIZE );
+		$words      = make( Utils::class )->get_qty_from_range( $qty );
 		$paragraphs = $this->generator->randomElement( [ 1, 1, 1, 1, 1, 2, 2, 2, 3, 4 ] );
 
 		for ( $i = 0; $i < $paragraphs; $i++ ) {

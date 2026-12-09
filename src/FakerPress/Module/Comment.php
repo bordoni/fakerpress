@@ -8,7 +8,6 @@
 namespace FakerPress\Module;
 
 use FakerPress;
-use FakerPress\Limits;
 use WP_Error;
 
 use function FakerPress\make;
@@ -286,7 +285,7 @@ class Comment extends Abstract_Module {
 
 		$min_date = get( $request, [ 'interval_date', 'min' ] );
 		$max_date = get( $request, [ 'interval_date', 'max' ] );
-		$metas    = array_slice( (array) get( $request, 'meta', [] ), 0, Limits::META_RULES, true );
+		$metas    = get( $request, 'meta', [] );
 
 		$results = [];
 
