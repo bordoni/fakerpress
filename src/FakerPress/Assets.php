@@ -163,6 +163,12 @@ class Assets extends Service_Provider {
 			return;
 		}
 
+		// The bundle is only for a user who can use the view that is open.
+		$view = make( Admin\View\Factory::class )->get_current_view();
+		if ( ! $view || ! current_user_can( $view->get_capability_required() ) ) {
+			return;
+		}
+
 		$asset_path = Plugin::path( 'build/admin.asset.php' );
 
 		if ( ! file_exists( $asset_path ) ) {

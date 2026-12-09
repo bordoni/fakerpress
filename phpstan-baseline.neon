@@ -337,12 +337,6 @@ parameters:
 			path: src/FakerPress/Template.php
 
 		-
-			message: '#^Strict comparison using \!\=\= between true and true will always evaluate to false\.$#'
-			identifier: notIdentical.alwaysFalse
-			count: 1
-			path: src/FakerPress/Utils.php
-
-		-
 			message: '#^Variable \$max might not be defined\.$#'
 			identifier: variable.undefined
 			count: 1

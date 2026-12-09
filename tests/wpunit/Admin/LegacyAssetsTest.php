@@ -80,6 +80,9 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 	protected function enqueue_on_admin_page(): void {
 		$_GET['page'] = Plugin::$slug;
 
+		// The bundle only loads for a user who can use the page.
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
 		// Run the enqueue callback in the admin_enqueue_scripts context without
 		// firing the rest of the admin hooks, which need a full screen setup.
 		$GLOBALS['wp_current_filter'][] = 'admin_enqueue_scripts';
