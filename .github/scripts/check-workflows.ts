@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 type Workflow = {
 	permissions?: Record<string, string>;
-	jobs?: Record<string, { steps?: { name?: string; run?: string }[] }>;
+	jobs?: Record<string, { uses?: string; steps?: { name?: string; uses?: string; run?: string }[] }>;
 };
 type Scripts = Record<string, string | string[]>;
 
@@ -21,14 +21,21 @@ export function check( workflows: Record<string, string>, scripts: Scripts ): st
 			errors.push( `${ name }: top-level permissions must be exactly "contents: read"` );
 		}
 
-		// Checked on the raw lines, because the version comment is not part of the parsed value.
-		for ( const [ , uses ] of text.matchAll( /^\s*(?:- )?uses:\s*(.+)$/gm ) ) {
-			if ( ! uses.startsWith( "./" ) && ! /^[\w.-]+\/[\w./-]+@[0-9a-f]{40} # v?\d[\w.-]*$/.test( uses ) ) {
-				errors.push( `${ name }: "${ uses }" must be pinned as owner/repo@<40-char sha> # <version>` );
+		// The version comment is not part of the parsed value, so it is read from the raw lines.
+		for ( const [ , uses, rest ] of text.matchAll( /uses:\s*["']?([\w.-]+\/[\w./-]+@[0-9a-f]{40})["']?(.*)$/gm ) ) {
+			if ( ! /^\s+# v?\d[\w.-]*\s*$/.test( rest ) ) {
+				errors.push( `${ name }: "${ uses }" needs its version in a trailing comment (# v1.2.3)` );
 			}
 		}
 
 		for ( const [ id, job ] of Object.entries( workflow.jobs ?? {} ) ) {
+			// The parsed values, so no YAML spelling of `uses` (a flow mapping, quotes) slips past.
+			for ( const uses of [ job.uses, ...( job.steps ?? [] ).map( ( step ) => step.uses ) ] ) {
+				if ( uses !== undefined && ! String( uses ).startsWith( "./" ) && ! /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test( String( uses ) ) ) {
+					errors.push( `${ name }: "${ uses }" must be pinned to a full commit SHA` );
+				}
+			}
+
 			for ( const step of job.steps ?? [] ) {
 				if ( step.run?.includes( "${{" ) ) {
 					errors.push( `${ name }: job "${ id }", step "${ step.name ?? step.run.split( "\n" )[ 0 ] }" expands \${{ }} inside run; pass it through env` );
@@ -43,7 +50,8 @@ export function check( workflows: Record<string, string>, scripts: Scripts ): st
 			continue;
 		}
 		[ lines ].flat().forEach( ( line, index, all ) => {
-			const phar = line.match( /curl\b.*(?:-o|--output)[ =](?:\.\/)?(bin\/[\w.-]+\.phar)/ )?.[ 1 ];
+			// Any curl or wget that names a phar under bin/, whatever flags it uses.
+			const phar = line.match( /\b(?:curl|wget)\b.*?(?:\.\/)?(bin\/[\w.-]+\.phar)/ )?.[ 1 ];
 			if ( ! phar ) {
 				return;
 			}

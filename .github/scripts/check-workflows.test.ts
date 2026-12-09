@@ -35,9 +35,18 @@ describe( "check", () => {
 		[ "a tag", "actions/checkout@v6" ],
 		[ "a branch", "actions/checkout@main" ],
 		[ "a short sha", "actions/checkout@d23441a # v6.1.0" ],
-		[ "a sha without its version", `actions/checkout@${ SHA }` ],
+		[ "a container image", "docker://alpine:3.20" ],
 	] )( "refuses an action pinned to %s", ( _label, uses ) => {
 		expect( check( { "bad.yml": workflow( { uses } ) }, {} ) ).toEqual( [ expect.stringContaining( "must be pinned" ) ] );
+	} );
+
+	test( "refuses an unpinned action written as a flow mapping", () => {
+		const text = workflow().replace( /- uses: .*/, '- {uses: "actions/checkout@v6"}' );
+		expect( check( { "bad.yml": text }, {} ) ).toEqual( [ expect.stringContaining( "must be pinned" ) ] );
+	} );
+
+	test( "refuses a pinned action without its version comment", () => {
+		expect( check( { "bad.yml": workflow( { uses: `actions/checkout@${ SHA }` } ) }, {} ) ).toEqual( [ expect.stringContaining( "trailing comment" ) ] );
 	} );
 
 	test.each( [
@@ -59,6 +68,8 @@ describe( "check", () => {
 		[ "a check for another file", [ download.replaceAll( "tool", "other" ), verify() ] ],
 		[ "a check without the trailing --", [ download, verify( "" ) ] ],
 		[ "--output and no check", [ "curl --output ./bin/tool.phar https://example.com/tool.phar" ] ],
+		[ "combined short flags and no check", [ "curl -sSLo bin/tool.phar https://example.com/tool.phar" ] ],
+		[ "wget and no check", [ "wget -O bin/tool.phar https://example.com/tool.phar" ] ],
 	] )( "refuses a phar download with %s", ( _label, lines ) => {
 		expect( check( {}, { tool: lines } ) ).toEqual( [ expect.stringContaining( "without a sha256 check" ) ] );
 	} );
