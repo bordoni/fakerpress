@@ -26,9 +26,9 @@ export function check( workflows: Record<string, string>, scripts: Scripts ): st
 		const used = Object.values( workflow.jobs ?? {} ).flatMap( ( job ) => [ job.uses, ...( job.steps ?? [] ).map( ( step ) => step.uses ) ] ).filter( ( uses ) => uses !== undefined ).map( String );
 
 		// The version comment is not part of the parsed value, so it is read from the raw lines: a line
-		// that gives one of those values to a `uses` key must end with it. Other text that happens to
-		// name a pinned action (a comment, a shell command) is left alone.
-		for ( const [ , uses, rest ] of text.matchAll( /^(?!\s*#).*?\buses["']?\s*:\s*["']?([\w.-]+\/[\w./-]+@[0-9a-f]{40})(.*)$/gm ) ) {
+		// that starts with a `uses` key holding one of those values must end with it. Text that only
+		// names a pinned action (a comment, a shell command that prints one) does not start that way.
+		for ( const [ , uses, rest ] of text.matchAll( /^\s*(?:-\s+)?\{?\s*["']?uses["']?\s*:\s*["']?([\w.-]+\/[\w./-]+@[0-9a-f]{40})(.*)$/gm ) ) {
 			if ( used.includes( uses ) && ! /\s# v?\d[\w.-]*\s*$/.test( rest ) ) {
 				errors.push( `${ name }: "${ uses }" needs its version in a trailing comment (# v1.2.3)` );
 			}

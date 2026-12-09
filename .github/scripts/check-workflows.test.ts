@@ -74,8 +74,13 @@ describe( "check", () => {
 	test.each( [
 		[ "names a pinned action", `echo "built with owner/library@${ SHA }"` ],
 		[ "prints a uses line", `echo "uses: owner/library@${ SHA }"` ],
+		[ "prints the uses line of an action the workflow runs", `echo "uses: actions/checkout@${ SHA }"` ],
 	] )( "ignores a shell command that %s", ( _label, run ) => {
 		expect( check( { "ok.yml": workflow( { run: `|\n          ${ run }\n` } ) }, {} ) ).toEqual( [] );
+	} );
+
+	test( "skips the wp-cli script, which no build runs", () => {
+		expect( check( {}, { "wp-cli": [ "test -f ./bin/wp-cli.phar || curl -o bin/wp-cli.phar -L https://example.com/wp-cli.phar", "@php bin/wp-cli.phar" ] } ) ).toEqual( [] );
 	} );
 
 	test( "refuses an empty workflow file", () => {
