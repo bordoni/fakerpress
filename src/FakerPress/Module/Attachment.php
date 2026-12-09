@@ -13,6 +13,7 @@ use WP_Error;
 use FakerPress;
 use FakerPress\Limits;
 use function FakerPress\get;
+use function FakerPress\get_attachment_record_file_names;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -146,10 +147,104 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
+	 * Whether another attachment records the same file as this one.
+	 *
+	 * Each download gets a file of its own, so a file two attachments name was not made for both. The file
+	 * is looked up as a path relative to the uploads folder and as a full path, the two ways WordPress records it.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 *
+	 * @return bool
+	 */
+	protected static function shares_attached_file( int $attachment_id ): bool {
+		global $wpdb;
+
+		$file = get_attached_file( $attachment_id, true );
+
+		if ( ! is_string( $file ) || $file === '' ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Looks a file up by its record, once, right before an attachment is deleted.
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT meta.post_id FROM {$wpdb->postmeta} meta INNER JOIN {$wpdb->posts} posts ON posts.ID = meta.post_id
+				WHERE posts.post_type = 'attachment' AND meta.meta_key = '_wp_attached_file' AND meta.meta_value IN ( %s, %s ) AND meta.post_id <> %d LIMIT 1",
+				$file,
+				_wp_relative_upload_path( $file ),
+				$attachment_id
+			)
+		);
+	}
+
+	/**
+	 * Whether the files an attachment records are the ones its own upload made.
+	 *
+	 * The file records are meta, which older releases let a generator rule write. The attachment's `guid`
+	 * is not: it is set once, to the address of the uploaded file. So the main file has to be that file, in
+	 * that folder, and every other file has to sit next to it under a name WordPress derives from it:
+	 * scaled, rotated or edited versions, sizes, previews and other formats. Any other name is some other file.
+	 *
+	 * An attachment whose `guid` is not the address of its file, because something rewrote one of the two,
+	 * cannot be told apart from one that names someone else's file: its files stay on disk when it is deleted.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param \WP_Post $attachment Attachment.
+	 *
+	 * @return bool
+	 */
+	protected static function has_own_file_names( \WP_Post $attachment ): bool {
+		// What WordPress adds to the name of the main file, and to the names of the files it makes from it.
+		$replaced = '(?:-(?:scaled|rotated|e\d+))*';
+		$derived  = '(?:-(?:scaled|rotated|pdf|e\d+|\d+x\d+|jpe?g|png|gif|webp|avif))*';
+		$file     = _wp_relative_upload_path( (string) get_post_meta( $attachment->ID, '_wp_attached_file', true ) );
+		$stem     = (string) preg_replace( "/{$replaced}$/D", '', pathinfo( $file, PATHINFO_FILENAME ) );
+		$folder   = dirname( $file ) === '.' ? '' : dirname( $file ) . '/';
+		$upload   = rawurldecode( (string) wp_parse_url( $attachment->guid, PHP_URL_PATH ) );
+		$made_in  = trailingslashit( dirname( $upload ) );
+		$uploads  = trailingslashit( rawurldecode( (string) wp_parse_url( wp_get_upload_dir()['baseurl'], PHP_URL_PATH ) ) );
+
+		if ( $stem === '' || $stem !== preg_replace( "/{$replaced}$/D", '', pathinfo( $upload, PATHINFO_FILENAME ) ) ) {
+			return false;
+		}
+
+		// The upload's folder as the address has it. Only when the uploads folder has moved since, its year and month have to do.
+		$moved = ! str_starts_with( $made_in, $uploads ) && preg_match( '#/(\d{4}/\d{2}/)$#D', $made_in, $dated ) && $folder === $dated[1];
+
+		if ( $made_in !== $uploads . $folder && ! $moved ) {
+			return false;
+		}
+
+		$metadata = get_post_meta( $attachment->ID, '_wp_attachment_metadata', true );
+		$metadata = is_array( $metadata ) ? $metadata : [];
+		$backups  = get_attachment_record_file_names( get_post_meta( $attachment->ID, '_wp_attachment_backup_sizes', true ) );
+		$recorded = $metadata['file'] ?? null;
+
+		// WordPress looks for the backups in the folder of the file the metadata names, whatever that value is.
+		if ( ( $backups || array_key_exists( 'file', $metadata ) ) && ( ! is_string( $recorded ) || dirname( _wp_relative_upload_path( $recorded ) ) !== dirname( $file ) ) ) {
+			return false;
+		}
+
+		$names = array_merge( get_attachment_record_file_names( array_diff_key( $metadata, [ 'file' => true ] ) ), $backups );
+
+		foreach ( $names as $name ) {
+			if ( $name !== '' && ( ! is_string( $name ) || ! preg_match( '/^' . preg_quote( $stem, '/' ) . $derived . '\.\w+$/D', $name ) ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Drops the file records of a FakerPress attachment that does not own them, before WordPress deletes it.
 	 *
-	 * That is an attachment with the FakerPress flag whose file meta points outside the uploads folder, or an
-	 * attachment-type post made by the Posts generator, which never had a file. Deleting those would delete
+	 * That is an attachment with the FakerPress flag whose file meta points outside the uploads folder, at a
+	 * file another attachment records too or at files its own upload did not make, or an attachment-type post made
+	 * by the Posts generator, which never had a file. Deleting those would delete
 	 * files they do not own; without the records only the attachment itself goes. When something else has
 	 * already stopped the deletion the attachment stays, and so do its records.
 	 *
@@ -168,7 +263,7 @@ class Attachment extends Abstract_Module {
 		$from_posts_generator = metadata_exists( 'post', $post->ID, Post::META_KEY_MODULE );
 		$flagged              = metadata_exists( 'post', $post->ID, static::get_flag() );
 
-		if ( $from_posts_generator || ( $flagged && ! static::has_contained_files( $post->ID ) ) ) {
+		if ( $from_posts_generator || ( $flagged && ( ! static::has_contained_files( $post->ID ) || static::shares_attached_file( $post->ID ) || ! static::has_own_file_names( $post ) ) ) ) {
 			delete_post_meta( $post->ID, '_wp_attached_file' );
 			delete_post_meta( $post->ID, '_wp_attachment_metadata' );
 			delete_post_meta( $post->ID, '_wp_attachment_backup_sizes' );

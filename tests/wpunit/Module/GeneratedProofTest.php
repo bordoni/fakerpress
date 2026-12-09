@@ -12,11 +12,12 @@ namespace FakerPress\Tests\Module;
 use FakerPress\Admin\Erase_Count;
 use FakerPress\Admin\View\Scramble_View;
 use FakerPress\Admin\View\Settings_View;
+use FakerPress\Exceptions\Meta_Value_Refused;
 use FakerPress\Module\Comment;
 use FakerPress\Module\Post;
 use FakerPress\Module\Term;
 use FakerPress\Module\User;
-use function FakerPress\is_meta_key_allowed;
+use function FakerPress\guard_meta_value;
 use function FakerPress\make;
 
 /**
@@ -287,11 +288,23 @@ class GeneratedProofTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_refuse_the_module_meta_key_in_meta_rules(): void {
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$refused = [ [ Scramble_View::SCRAMBLED_FLAG, 'user' ] ];
+
 		foreach ( [ 'post', 'user', 'term', 'comment' ] as $object_type ) {
-			$this->assertFalse( is_meta_key_allowed( User::META_KEY_MODULE, $object_type ), $object_type );
-			$this->assertFalse( is_meta_key_allowed( '_FakerPress_Module', $object_type ), $object_type );
+			$refused[] = [ User::META_KEY_MODULE, $object_type ];
+			$refused[] = [ '_FakerPress_Module', $object_type ];
+			$refused[] = [ "\u{FF3F}fakerpress_module ", $object_type ];
 		}
 
-		$this->assertFalse( is_meta_key_allowed( Scramble_View::SCRAMBLED_FLAG, 'user' ) );
+		foreach ( $refused as [ $key, $object_type ] ) {
+			try {
+				guard_meta_value( $key, 'posts', $object_type, 1 );
+				$this->fail( "{$key} on a {$object_type} was not refused." );
+			} catch ( Meta_Value_Refused $refusal ) {
+				$this->assertStringContainsString( 'FakerPress', $refusal->getMessage() );
+			}
+		}
 	}
 }

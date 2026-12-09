@@ -94,6 +94,8 @@ class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 			[
 				'post_title'     => 'FakerPress files test',
 				'post_mime_type' => 'text/plain',
+				// As WordPress records an upload: the address of the file it made.
+				'guid'           => $upload['url'],
 			],
 			$upload['file']
 		);

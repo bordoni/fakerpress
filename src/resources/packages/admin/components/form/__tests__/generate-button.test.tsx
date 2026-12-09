@@ -8,6 +8,7 @@ const results: GenerateResult = {
 	generated: 2,
 	failed: 0,
 	errors: [],
+	metaSkipped: [],
 	ids: [ 11, 12 ],
 	links: [],
 	time: 1.234,
@@ -158,6 +159,31 @@ describe( 'GenerateButton', () => {
 		);
 		expect( dialog ).toHaveTextContent(
 			'Could not insert.db_insert_error'
+		);
+	} );
+
+	it( 'says which meta was not saved when every item was generated', () => {
+		render(
+			<GenerateButton
+				{ ...defaultProps }
+				module="post"
+				results={ {
+					...results,
+					metaSkipped: [
+						{
+							key: '_wp_attached_file',
+							message: 'its file path leaves the uploads folder',
+							count: 2,
+						},
+					],
+				} }
+			/>
+		);
+
+		const status = screen.getByRole( 'status' );
+		expect( status ).toHaveAttribute( 'data-status', 'partial' );
+		expect( status ).toHaveTextContent(
+			'The meta "_wp_attached_file" was not saved: its file path leaves the uploads folder'
 		);
 	} );
 

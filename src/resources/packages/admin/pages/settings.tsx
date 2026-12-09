@@ -1,11 +1,18 @@
 import { useState, useCallback } from 'react';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { usePageConfig } from '../hooks/use-page-config';
 import { PageLayout } from '../components/layout/page-layout';
 import { AdminNotice } from '../components/layout/admin-notice';
 import { FormField } from '../components/form/form-field';
 import { Input } from '../components/ui/input';
 import { Button } from '../components/ui/button';
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '../components/ui/select';
 import {
 	Dialog,
 	DialogContent,
@@ -16,9 +23,45 @@ import {
 	DialogTrigger,
 } from '../components/ui/dialog';
 
+/**
+ * Posts fields to this page as a traditional form, which is what the PHP view handles.
+ *
+ * @param fields Field names and values.
+ */
+function postForm( fields: Record< string, string > ) {
+	const form = document.createElement( 'form' );
+	form.method = 'POST';
+	form.style.display = 'none';
+
+	for ( const [ name, value ] of Object.entries( {
+		...fields,
+		_wp_http_referer: window.location.href,
+	} ) ) {
+		const input = document.createElement( 'input' );
+		input.type = 'hidden';
+		input.name = name;
+		input.value = value;
+		form.appendChild( input );
+	}
+
+	document.body.appendChild( form );
+	form.submit();
+}
+
 export default function SettingsPage() {
 	const { data, requestNonce } = usePageConfig();
 	const erasePhrase = ( data.erase_phrase as string ) || 'Let it Go!';
+	const capabilities =
+		( data.generate_capabilities as
+			| { value: string; label: string }[]
+			| undefined ) ?? [];
+	const savedCapability =
+		( data.generate_capability as string ) || 'manage_options';
+	const effectiveCapability =
+		( data.generate_capability_effective as string ) || savedCapability;
+
+	const [ capability, setCapability ] = useState( savedCapability );
+	const [ isSaving, setIsSaving ] = useState( false );
 
 	const [ phrase, setPhrase ] = useState( '' );
 	const [ dialogOpen, setDialogOpen ] = useState( false );
@@ -37,27 +80,12 @@ export default function SettingsPage() {
 		setStatus( null );
 
 		try {
-			// Submit as a traditional form POST to match the PHP handler.
-			const form = document.createElement( 'form' );
-			form.method = 'POST';
-			form.style.display = 'none';
-
-			const addField = ( name: string, value: string ) => {
-				const input = document.createElement( 'input' );
-				input.type = 'hidden';
-				input.name = name;
-				input.value = value;
-				form.appendChild( input );
-			};
-
 			// The PHP handler checks this view's request nonce, not the REST one.
-			addField( '_wpnonce', requestNonce );
-			addField( 'fakerpress[erase_phrase]', phrase );
-			addField( 'fakerpress[actions][delete]', '1' );
-			addField( '_wp_http_referer', window.location.href );
-
-			document.body.appendChild( form );
-			form.submit();
+			postForm( {
+				_wpnonce: requestNonce,
+				'fakerpress[erase_phrase]': phrase,
+				'fakerpress[actions][delete]': '1',
+			} );
 		} catch {
 			setStatus( {
 				type: 'error',
@@ -69,6 +97,15 @@ export default function SettingsPage() {
 			setIsSubmitting( false );
 		}
 	}, [ phrase, requestNonce ] );
+
+	const handleSave = useCallback( () => {
+		setIsSaving( true );
+		postForm( {
+			_wpnonce: requestNonce,
+			'fakerpress[generate_capability]': capability,
+			'fakerpress[actions][save]': '1',
+		} );
+	}, [ capability, requestNonce ] );
 
 	return (
 		<PageLayout title={ __( 'Settings', 'fakerpress' ) }>
@@ -84,6 +121,55 @@ export default function SettingsPage() {
 					onDismiss={ () => setStatus( null ) }
 				/>
 			) }
+
+			<FormField
+				label={ __( 'Who can generate', 'fakerpress' ) }
+				htmlFor="generate_capability"
+				description={
+					effectiveCapability !== savedCapability
+						? sprintf(
+								/* translators: %s: Capability name. */
+								__(
+									'Code on this site overrides this setting: generating currently requires the "%s" capability.',
+									'fakerpress'
+								),
+								effectiveCapability
+						  )
+						: __(
+								'Users need this capability to open the generators and use the REST API, on top of what each generator asks for. Whoever can generate can write any meta on what they generate and look up any post with the wp_query meta type, so only pick roles you trust.',
+								'fakerpress'
+						  )
+				}
+			>
+				<div className="fp:flex fp:flex-wrap fp:items-center fp:gap-2">
+					<Select
+						value={ capability }
+						onValueChange={ setCapability }
+					>
+						<SelectTrigger id="generate_capability">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{ capabilities.map( ( option ) => (
+								<SelectItem
+									key={ option.value }
+									value={ option.value }
+								>
+									{ option.label } ({ option.value })
+								</SelectItem>
+							) ) }
+						</SelectContent>
+					</Select>
+					<Button
+						onClick={ handleSave }
+						disabled={ isSaving || capability === savedCapability }
+					>
+						{ isSaving
+							? __( 'Saving…', 'fakerpress' )
+							: __( 'Save', 'fakerpress' ) }
+					</Button>
+				</div>
+			</FormField>
 
 			<FormField
 				label={ __( 'Erase faked data', 'fakerpress' ) }

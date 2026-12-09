@@ -17,7 +17,7 @@ use WP_Error;
 
 use FakerPress\Limits;
 use function FakerPress\get_available_locales;
-use function FakerPress\is_meta_key_allowed;
+use function FakerPress\get_generate_capability;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -115,7 +115,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * have the endpoint's capability and the one get_access_capability() returns.
 	 *
 	 * @since 0.9.0
-	 * @since 0.11.1 Also requires the access capability, `manage_options` unless filtered.
+	 * @since 0.11.1 Also requires the access capability: the FakerPress setting, `manage_options` by default.
 	 *
 	 * @param WP_REST_Request $request The current request. Not used by the default check.
 	 *
@@ -139,25 +139,17 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	/**
 	 * Get the capability every endpoint that requires a permission asks for, on top of its own.
 	 *
-	 * The FakerPress admin pages only open for administrators, so the REST API behind them asks for the
-	 * same. A site that lets other roles generate can lower it: each endpoint's own capability still
-	 * applies, the meta key rules too, and the posts and attachments endpoints check the post types,
-	 * authors and parents a request asks for against the user.
+	 * It is the one get_generate_capability() returns, which the FakerPress admin pages ask for too. A site
+	 * that lets other roles generate can lower it: each endpoint's own capability still applies, and the
+	 * posts and attachments endpoints check the post types, authors and parents a request asks for
+	 * against the user.
 	 *
 	 * @since 0.11.1
 	 *
 	 * @return string
 	 */
 	public function get_access_capability(): string {
-		/**
-		 * Filters the capability every FakerPress REST endpoint that requires a permission asks for, on top of its own.
-		 *
-		 * @since 0.11.1
-		 *
-		 * @param string            $capability The capability, `manage_options` by default.
-		 * @param Abstract_Endpoint $endpoint   The endpoint being accessed.
-		 */
-		return (string) apply_filters( 'fakerpress.rest.access_capability', 'manage_options', $this );
+		return get_generate_capability( $this );
 	}
 
 	/**
@@ -169,7 +161,6 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * @since 0.9.0
 	 * @since 0.11.0 Validates with rest_validate_value_from_schema() and reports errors per field.
 	 * @since 0.11.0 Reads required params from the schema's `required` list.
-	 * @since 0.11.1 Checks the `meta` rules with validate_meta_rules().
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
@@ -196,10 +187,6 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 			}
 
 			$valid = rest_validate_value_from_schema( $value, $schema, $param );
-
-			if ( $param === 'meta' && ! is_wp_error( $valid ) ) {
-				$valid = $this->validate_meta_rules( $value );
-			}
 
 			if ( is_wp_error( $valid ) ) {
 				$errors[ $param ] = $valid->get_error_message();
@@ -632,6 +619,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 			'maxLength' => Limits::TEMPLATE_LENGTH,
 		];
 		$plain = [ 'type' => [ 'string', 'integer', 'number', 'boolean', 'null' ] ];
+		$any   = [ 'type' => [ 'string', 'integer', 'number', 'boolean', 'array', 'object', 'null' ] ];
 		$range = [
 			'type'                 => [ 'integer', 'string', 'array', 'object', 'null' ],
 			'items'                => $plain,
@@ -646,18 +634,17 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 					'pattern'     => '^[a-z0-9_]*$',
 				],
 				'name'      => [
-					'description' => __( 'Meta key to save the value under. Keys WordPress manages itself are refused, and so are protected keys the current user cannot write.', 'fakerpress' ),
+					'description' => __( 'Meta key to save the value under. Any key works; values for attachment file records, user roles and sessions, and HTML are checked before they are saved.', 'fakerpress' ),
 					'type'        => 'string',
 					'maxLength'   => 255,
 				],
 				'weight'    => [
-					'description' => __( 'Percentage of items that get a value.', 'fakerpress' ),
+					'description' => __( 'Percentage of items that get a value. Anything above 100 counts as 100.', 'fakerpress' ),
 					'type'        => 'number',
 					'minimum'     => 0,
-					'maximum'     => 100,
 				],
-				'value'     => $plain,
-				'default'   => $plain,
+				'value'     => $any,
+				'default'   => $any,
 				'template'  => $short,
 				'elements'  => $text,
 				'separator' => $short,
@@ -690,48 +677,6 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 				'maxProperties'        => Limits::META_RULES,
 			],
 		];
-	}
-
-	/**
-	 * Check a set of meta rules: their keys against is_meta_key_allowed(), and who may use the `wp_query` type.
-	 *
-	 * Runs before anything is generated, so there is no object yet for WordPress to check a protected key
-	 * against: those are refused here unless the user is an administrator or a filter allows the key.
-	 *
-	 * @since 0.11.1
-	 *
-	 * @param mixed $rules The `meta` request value, already valid against its schema.
-	 *
-	 * @return true|WP_Error True, or an error naming the first rule that may not be generated.
-	 */
-	protected function validate_meta_rules( mixed $rules ): bool|WP_Error {
-		foreach ( (array) $rules as $rule ) {
-			$name = is_array( $rule ) ? (string) ( $rule['name'] ?? '' ) : '';
-
-			// A rule with no type or no name is skipped when generating, so there is nothing to refuse.
-			if ( $name === '' || ( $rule['type'] ?? '' ) === '' ) {
-				continue;
-			}
-
-			if ( $rule['type'] === 'wp_query' && ! current_user_can( 'manage_options' ) ) {
-				return new WP_Error( 'rest_invalid_param', __( 'The wp_query meta type is for administrators only.', 'fakerpress' ) );
-			}
-
-			if ( is_meta_key_allowed( $name, $this->get_meta_type() ) ) {
-				continue;
-			}
-
-			return new WP_Error(
-				'rest_invalid_param',
-				sprintf(
-					/* translators: %s: meta key */
-					__( 'The meta key "%s" cannot be generated: it is not a plain text key, it is managed by WordPress, or it is a protected key your user cannot write.', 'fakerpress' ),
-					$name
-				)
-			);
-		}
-
-		return true;
 	}
 
 	/**

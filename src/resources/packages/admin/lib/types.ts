@@ -49,6 +49,15 @@ export interface GenerateItemError {
 }
 
 /**
+ * A meta key whose generated values were not saved, as the generate endpoints report it.
+ */
+export interface GenerateMetaSkipped {
+	key: string;
+	message: string;
+	count: number;
+}
+
+/**
  * One request/response round trip of a generate run.
  */
 export interface GenerateBatch {
@@ -65,6 +74,7 @@ export interface GenerateResult {
 	generated: number;
 	failed: number;
 	errors: GenerateItemError[];
+	metaSkipped: GenerateMetaSkipped[];
 	ids: number[];
 	links: ( string | number )[];
 	time: number;
@@ -94,6 +104,7 @@ export interface GenerateResponse {
 	generated: number;
 	failed?: number;
 	errors?: GenerateItemError[];
+	meta_skipped?: GenerateMetaSkipped[];
 	ids: number[];
 	links: ( string | number )[] | Record< number, string | number >;
 	time: number;

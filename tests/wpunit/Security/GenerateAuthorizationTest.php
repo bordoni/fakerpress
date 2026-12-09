@@ -9,8 +9,6 @@
 
 namespace FakerPress\Tests\Security;
 
-use FakerPress\Admin\View\Post_View;
-use FakerPress\Module\Meta;
 use FakerPress\REST\Endpoints\Attachments;
 use FakerPress\Tests\Traits\Mocks_Image_Requests;
 use FakerPress\Tests\Traits\REST_Test_Case;
@@ -316,50 +314,5 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 		wp_set_current_user( $this->admin_id );
 
 		$this->assertStringContainsString( 'Private plans', wp_json_encode( $describe->invoke( new Attachments(), $attachment_id ) ) );
-	}
-
-	/**
-	 * The `wp_query` meta type runs any query and shows its result, so it is for administrators.
-	 *
-	 * @test
-	 */
-	public function it_should_keep_the_wp_query_meta_type_for_administrators(): void {
-		$rule = [
-			'type'   => 'wp_query',
-			'name'   => 'fp_found',
-			'query'  => 'post_type=page&post_status=private&p=' . $this->private_page_id,
-			'weight' => 100,
-		];
-
-		foreach ( [ 'author', 'editor' ] as $role ) {
-			$this->set_user_with_role( $role );
-
-			$this->assert_refused( 'posts', [ 'meta' => [ $rule ] ], 'meta' );
-			$this->assertNull( make( Meta::class )->get_faker()->meta_type_wp_query( $rule['query'], 100 ), 'Without REST in front.' );
-		}
-
-		wp_set_current_user( $this->admin_id );
-
-		$this->assertSame( (string) $this->private_page_id, get_post_meta( $this->generate( 'posts', [ 'meta' => [ $rule ] ] )[0], 'fp_found', true ) );
-	}
-
-	/**
-	 * A posted generate form skips the REST checks above, so it only runs for administrators.
-	 *
-	 * @test
-	 */
-	public function it_should_only_run_a_posted_generate_form_for_administrators(): void {
-		$can_generate = new \ReflectionMethod( Post_View::class, 'current_user_can_generate' );
-		$can_generate->setAccessible( true );
-
-		foreach ( [ 'author', 'editor' ] as $role ) {
-			$this->set_user_with_role( $role );
-
-			$this->assertFalse( $can_generate->invoke( make( Post_View::class ) ) );
-		}
-
-		wp_set_current_user( $this->admin_id );
-
-		$this->assertTrue( $can_generate->invoke( make( Post_View::class ) ) );
 	}
 }

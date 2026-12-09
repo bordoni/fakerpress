@@ -62,6 +62,47 @@ describe( 'useGenerateModule', () => {
 		);
 	} );
 
+	it( 'adds up the meta that was not saved across batches', async () => {
+		const skipped = ( key: string, count: number ) => ( {
+			key,
+			message: 'its file path leaves the uploads folder',
+			count,
+		} );
+		mockApiFetch
+			.mockResolvedValueOnce( {
+				generated: 2,
+				ids: [ 1, 2 ],
+				links: [],
+				time: 0.5,
+				is_capped: true,
+				total: 3,
+				meta_skipped: [ skipped( '_wp_attached_file', 2 ) ],
+			} )
+			.mockResolvedValueOnce( {
+				generated: 1,
+				ids: [ 3 ],
+				links: [],
+				time: 0.5,
+				is_capped: false,
+				total: 3,
+				meta_skipped: [
+					skipped( '_wp_attached_file', 1 ),
+					skipped( '_wp_attachment_metadata', 1 ),
+				],
+			} );
+
+		const { result } = renderHook( () => useGenerateModule( 'posts' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 3 } );
+		} );
+
+		expect( result.current.results?.metaSkipped ).toEqual( [
+			skipped( '_wp_attached_file', 3 ),
+			skipped( '_wp_attachment_metadata', 1 ),
+		] );
+	} );
+
 	it( 'sets error on failure', async () => {
 		mockApiFetch.mockRejectedValueOnce( new Error( 'Server error' ) );
 

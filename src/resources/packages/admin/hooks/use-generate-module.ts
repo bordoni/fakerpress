@@ -4,6 +4,7 @@ import type {
 	GenerateBatch,
 	GenerateError,
 	GenerateItemError,
+	GenerateMetaSkipped,
 	GenerateResponse,
 	GenerateResult,
 	GeneratedItem,
@@ -95,6 +96,7 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 			const allLinks: ( string | number )[] = [];
 			const allItems: GeneratedItem[] = [];
 			const allErrors: GenerateItemError[] = [];
+			const metaSkipped = new Map< string, GenerateMetaSkipped >();
 			const batches: GenerateBatch[] = [];
 			let listUrl: string | null = null;
 			let totalGenerated = 0;
@@ -130,6 +132,13 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					totalGenerated += response.generated ?? 0;
 					totalFailed += response.failed ?? 0;
 					allErrors.push( ...( response.errors ?? [] ) );
+					for ( const skipped of response.meta_skipped ?? [] ) {
+						const seen = metaSkipped.get( skipped.key );
+						metaSkipped.set( skipped.key, {
+							...skipped,
+							count: skipped.count + ( seen?.count ?? 0 ),
+						} );
+					}
 					totalTime += response.time ?? 0;
 					allIds.push( ...( response.ids ?? [] ) );
 					// Links arrive as a list; older responses keyed them by index, which made batches overwrite each other.
@@ -168,6 +177,7 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					generated: totalGenerated,
 					failed: totalFailed,
 					errors: allErrors,
+					metaSkipped: [ ...metaSkipped.values() ],
 					ids: allIds,
 					links: allLinks,
 					time: totalTime,
