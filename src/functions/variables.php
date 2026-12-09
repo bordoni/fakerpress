@@ -159,7 +159,7 @@ function get_request_var( $indexes, $default = null ) { // phpcs:ignore Universa
  * Use it for the values that say which admin page is open (`page`, `view`): WordPress checks
  * page access against the query string, so a value sent in a request body must not count.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @param string $index    Name of the query variable.
  * @param mixed  $fallback Value returned when the variable is not set.

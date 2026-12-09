@@ -67,7 +67,7 @@ final class Lorem_Text extends Lorem {
 	/**
 	 * Whether a text is one or more of Faker's words and nothing else, like the names `WP_Term::name()` makes.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $text Text to check, such as a term name.
 	 *

@@ -190,7 +190,7 @@ class Terms extends Abstract_Endpoint {
 	/**
 	 * Says why the terms generator cannot use a taxonomy for the current user.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $taxonomy Taxonomy name.
 	 *
@@ -221,7 +221,7 @@ class Terms extends Abstract_Endpoint {
 	 * Generate fake terms.
 	 *
 	 * @since 0.9.0
-	 * @since 0.11.1 Leaves out the taxonomies the user cannot use, and says so under `warnings`.
+	 * @since 0.12.0 Leaves out the taxonomies the user cannot use, and says so under `warnings`.
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *

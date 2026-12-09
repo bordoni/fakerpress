@@ -51,7 +51,7 @@ class PageConfigTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * The picker offers the post types the generator creates: pages and posts, never attachments.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */

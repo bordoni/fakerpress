@@ -2,7 +2,7 @@
 /**
  * Tests for what a generate request leaves out, and how the response says so.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Tests\REST
  */
@@ -21,7 +21,7 @@ use function FakerPress\make;
  * Every generator leaves out what the user cannot use, generates the rest and lists what it left out
  * under `warnings`. Only a request with nothing left is refused, with the same list.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 class WarningsTest extends \Codeception\TestCase\WPTestCase {
 	use REST_Test_Case;
@@ -37,7 +37,7 @@ class WarningsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Set up each test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -76,7 +76,7 @@ class WarningsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Tear down each test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	public function tear_down(): void {
 		unregister_post_type( 'fp_locked' );
@@ -90,7 +90,7 @@ class WarningsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Makes the current user an author on a site that lets every role generate.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return int The author's user ID.
 	 */
@@ -103,7 +103,7 @@ class WarningsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Dispatches a generate request and returns the response body.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $module The endpoint module.
 	 * @param array  $body   Request body.
@@ -122,7 +122,7 @@ class WarningsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Asserts the warnings of a response, each with its field and value.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param array<int, array{string, string, int|string}> $expected Code, field and value of each warning, in order.
 	 * @param array[]                                       $warnings The `warnings` of a response.
@@ -307,7 +307,7 @@ class WarningsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Attachments: an author named in both author fields is left out once.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -329,7 +329,7 @@ class WarningsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Attachments: several usable parents are all picked from, as before.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */

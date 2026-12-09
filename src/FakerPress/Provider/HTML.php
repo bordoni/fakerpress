@@ -119,7 +119,7 @@ class HTML extends Base {
 	 * Headings never follow each other or close the content, lists are not repeated within two
 	 * elements, and a `<!--more-->` tag is added once around the middle when `elements` allows it.
 	 *
-	 * @since 0.11.1 Only uses the element names listed in `HTML::$sets`, and returns an empty list when none is left.
+	 * @since 0.12.0 Only uses the element names listed in `HTML::$sets`, and returns an empty list when none is left.
 	 *
 	 * @param array $args {
 	 *     Optional. Generation arguments.

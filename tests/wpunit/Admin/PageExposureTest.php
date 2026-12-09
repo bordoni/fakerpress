@@ -2,7 +2,7 @@
 /**
  * Tests for which requests count as a FakerPress admin page, and for the legacy markup helpers.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Tests\Admin
  */
@@ -23,7 +23,7 @@ use function FakerPress\make;
  * Only the query string says which admin page is open, the value WordPress checks page access against,
  * and the page configuration is only printed for a user who can use the view.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 class PageExposureTest extends \Codeception\TestCase\WPTestCase {
 
@@ -71,7 +71,7 @@ class PageExposureTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Sets the request up as one role opening a view, with the values in the query string or in the body.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $role   Role of the current user.
 	 * @param string $view   View slug.
@@ -95,7 +95,7 @@ class PageExposureTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Registers the React bundle the way a FakerPress page does, and returns the configuration printed for a view.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $view View slug.
 	 *

@@ -58,7 +58,7 @@ class Post extends Abstract_Module {
 	 * An attachment is a record of a file in the uploads folder, so only the Attachment module, which
 	 * downloads that file, creates them.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return string[] Post type names.
 	 */
@@ -69,7 +69,7 @@ class Post extends Abstract_Module {
 	/**
 	 * Gets the post types the current user may generate: the allowed ones they can create and publish.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return string[] Post type names.
 	 */

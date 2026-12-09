@@ -88,7 +88,7 @@ trait Handles_Batching {
 	/**
 	 * Meta values the last batch generated but did not save, one entry per meta key.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @var array<string,array{key:string,message:string,count:int}>
 	 */
@@ -101,7 +101,7 @@ trait Handles_Batching {
 	 * thrown while generating becomes a WP_Error here, so the module keeps throwing for other callers.
 	 *
 	 * @since 0.11.0
-	 * @since 0.11.1 Collects the meta values that were not saved, for build_batched_response_data().
+	 * @since 0.12.0 Collects the meta values that were not saved, for build_batched_response_data().
 	 *
 	 * @param \FakerPress\Module\Abstract_Module $module   The module to run.
 	 * @param int                                $quantity How many items to generate in this batch.
@@ -118,7 +118,7 @@ trait Handles_Batching {
 		/**
 		 * Fires before a batch is generated through the REST API.
 		 *
-		 * @since 0.11.1
+		 * @since 0.12.0
 		 *
 		 * @param \FakerPress\Module\Abstract_Module $module   The module about to run.
 		 * @param int                                $quantity How many items the batch generates.
@@ -200,7 +200,7 @@ trait Handles_Batching {
 	 * @since 0.9.0
 	 * @since 0.10.0 Adds `items` and `list_url` when the item type is given.
 	 * @since 0.11.0 Adds `failed` and `errors` for the items that failed to save.
-	 * @since 0.11.1 Adds `meta_skipped` for the meta values that were not saved.
+	 * @since 0.12.0 Adds `meta_skipped` for the meta values that were not saved.
 	 *
 	 * @param array       $results         The generation results.
 	 * @param array       $batch_info      Batching information from calculate_batched_quantity.
@@ -210,7 +210,7 @@ trait Handles_Batching {
 	 * @param array[]     $errors          Failed items from get_batched_errors().
 	 * @param array[]     $warnings        What the request asked for and was left out, from Warnings::get().
 	 *
-	 * @since 0.11.1 Adds `warnings`.
+	 * @since 0.12.0 Adds `warnings`.
 	 *
 	 * @return array
 	 */
@@ -246,7 +246,7 @@ trait Handles_Batching {
 	 *
 	 * @since 0.9.0
 	 * @since 0.11.0 Adds how many items failed and why.
-	 * @since 0.11.1 Adds which meta values were not saved and why.
+	 * @since 0.12.0 Adds which meta values were not saved and why.
 	 *
 	 * @param int     $generated_count Number of items generated in this batch.
 	 * @param string  $item_type       Type of items (posts, users, etc.).
@@ -254,7 +254,7 @@ trait Handles_Batching {
 	 * @param array[] $errors          Failed items from get_batched_errors().
 	 * @param array[] $warnings        What the request asked for and was left out, from Warnings::get().
 	 *
-	 * @since 0.11.1 Adds how many values of the request were left out.
+	 * @since 0.12.0 Adds how many values of the request were left out.
 	 *
 	 * @return string
 	 */

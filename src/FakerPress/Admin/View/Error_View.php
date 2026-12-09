@@ -53,7 +53,7 @@ class Error_View extends Abstract_View {
 	 * The error view is current for its own slug and for any FakerPress view that does not exist.
 	 *
 	 * @since 0.11.0
-	 * @since 0.11.1 Only reads `page` and `view` from the query string.
+	 * @since 0.12.0 Only reads `page` and `view` from the query string.
 	 *
 	 * @return bool
 	 */

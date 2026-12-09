@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * The message is the reason, written to follow "... was not saved: ".
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Exceptions
  */

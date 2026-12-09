@@ -431,7 +431,7 @@ class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A failed comment reports a general message, not what the database said.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */

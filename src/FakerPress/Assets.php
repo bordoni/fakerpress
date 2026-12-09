@@ -23,7 +23,7 @@ class Assets extends Service_Provider {
 	/**
 	 * Registers the admin styles, and hooks the React bundle into `admin_enqueue_scripts`.
 	 *
-	 * @since 0.11.1 The legacy field and generator assets (Select2, qs, `fields.js`, `module.js` and their styles) are gone.
+	 * @since 0.12.0 The legacy field and generator assets (Select2, qs, `fields.js`, `module.js` and their styles) are gone.
 	 *
 	 * @return void
 	 */
@@ -64,7 +64,7 @@ class Assets extends Service_Provider {
 	 * the dependency list and version hash.
 	 *
 	 * @since 0.9.0
-	 * @since 0.11.1 Only loads the bundle for a user with the capability of the view that is open.
+	 * @since 0.12.0 Only loads the bundle for a user with the capability of the view that is open.
 	 *
 	 * @return void
 	 */

@@ -2,7 +2,7 @@
 /**
  * Tests for how erase tells generated users, comments and terms from the ones people made.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Tests\Module
  */
@@ -26,7 +26,7 @@ use function FakerPress\make;
  * The flag (or the term list) alone never gets a user, comment or term erased: the item also has the
  * protected module meta FakerPress writes, or it still looks the way older releases generated it.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 class GeneratedProofTest extends \Codeception\TestCase\WPTestCase {
 

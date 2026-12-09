@@ -75,7 +75,7 @@ class Comments extends Abstract_Endpoint {
 	/**
 	 * Says why the comments generator cannot comment on the posts of a post type.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $post_type Post type name.
 	 *
@@ -110,7 +110,7 @@ class Comments extends Abstract_Endpoint {
 	 * Generate fake comments.
 	 *
 	 * @since 0.9.0
-	 * @since 0.11.1 Leaves out the post types that cannot be used, and says so under `warnings`.
+	 * @since 0.12.0 Leaves out the post types that cannot be used, and says so under `warnings`.
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *

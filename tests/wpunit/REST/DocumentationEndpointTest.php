@@ -57,7 +57,7 @@ class DocumentationEndpointTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Verify that the specification, which lists the plugin version and what the site registers, is for administrators.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */

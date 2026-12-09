@@ -11,7 +11,7 @@ use function FakerPress\make;
  * Tests that the retired field and generator assets are gone, and what replaced them still loads.
  *
  * @since 0.11.0
- * @since 0.11.1 The legacy assets were removed instead of being kept behind a filter.
+ * @since 0.12.0 The legacy assets were removed instead of being kept behind a filter.
  */
 class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 
@@ -96,7 +96,7 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Verify the legacy handles and their files are gone, whatever the old opt-in filter says.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */

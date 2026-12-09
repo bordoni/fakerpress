@@ -78,7 +78,7 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Verify a posted generator form, nonce and all, no longer generates anything: only the REST API does.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 * @dataProvider legacy_view_provider

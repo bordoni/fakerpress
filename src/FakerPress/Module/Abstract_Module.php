@@ -30,7 +30,7 @@ abstract class Abstract_Module implements Interface_Module {
 	 * an item was generated, see each module's `is_generated()`.
 	 *
 	 * @since 0.11.0
-	 * @since 0.11.1 Declared here, and also saved on users, comments and terms.
+	 * @since 0.12.0 Declared here, and also saved on users, comments and terms.
 	 *
 	 * @var string
 	 */

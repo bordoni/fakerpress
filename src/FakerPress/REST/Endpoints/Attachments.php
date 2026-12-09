@@ -75,7 +75,7 @@ class Attachments extends Abstract_Endpoint {
 	 * Generate fake attachments.
 	 *
 	 * @since 0.9.0
-	 * @since 0.11.1 Leaves out the authors and parents the user cannot use, and says so under `warnings`.
+	 * @since 0.12.0 Leaves out the authors and parents the user cannot use, and says so under `warnings`.
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *

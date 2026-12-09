@@ -27,7 +27,7 @@ class Plugin {
 	 *
 	 * @var string
 	 */
-	public const VERSION = '0.11.1';
+	public const VERSION = '0.12.0';
 
 	/**
 	 * @since 0.6.0

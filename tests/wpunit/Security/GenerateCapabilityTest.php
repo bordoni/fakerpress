@@ -2,7 +2,7 @@
 /**
  * Tests for the capability required to generate.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Tests\Security
  */
@@ -29,7 +29,7 @@ use const FakerPress\GENERATE_CAPABILITY_OPTION;
  * The capability is a FakerPress setting, `manage_options` by default, that a filter can override. The REST
  * endpoints, the admin pages and their menu, the legacy posted forms and the `wp_query` meta type all ask for it.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 	use REST_Test_Case;
@@ -45,7 +45,7 @@ class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Set up each test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -66,7 +66,7 @@ class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Clean up after each test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	public function tear_down(): void {
 		$_GET     = $this->saved['get'];
@@ -85,7 +85,7 @@ class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Asks the posts endpoint for one post written by the current user.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return int The response status.
 	 */
@@ -104,7 +104,7 @@ class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Whether the current user may run a posted legacy generate form for posts.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return bool
 	 */
@@ -118,7 +118,7 @@ class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Posts the Settings form that saves the capability, as the React page sends it.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param mixed $capability The capability to save.
 	 */

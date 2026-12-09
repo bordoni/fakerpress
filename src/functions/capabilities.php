@@ -14,14 +14,14 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Name of the option that stores the capability required to generate.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 const GENERATE_CAPABILITY_OPTION = 'fakerpress_generate_capability';
 
 /**
  * Whether a string names a capability one of the site's roles has.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @param mixed $capability Value to check.
  *
@@ -48,7 +48,7 @@ function is_role_capability( mixed $capability ): bool {
  * `fakerpress.rest.access_capability` filter. The generate REST endpoints, the `wp_query` meta type and
  * the FakerPress admin pages that generate all ask for it.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @param Interface_Endpoint|null $endpoint The REST endpoint being accessed or the one a page posts to, null anywhere else.
  *
@@ -68,7 +68,7 @@ function get_generate_capability( ?Interface_Endpoint $endpoint = null ): string
 	 * Whoever has it can fill the site with content and write any meta key on what they generate, so
 	 * lower it only to roles you trust with that.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string                  $capability The capability from the FakerPress setting, `manage_options` by default.
 	 * @param Interface_Endpoint|null $endpoint   The REST endpoint being accessed or the one a page posts to, null anywhere else.

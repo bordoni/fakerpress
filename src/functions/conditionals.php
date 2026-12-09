@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * Nobody receives mail there (RFC 2606), so an account or comment that people use does not keep such an address.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @param string $email Email address.
  *

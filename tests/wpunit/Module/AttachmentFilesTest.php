@@ -2,7 +2,7 @@
 /**
  * Tests for the files WordPress deletes with a FakerPress attachment.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Tests\Module
  */
@@ -21,7 +21,7 @@ use function FakerPress\make;
  *
  * An attachment whose file records were changed must not take other files with it when it is deleted.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 	use Mocks_Image_Requests;
@@ -63,7 +63,7 @@ class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Writes a file and remembers it for cleanup.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $path Absolute path.
 	 *
@@ -80,7 +80,7 @@ class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Uploads a file into the media library.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param bool $generated Whether to mark it the way the Attachment module marks what it generates.
 	 *
@@ -111,7 +111,7 @@ class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Points an attachment's file records at the folder above uploads and a file in it.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param int $id Attachment ID.
 	 *

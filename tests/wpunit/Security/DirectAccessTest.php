@@ -2,7 +2,7 @@
 /**
  * Tests that the plugin's PHP files refuse to run outside WordPress.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Tests\Security
  */
@@ -14,7 +14,7 @@ use FakerPress\Plugin;
 /**
  * Class DirectAccessTest
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 class DirectAccessTest extends \Codeception\TestCase\WPTestCase {
 

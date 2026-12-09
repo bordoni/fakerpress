@@ -2,7 +2,7 @@
 /**
  * Tests for where terms and comments may be generated, and the markup generated content keeps.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Tests\Security
  */
@@ -25,7 +25,7 @@ use function FakerPress\make;
  * Terms only go in public taxonomies the user manages, comments only on public post types that take
  * comments, and generated HTML only uses the tags the HTML provider knows.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 	use REST_Test_Case;
@@ -33,7 +33,7 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Set up each test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -63,7 +63,7 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Tear down each test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	public function tear_down(): void {
 		unregister_taxonomy( 'fp_internal' );
@@ -78,7 +78,7 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Dispatches a generate request.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $module The endpoint module.
 	 * @param array  $body   Request body.
@@ -92,7 +92,7 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Generates and returns the IDs.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $module The endpoint module.
 	 * @param array  $body   Request body.
@@ -110,7 +110,7 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Counts every term of every registered taxonomy.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return int
 	 */
@@ -121,7 +121,7 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Takes `unfiltered_html` away, as on a network site or with DISALLOW_UNFILTERED_HTML.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string[] $caps Primitive capabilities the user needs.
 	 * @param string   $cap  Capability being checked.
@@ -135,7 +135,7 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Makes the current user an administrator without `unfiltered_html`.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	private function set_admin_without_unfiltered_html(): void {
 		add_filter( 'map_meta_cap', [ $this, 'deny_unfiltered_html' ], 10, 2 );

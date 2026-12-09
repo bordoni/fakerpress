@@ -58,7 +58,7 @@ class WP_Meta extends Base {
 	 * Empty values in the range are ignored, and the result is never below the first non-empty value.
 	 *
 	 * @since 0.1.0
-	 * @since 0.11.1 Reads every value as a whole number and always returns one; `$max` caps the result.
+	 * @since 0.12.0 Reads every value as a whole number and always returns one; `$max` caps the result.
 	 *
 	 * @param string[]|int[]|int|string $qty      Range of numbers or a single number.
 	 * @param array|null                $elements Elements the quantity is picked from; caps the result at their count.
@@ -86,7 +86,7 @@ class WP_Meta extends Base {
 	/**
 	 * Turns a separator typed in the admin into the real string, so `\n`, `\r` and `\t` become line breaks and tabs.
 	 *
-	 * @since 0.11.1 Reads the first Limits::TEMPLATE_LENGTH characters only: a separator is repeated once per item.
+	 * @since 0.12.0 Reads the first Limits::TEMPLATE_LENGTH characters only: a separator is repeated once per item.
 	 *
 	 * @param string $separator Separator as typed.
 	 *
@@ -243,7 +243,7 @@ class WP_Meta extends Base {
 	 * The query runs as written, private posts and meta conditions included, and its result is shown to
 	 * whoever generates. So it only runs for users with the capability get_generate_capability() returns.
 	 *
-	 * @since 0.11.1 Returns null for users without the generate capability.
+	 * @since 0.12.0 Returns null for users without the generate capability.
 	 *
 	 * @param array|string $query  WP_Query arguments, as an array or a query string.
 	 * @param int          $weight Percentage of calls that return a value.
@@ -359,7 +359,7 @@ class WP_Meta extends Base {
 	/**
 	 * Generates a string that matches a regular expression.
 	 *
-	 * @since 0.11.1 Quantifiers repeat at most Limits::QUANTIFIER times, Limits::GROUP_QUANTIFIER on a group. A template over Limits::TEMPLATE_LENGTH characters, or
+	 * @since 0.12.0 Quantifiers repeat at most Limits::QUANTIFIER times, Limits::GROUP_QUANTIFIER on a group. A template over Limits::TEMPLATE_LENGTH characters, or
 	 *               with an opening brace that is not a `{n}` or `{n,m}` quantifier, or with a quantifier right after
 	 *               another one, gives no value.
 	 *
@@ -609,7 +609,7 @@ class WP_Meta extends Base {
 	 * An invalid start falls back to the start of today, an invalid end to now, and an end
 	 * without a time is pushed to the end of that day.
 	 *
-	 * @since 0.11.1 Reads the first Limits::TEMPLATE_LENGTH characters of the format only.
+	 * @since 0.12.0 Reads the first Limits::TEMPLATE_LENGTH characters of the format only.
 	 *
 	 * @param array  $interval Date strings under `min` and `max`.
 	 * @param string $format   PHP date format for the result.

@@ -71,7 +71,7 @@ class Term extends Abstract_Module {
 	/**
 	 * Whether FakerPress generated a term, which being on the list alone does not prove.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param \WP_Term $term   Term to check.
 	 * @param array    $listed The listed term IDs grouped by taxonomy, as returned by `fetch()`.
@@ -85,7 +85,7 @@ class Term extends Abstract_Module {
 
 		$listed = array_map( 'intval', (array) ( $listed[ $term->taxonomy ] ?? [] ) );
 
-		// Terms generated before 0.11.1 have no term meta, but they are on the list and their name is Faker's Latin words.
+		// Terms generated before 0.12.0 have no term meta, but they are on the list and their name is Faker's Latin words.
 		return in_array( $term->term_id, $listed, true ) && Lorem_Text::matches_words( $term->name );
 	}
 
@@ -96,7 +96,7 @@ class Term extends Abstract_Module {
 	 * Terms that could not be deleted, or that FakerPress did not generate (see `is_generated()`), stay on it.
 	 *
 	 * @since 0.11.0 Skips terms that no longer exist instead of reporting them as failed, and keeps the ones that failed on the list.
-	 * @since 0.11.1 Keeps listed terms FakerPress did not generate.
+	 * @since 0.12.0 Keeps listed terms FakerPress did not generate.
 	 *
 	 * @param array $items Term IDs grouped by taxonomy, as returned by `fetch()`.
 	 *
@@ -193,7 +193,7 @@ class Term extends Abstract_Module {
 	/**
 	 * Gets the taxonomies the generator may create terms in: the public ones whose terms the current user can manage.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return string[] Taxonomy names.
 	 */
@@ -217,7 +217,7 @@ class Term extends Abstract_Module {
 	 * @param array $request  The request data.
 	 *
 	 * @since 0.11.0 Terms that fail to save are left out and their errors kept, see `get_errors()`.
-	 * @since 0.11.1 Only uses the taxonomies from get_allowed_taxonomies().
+	 * @since 0.12.0 Only uses the taxonomies from get_allowed_taxonomies().
 	 *
 	 * @return array|WP_Error IDs of the created terms, or a WP_Error when the quantity is below one or no taxonomy is allowed.
 	 */

@@ -790,7 +790,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Every size argument, as [ module, param ].
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return array<string, array{0: string, 1: string}>
 	 */
@@ -807,7 +807,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A size above Limits::SIZE is a 400 that names the field, in each shape a size can be sent in.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 * @dataProvider size_args_provider
@@ -847,7 +847,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A size up to Limits::SIZE generates, in each shape the admin screens and API clients send.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 * @dataProvider size_args_provider
@@ -883,7 +883,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A size of exactly Limits::SIZE is accepted and generated in full.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -904,7 +904,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * More meta rules than Limits::META_RULES is a 400 that names the field.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -943,7 +943,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Meta rule settings capped at Limits::TEMPLATE_LENGTH characters, as [ meta type, setting ].
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return array<string, array{0: string, 1: string}>
 	 */
@@ -958,7 +958,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A meta template, separator or date format longer than Limits::TEMPLATE_LENGTH is a 400 that names the field.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 * @dataProvider short_meta_settings_provider
@@ -989,7 +989,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Modules and the meta type their items keep rules under, as [ module, meta type ].
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return array<string, array{0: string, 1: string}>
 	 */
@@ -1005,7 +1005,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A module called without the REST schema applies the first Limits::META_RULES rules and no more.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 * @dataProvider meta_modules_provider

@@ -2,7 +2,7 @@
 /**
  * Tests for the limits on the attachment download path.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Tests\Module
  */
@@ -21,7 +21,7 @@ use function FakerPress\make;
  * One request downloads a bounded number of images, a download becomes an attachment only when it is
  * an image, and the temporary file never stays behind. No test reaches the network.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	use Mocks_Image_Requests;
@@ -29,7 +29,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Temporary files the HTTP stub wrote the downloads to.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @var string[]
 	 */
@@ -38,7 +38,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * How many HTTP requests the stub answered.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @var int
 	 */
@@ -47,7 +47,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Tear down each test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	public function tear_down(): void {
 		make( Attachment::class )->reset_downloads();
@@ -58,7 +58,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Calls the protected handle_download() of a module.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param Attachment $module The module to download with.
 	 *
@@ -74,7 +74,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Answers every HTTP request with the given body, the way download_url() reads it.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string|WP_Error $body File contents to serve, or the error every request fails with.
 	 */
@@ -110,7 +110,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Downloads past the budget fail before any HTTP request is made.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -147,7 +147,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Without a filter the budget is Limits::DOWNLOADS, and failed downloads count too.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -167,7 +167,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Each batch generated through the REST API starts with a full budget.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -193,7 +193,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * The module applies the first Limits::META_RULES meta rules to an attachment and no more.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -220,7 +220,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Downloads that are not a JPEG, PNG, GIF, WebP or AVIF image, as [ file contents, expected error code ].
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return array<string, array{0: string, 1: string}>
 	 */
@@ -236,7 +236,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A download that is not an image is refused, creates no attachment and leaves no temporary file.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 * @dataProvider refused_downloads_provider
@@ -260,7 +260,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * An image still becomes an attachment, and its temporary file is gone afterwards.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -279,7 +279,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * The attribution lookup refuses URLs and redirects that point at private addresses.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -310,7 +310,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * On a network, a site with no upload space left downloads nothing.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -342,7 +342,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * On a network, a download larger than the largest file the network accepts is refused and removed.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -366,7 +366,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * On a network with the space check on and room left, an image is still sideloaded.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */

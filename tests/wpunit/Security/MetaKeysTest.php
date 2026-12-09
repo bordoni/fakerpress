@@ -2,7 +2,7 @@
 /**
  * Tests for the meta the generators write.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Tests\Security
  */
@@ -28,7 +28,7 @@ use function FakerPress\normalize_meta_key;
  * Every key can be written; guard_meta_value() checks the values of the few keys that name files, give
  * access or are printed as HTML. Covers it, the Meta module that calls it and the REST endpoints on top.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 	use REST_Test_Case;
@@ -44,7 +44,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Set up each test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -64,7 +64,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Clean up after each test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	public function tear_down(): void {
 		@unlink( $this->outside_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink -- Test fixture.
@@ -76,7 +76,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Builds a `raw` meta rule, the type that stores the value it is given.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $name  Meta key.
 	 * @param mixed  $value Value to store.
@@ -95,7 +95,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Generates one item over REST with the given meta rules.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $module The endpoint module.
 	 * @param array  $rules  Meta rules.
@@ -114,7 +114,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Makes the current user one WordPress does not trust with raw HTML, like a site administrator on a network.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	private function deny_unfiltered_html(): void {
 		add_filter(
@@ -545,7 +545,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A site that keeps its uploads in one folder, or in folders of its own, still deletes a generated attachment's files and no other.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 * @dataProvider upload_folders
@@ -607,7 +607,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Ways a site lays out its uploads folder.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return array<string,array{string}>
 	 */

@@ -2,7 +2,7 @@
 /**
  * Shared image download mock for tests that generate attachments.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Tests
  */
@@ -15,14 +15,14 @@ namespace FakerPress\Tests\Traits;
  * Answers every HTTP request with a 1x1 GIF, so attachments are generated without the network.
  * Call mock_image_requests() in set_up(); WPTestCase removes the filter after each test.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 trait Mocks_Image_Requests {
 
 	/**
 	 * Starts answering HTTP requests with the image.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	protected function mock_image_requests(): void {
 		add_filter( 'pre_http_request', [ $this, 'mock_image_request' ], 10, 2 );
@@ -31,7 +31,7 @@ trait Mocks_Image_Requests {
 	/**
 	 * Builds the fake HTTP response, writing the image to the download file when one is asked for.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param mixed $preempt Whether to preempt the request.
 	 * @param array $args    HTTP request arguments.

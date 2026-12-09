@@ -109,7 +109,7 @@ class Meta extends Abstract_Module {
 	 * Clears the previous key and value first; an empty type or name leaves the module without a type,
 	 * so nothing is generated. Also tells the WP_Meta provider which object the meta is for.
 	 *
-	 * @since 0.11.1 A weight above 100 counts as 100.
+	 * @since 0.12.0 A weight above 100 counts as 100.
 	 *
 	 * @param string $type Meta type, matching a `meta_type_{$type}()` method on the WP_Meta provider.
 	 * @param string $name Meta key to save the value under.
@@ -217,7 +217,7 @@ class Meta extends Abstract_Module {
 	 * @param array           $data     Module data with `meta_key` and `meta_value`.
 	 * @param Abstract_Module $module   Module being saved.
 	 *
-	 * @since 0.11.1 Checks the value with `guard_meta_value()` and saves the key and value exactly as generated, backslashes included.
+	 * @since 0.12.0 Checks the value with `guard_meta_value()` and saves the key and value exactly as generated, backslashes included.
 	 *
 	 * @return int|bool Meta ID for a new key, true on update, false when there is no key or value, the value is refused or the update failed.
 	 */
@@ -238,7 +238,7 @@ class Meta extends Abstract_Module {
 			/**
 			 * Fires when a generated meta value is not saved.
 			 *
-			 * @since 0.11.1
+			 * @since 0.12.0
 			 *
 			 * @param string $key         Meta key.
 			 * @param string $reason      Why the value was not saved.

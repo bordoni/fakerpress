@@ -75,7 +75,7 @@ class Posts extends Abstract_Endpoint {
 	/**
 	 * Says why a post type cannot be used by the posts generator for the current user.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $post_type Post type name.
 	 *
@@ -110,7 +110,7 @@ class Posts extends Abstract_Endpoint {
 	 * Generate fake posts.
 	 *
 	 * @since 0.9.0
-	 * @since 0.11.1 Leaves out the post types, authors and parents the user cannot use, and says so under `warnings`.
+	 * @since 0.12.0 Leaves out the post types, authors and parents the user cannot use, and says so under `warnings`.
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *

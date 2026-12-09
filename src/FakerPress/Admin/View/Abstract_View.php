@@ -55,7 +55,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 	/**
 	 * @inheritDoc
 	 *
-	 * @since 0.11.1 Only reads `page` and `view` from the query string.
+	 * @since 0.12.0 Only reads `page` and `view` from the query string.
 	 */
 	public function is_current_view(): bool {
 		$page = get_query_string_var( 'page' );
@@ -128,7 +128,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 	/**
 	 * @inheritDoc
 	 *
-	 * @since 0.11.1 The capability get_generate_capability() returns, `manage_options` by default, no longer `publish_posts`.
+	 * @since 0.12.0 The capability get_generate_capability() returns, `manage_options` by default, no longer `publish_posts`.
 	 */
 	public function get_capability_required(): string {
 		// The filter can answer for each endpoint, so a page asks with the endpoint it posts to.
@@ -138,7 +138,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 	/**
 	 * Gets the REST endpoint that generates this view's items.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return Interface_Endpoint|null The endpoint, null for a view that generates nothing.
 	 */
@@ -158,7 +158,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 * A menu item takes one capability and a generator needs two, the generate capability and its module's
 	 * own, so a user missing either gets the capability WordPress grants to nobody.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return string
 	 */
@@ -169,7 +169,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 	/**
 	 * Whether the current user may open this view: its capability and, for a generator, what generating needs.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return bool
 	 */
@@ -251,7 +251,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 * page-specific data (taxonomies, post types, roles, etc.).
 	 *
 	 * @since 0.9.0
-	 * @since 0.11.1 Prints nothing for a user without the view's capability.
+	 * @since 0.12.0 Prints nothing for a user without the view's capability.
 	 *
 	 * @return void
 	 */
@@ -335,7 +335,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 * for (post types, authors, parents) against the user, so a posted generate form stays for administrators.
 	 *
 	 * @since 0.11.0
-	 * @since 0.11.1 A posted generate form is for administrators (`manage_options`) who can open the view.
+	 * @since 0.12.0 A posted generate form is for administrators (`manage_options`) who can open the view.
 	 *
 	 * @return bool
 	 */

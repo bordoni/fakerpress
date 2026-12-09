@@ -88,7 +88,7 @@ class User extends Abstract_Module {
 	 * changed is in use and is not a generated one any more. Scrambled users get such an address too, and are
 	 * real accounts.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param WP_User $user User to check.
 	 *
@@ -99,7 +99,7 @@ class User extends Abstract_Module {
 			return false;
 		}
 
-		// Users generated before 0.11.1 have the flag only.
+		// Users generated before 0.12.0 have the flag only.
 		return get_user_meta( $user->ID, self::META_KEY_MODULE, true ) === static::get_slug() || get_user_meta( $user->ID, static::get_flag(), true );
 	}
 
@@ -108,7 +108,7 @@ class User extends Abstract_Module {
 	 *
 	 * Users FakerPress did not generate are left alone, see `is_generated()`, and so is the current user.
 	 *
-	 * @since 0.11.1 Keeps the current user and flagged users FakerPress did not generate.
+	 * @since 0.12.0 Keeps the current user and flagged users FakerPress did not generate.
 	 *
 	 * @param int|\WP_User|array $user User ID, user object, or a list of either.
 	 *

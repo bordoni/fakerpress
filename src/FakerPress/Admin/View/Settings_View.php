@@ -108,7 +108,7 @@ class Settings_View extends Abstract_View {
 	 * Administrators always reach it, whatever the generate capability is. Other users need a page in the menu
 	 * they can open, and get that page's capability; the Settings page itself stays for administrators.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return string
 	 */
@@ -136,7 +136,7 @@ class Settings_View extends Abstract_View {
 	/**
 	 * @inheritDoc
 	 *
-	 * @since 0.11.1 Adds the generate capability setting and the capabilities it offers.
+	 * @since 0.12.0 Adds the generate capability setting and the capabilities it offers.
 	 */
 	protected function get_page_data(): array {
 		$saved   = get_option( GENERATE_CAPABILITY_OPTION );
@@ -174,7 +174,7 @@ class Settings_View extends Abstract_View {
 	 * Only administrators change it, and only to a capability one of the site's roles has: anything else
 	 * would lock every user out of the generators.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param mixed $capability The posted capability.
 	 *
@@ -291,7 +291,7 @@ class Settings_View extends Abstract_View {
 	 * Items FakerPress did not generate are never touched. Callers check the nonce and the capability first.
 	 *
 	 * @since 0.11.0
-	 * @since 0.11.1 Users, comments and terms FakerPress cannot confirm it generated count as unconfirmed.
+	 * @since 0.12.0 Users, comments and terms FakerPress cannot confirm it generated count as unconfirmed.
 	 *
 	 * @return array<string,Erase_Count> Counts keyed by module slug; modules that are not registered are left out.
 	 */
@@ -344,7 +344,7 @@ class Settings_View extends Abstract_View {
 	 *
 	 * The account running the erase is never erased, so it counts as one too.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $slug Slug of the module the item belongs to.
 	 * @param int    $id   Item ID.

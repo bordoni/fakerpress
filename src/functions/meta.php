@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
  * `_WP_ATTACHED_FILE` or a full-width spelling can land on the `_wp_attached_file` row. The result is only
  * used to decide whether a value check in guard_meta_value() applies; the key itself is saved as written.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @param string $key Meta key.
  *
@@ -44,7 +44,7 @@ function normalize_meta_key( string $key ): string {
  * That is the key itself and, for a key with characters normalize_meta_key() may not know, the keys the
  * object already has that the database compares as equal: `update_metadata()` updates those rows.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @param string $key         Meta key.
  * @param string $object_type Meta object type: post, user, term or comment.
@@ -74,7 +74,7 @@ function get_meta_key_targets( string $key, string $object_type, int $object_id 
  * WordPress reads these paths as relative to the uploads folder and deletes the files they name with the
  * attachment. Absolute paths, `..`, stream wrappers and folders that are links to somewhere else are out.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @param mixed $path Path relative to the uploads folder.
  *
@@ -119,7 +119,7 @@ function is_path_inside_uploads( mixed $path ): bool {
  * Those are the `file` of each size, of each backup size and of anything a plugin nests the same way,
  * plus the keys WordPress keeps companion files under.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @param mixed $record Attachment metadata or backup sizes.
  *
@@ -148,7 +148,7 @@ function get_attachment_record_file_names( mixed $record ): array {
  * details that name no file. On any other post, where they delete nothing, the paths only have to stay
  * inside the uploads folder.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @param string $key     Normalized meta key.
  * @param mixed  $value   Value about to be saved.
@@ -213,7 +213,7 @@ function get_attachment_file_meta_refusal( string $key, mixed $value, int $post_
  * users whose role the current user may change.
  * Sessions and application passwords need the capability WordPress asks for to manage them for that user.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @param string $key     Normalized meta key.
  * @param mixed  $value   Value about to be saved.
@@ -289,7 +289,7 @@ function get_user_access_meta_refusal( string $key, mixed $value, int $user_id )
  * 3. HTML (`_oembed_*` on posts, `description`, `first_name`, `last_name` and `nickname` on users, and
  *    any key filled by the `html` meta type): users without `unfiltered_html` get `wp_kses_post()`.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @param string $key         Meta key.
  * @param mixed  $value       Generated value.
@@ -323,7 +323,7 @@ function guard_meta_value( string $key, mixed $value, string $object_type = 'pos
 	 * names, anywhere on the server, gets deleted with that attachment, and a role, session or application password gives
 	 * the generated user access the current user could not give. Only do that for users you trust with both.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param bool   $allowed     Whether the value may be saved, false when a value check refused it.
 	 * @param string $key         Meta key.

@@ -116,7 +116,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * The other personal fields WordPress keeps about a user are cleared, and the user's comments are scrambled.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -175,7 +175,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A user scrambled by 0.11.0, which left the website, biography and comments, is scrambled once more.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -203,7 +203,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A user whose sessions or pending email change could not be removed is not marked as scrambled.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -239,7 +239,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A user whose comments could not be changed is not marked as scrambled, so the next run tries again.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */

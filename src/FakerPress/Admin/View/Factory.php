@@ -85,7 +85,7 @@ class Factory extends Service_Provider {
 	 * Fetches the current FakerPress view.
 	 *
 	 * @since 0.6.4
-	 * @since 0.11.1 Only reads `page` from the query string.
+	 * @since 0.12.0 Only reads `page` from the query string.
 	 *
 	 * @return Abstract_View|null
 	 */

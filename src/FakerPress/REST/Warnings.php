@@ -2,7 +2,7 @@
 /**
  * The warnings of one generate request.
  *
- * @since 0.11.1
+ * @since 0.12.0
  * @package FakerPress
  */
 
@@ -16,13 +16,13 @@ defined( 'ABSPATH' ) || exit;
  * Collects what a generate request asked for and could not be used, so the rest is generated and
  * the response says what was left out and why.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 class Warnings {
 	/**
 	 * The warnings, in the order they were added.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @var array<int, array{code: string, message: string, data: array{field: string, value: int|string}}>
 	 */
@@ -31,7 +31,7 @@ class Warnings {
 	/**
 	 * Adds a warning about one value of one request field.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string     $code    Stable code, such as `fakerpress_post_type_not_allowed`.
 	 * @param string     $message What was left out and why, in plain words.
@@ -54,7 +54,7 @@ class Warnings {
 	/**
 	 * Gets every warning, or the ones of one request field.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param ?string $field Request field to get the warnings of. Null for all of them.
 	 *
@@ -71,7 +71,7 @@ class Warnings {
 	/**
 	 * Gets the values left out of one request field.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $field The request field.
 	 *

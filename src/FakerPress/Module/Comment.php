@@ -90,7 +90,7 @@ class Comment extends Abstract_Module {
 	/**
 	 * Whether FakerPress generated a comment, which the flag alone does not prove.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param \WP_Comment $comment Comment to check.
 	 *
@@ -103,7 +103,7 @@ class Comment extends Abstract_Module {
 			return true;
 		}
 
-		// Comments generated before 0.11.1 have the flag only, belong to no user and have an address on a reserved example domain.
+		// Comments generated before 0.12.0 have the flag only, belong to no user and have an address on a reserved example domain.
 		// Releases before 0.11.0 cut the last character of that address, so it can end in `example.co`, `.ne` or `.or`.
 		return get_comment_meta( $comment_id, static::get_flag(), true ) && ! (int) $comment->user_id && preg_match( '/@example\.(com?|net?|org?)$/Di', $comment->comment_author_email );
 	}
@@ -115,7 +115,7 @@ class Comment extends Abstract_Module {
 	 * Comments generated before 0.9.0 have no comment flag, so they count as comments people wrote.
 	 *
 	 * @since 0.11.0
-	 * @since 0.11.1 Counts flagged comments FakerPress did not generate, see `is_generated()`.
+	 * @since 0.12.0 Counts flagged comments FakerPress did not generate, see `is_generated()`.
 	 *
 	 * @param int $post_id Post or attachment ID.
 	 *
@@ -144,7 +144,7 @@ class Comment extends Abstract_Module {
 	 *
 	 * Comments FakerPress did not generate are left alone, see `is_generated()`.
 	 *
-	 * @since 0.11.1 Keeps flagged comments FakerPress did not generate.
+	 * @since 0.12.0 Keeps flagged comments FakerPress did not generate.
 	 *
 	 * @param int|\WP_Comment|array $comment Comment ID, comment object, or a list of either.
 	 *
@@ -190,8 +190,8 @@ class Comment extends Abstract_Module {
 	 * @param Abstract_Module $module   Module being saved.
 	 *
 	 * @since 0.11.0 Returns a WP_Error instead of false when the insert failed.
-	 * @since 0.11.1 The error no longer carries the database's own message, which is logged when `WP_DEBUG` is on.
-	 * @since 0.11.1 Filters the comment the way WordPress filters one the user writes.
+	 * @since 0.12.0 The error no longer carries the database's own message, which is logged when `WP_DEBUG` is on.
+	 * @since 0.12.0 Filters the comment the way WordPress filters one the user writes.
 	 *
 	 * @return int|WP_Error The new comment ID, or the error when the insert failed.
 	 */
@@ -234,7 +234,7 @@ class Comment extends Abstract_Module {
 	 *
 	 * Attachments are left out: the generator comments on published posts, and an attachment is never published.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return string[] Post type names.
 	 */
@@ -258,7 +258,7 @@ class Comment extends Abstract_Module {
 	 * @param array $request The request data.
 	 *
 	 * @since 0.11.0 Comments that fail to save are left out and their errors kept, see `get_errors()`.
-	 * @since 0.11.1 Only comments on the post types from get_allowed_post_types().
+	 * @since 0.12.0 Only comments on the post types from get_allowed_post_types().
 	 *
 	 * @return array|WP_Error IDs of the created comments, or a WP_Error when the quantity is below one or no post type is allowed.
 	 */

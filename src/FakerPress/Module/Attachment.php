@@ -56,7 +56,7 @@ class Attachment extends Abstract_Module {
 	/**
 	 * How many downloads this request has started, counted against the download budget, see `handle_download()`.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @var int
 	 */
@@ -74,8 +74,8 @@ class Attachment extends Abstract_Module {
 	/**
 	 * Binds the check that runs before WordPress deletes an attachment and its files.
 	 *
-	 * @since 0.11.1 Hooks `pre_delete_attachment`, last, so it knows whether another plugin stopped the deletion.
-	 * @since 0.11.1 Each batch generated through the REST API starts with a full download budget.
+	 * @since 0.12.0 Hooks `pre_delete_attachment`, last, so it knows whether another plugin stopped the deletion.
+	 * @since 0.12.0 Each batch generated through the REST API starts with a full download budget.
 	 *
 	 * @return void
 	 */
@@ -87,7 +87,7 @@ class Attachment extends Abstract_Module {
 	/**
 	 * Starts counting downloads from zero again.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return void
 	 */
@@ -101,7 +101,7 @@ class Attachment extends Abstract_Module {
 	 * WordPress deletes the attached file, and looks for the other sizes in that file's folder and for
 	 * the backup sizes in the folder its metadata names. Both folders come from meta values.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 *
@@ -152,7 +152,7 @@ class Attachment extends Abstract_Module {
 	 * Each download gets a file of its own, so a file two attachments name was not made for both. The file
 	 * is looked up as a path relative to the uploads folder and as a full path, the two ways WordPress records it.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 *
@@ -190,7 +190,7 @@ class Attachment extends Abstract_Module {
 	 * An attachment whose `guid` is not the address of its file, because something rewrote one of the two,
 	 * cannot be told apart from one that names someone else's file: its files stay on disk when it is deleted.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param \WP_Post $attachment Attachment.
 	 *
@@ -248,7 +248,7 @@ class Attachment extends Abstract_Module {
 	 * files they do not own; without the records only the attachment itself goes. When something else has
 	 * already stopped the deletion the attachment stays, and so do its records.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param mixed $check Whether to short-circuit the deletion; passed through untouched.
 	 * @param mixed $post  The attachment about to be deleted.
@@ -438,7 +438,7 @@ class Attachment extends Abstract_Module {
 	 * Performs an HTTP GET request without leaking the PHP 8.1+ core IRI deprecation.
 	 *
 	 * @since 0.9.2
-	 * @since 0.11.1 Uses `wp_safe_remote_get()`, which refuses URLs and redirects that point at private addresses.
+	 * @since 0.12.0 Uses `wp_safe_remote_get()`, which refuses URLs and redirects that point at private addresses.
 	 *
 	 * @param string $url  The URL to request.
 	 * @param array  $args Optional. Request arguments passed to `wp_safe_remote_get()`. Default empty array.
@@ -460,7 +460,7 @@ class Attachment extends Abstract_Module {
 	 * Currently only support images.
 	 *
 	 * @since 0.5.0
-	 * @since 0.11.1 Stops at the request's download budget, respects the multisite upload space, accepts JPEG, PNG, GIF, WebP
+	 * @since 0.12.0 Stops at the request's download budget, respects the multisite upload space, accepts JPEG, PNG, GIF, WebP
 	 *               and AVIF images only, and always deletes the temporary file.
 	 *
 	 * @param string  $url            Which URL we are using to download.
@@ -476,7 +476,7 @@ class Attachment extends Abstract_Module {
 		 * or an attachment meta rule. Downloads past the budget fail and their items are left out.
 		 * WP-CLI commands have no budget by default.
 		 *
-		 * @since 0.11.1
+		 * @since 0.12.0
 		 *
 		 * @param int    $budget         Downloads allowed in this request.
 		 * @param string $url            Which url is about to be downloaded.
@@ -541,7 +541,7 @@ class Attachment extends Abstract_Module {
 	/**
 	 * Turns a downloaded file into an attachment, when it is an image WordPress accepts and the site has room for it.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $temporary_file Path of the downloaded file.
 	 * @param int    $post_parent_id Which post this will be attached to.
@@ -672,7 +672,7 @@ class Attachment extends Abstract_Module {
 	 * @param array $request The request data: provider, width, height, aspect_ratio, author, post_parent, interval_date, generate_* flags and meta.
 	 *
 	 * @since 0.11.0 Attachments that fail to download or save are left out and their errors kept, see `get_errors()`.
-	 * @since 0.11.1 Without an author the attachments belong to the current user, no longer to user 1.
+	 * @since 0.12.0 Without an author the attachments belong to the current user, no longer to user 1.
 	 *
 	 * @return int[] IDs of the created attachments.
 	 */

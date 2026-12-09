@@ -115,7 +115,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * have the endpoint's capability and the one get_access_capability() returns.
 	 *
 	 * @since 0.9.0
-	 * @since 0.11.1 Also requires the access capability: the FakerPress setting, `manage_options` by default.
+	 * @since 0.12.0 Also requires the access capability: the FakerPress setting, `manage_options` by default.
 	 *
 	 * @param WP_REST_Request $request The current request. Not used by the default check.
 	 *
@@ -144,7 +144,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * posts and attachments endpoints check the post types, authors and parents a request asks for
 	 * against the user.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return string
 	 */
@@ -215,7 +215,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Validate a parameter type.
 	 *
 	 * @since 0.9.0
-	 * @deprecated 0.11.0 Use rest_validate_value_from_schema(). Will be removed in 0.12.
+	 * @deprecated 0.11.0 Use rest_validate_value_from_schema(). Will be removed in 0.13.
 	 *
 	 * @param mixed  $value The parameter value.
 	 * @param string $type  The expected type.
@@ -302,7 +302,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 *
 	 * Accepts an exact number, a [ min, max ] pair or a { min, max } range, none above Limits::SIZE.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $description The parameter description.
 	 *
@@ -354,7 +354,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * - string: Sanitizes using sanitize_text_field()
 	 *
 	 * @since 0.9.0
-	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.12.
+	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.13.
 	 *
 	 * @param mixed   $value      The parameter value to sanitize.
 	 * @param string  $type       The parameter type (integer, boolean, array, object, string).
@@ -386,7 +386,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Sanitize an array parameter with proper chaining.
 	 *
 	 * @since 0.9.0
-	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.12.
+	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.13.
 	 *
 	 * @param mixed  $value      The array value to sanitize.
 	 * @param string $param_name The parameter name for context.
@@ -423,7 +423,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Sanitize an object parameter with proper chaining.
 	 *
 	 * @since 0.9.0
-	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.12.
+	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.13.
 	 *
 	 * @param mixed  $value      The object value to sanitize.
 	 * @param string $param_name The parameter name for context.
@@ -526,7 +526,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	/**
 	 * Keeps the values of a request field the user may use, and adds a warning for each one left out.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string                 $field    The request field the values came in.
 	 * @param array<int, int|string> $values   The values asked for.
@@ -556,7 +556,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Keeps the authors the current user may create content as: itself, and with the post types'
 	 * `edit_others_posts` capability any user of the site.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param int[]    $authors    Author user IDs asked for.
 	 * @param string[] $post_types Post types the content is created in.
@@ -605,7 +605,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	/**
 	 * Keeps the parent posts the current user can edit, and zero, which means no parent.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param int[]    $parents  Parent post IDs asked for.
 	 * @param Warnings $warnings Collects a warning for each parent left out.
@@ -626,7 +626,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	/**
 	 * Create the 400 response for a request with nothing left to generate from, listing what was left out and why.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string   $code     Error code, such as `fakerpress_no_post_type`.
 	 * @param string   $summary  What the request has nothing left of.
@@ -649,7 +649,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	/**
 	 * Whether the current user may edit other users' content in every one of these post types.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string[] $post_types Post type names.
 	 *
@@ -672,7 +672,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	/**
 	 * Create the 400 response for one invalid parameter, in the shape validate_request() errors have.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $param   The parameter name.
 	 * @param string $message Why it is invalid.
@@ -700,7 +700,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 *
 	 * Takes up to Limits::META_RULES rules, and templates, separators and date formats up to Limits::TEMPLATE_LENGTH characters.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $description The parameter description.
 	 *

@@ -19,7 +19,7 @@ class Utils {
 	 * Formats an array of HTML attributes into a string.
 	 *
 	 * @since 0.5.1
-	 * @since 0.11.1 Escapes the attribute names and values.
+	 * @since 0.12.0 Escapes the attribute names and values.
 	 *
 	 * @param array $attributes Attributes used to build the string.
 	 *

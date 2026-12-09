@@ -45,7 +45,7 @@ class Admin extends Template {
 	/**
 	 * Checks whether the current admin request is for a FakerPress page.
 	 *
-	 * @since 0.11.1 Only reads `page` from the query string, and ignores a value that is not a string.
+	 * @since 0.12.0 Only reads `page` from the query string, and ignores a value that is not a string.
 	 *
 	 * @return bool True when the `page` query variable matches the plugin slug.
 	 */

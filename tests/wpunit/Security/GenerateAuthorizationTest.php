@@ -2,7 +2,7 @@
 /**
  * Tests for what a generate request may ask for, by user.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Tests\Security
  */
@@ -21,7 +21,7 @@ use function FakerPress\make;
  * The generators follow the rules WordPress applies when the user creates the same content by hand:
  * post types they can publish, their own name unless they can edit others' posts, parents they can edit.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 	use REST_Test_Case;
@@ -44,7 +44,7 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Set up each test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -99,7 +99,7 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Asserts a generate request was refused with a 400 that names the parameter.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $module The endpoint module.
 	 * @param array  $body   Request body.
@@ -117,7 +117,7 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Asserts a 400 that says nothing is left to generate from, and lists what was left out.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string   $module   The endpoint module.
 	 * @param array    $body     Request body.
@@ -136,7 +136,7 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Generates, asserts the warning codes of the response and returns the IDs.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string   $module   The endpoint module.
 	 * @param array    $body     Request body.
@@ -156,7 +156,7 @@ class GenerateAuthorizationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Generates and returns the IDs.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $module The endpoint module.
 	 * @param array  $body   Request body.

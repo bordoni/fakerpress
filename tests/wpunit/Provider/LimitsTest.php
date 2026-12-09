@@ -2,7 +2,7 @@
 /**
  * Tests for the size limits the Faker providers apply.
  *
- * @since 0.11.1
+ * @since 0.12.0
  *
  * @package FakerPress\Tests\Provider
  */
@@ -30,14 +30,14 @@ use FakerPress\ThirdParty\Faker\Generator;
  * elements, only whole numbers reach an image URL, and a regular expression template cannot ask for
  * an unbounded string.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 class LimitsTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * A size far above the limit.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @var int
 	 */
@@ -46,7 +46,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Build a Faker generator with the given providers attached.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string ...$providers Provider class names.
 	 *
@@ -65,7 +65,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Count the words of a generated sentence. Faker varies a sentence by up to 40% around the size asked for.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @param string $sentence The generated sentence.
 	 *
@@ -78,7 +78,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Plain text content, descriptions and comments have at most Limits::SIZE paragraphs.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -94,7 +94,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A negative size is read as its absolute value, and capped like any other.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -120,7 +120,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * HTML content has at most Limits::SIZE elements.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -140,7 +140,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Term names and excerpt sentences are built from at most Limits::SIZE words.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -155,7 +155,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * The words, text and HTML meta types generate at most Limits::SIZE of their unit.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -171,7 +171,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A separator and a date format are read up to Limits::TEMPLATE_LENGTH characters, and the elements type picks at most Limits::SIZE.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -195,7 +195,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Quantities as [ value, expected ]: the meta quantity is always a whole number.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return array<string, array{0: mixed, 1: int}>
 	 */
@@ -213,7 +213,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * The meta quantity parser returns a whole number whatever it is given.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 * @dataProvider quantities_provider
@@ -232,7 +232,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A range still picks a number inside it.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -250,7 +250,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Image URLs carry whole numbers only, whatever is passed as the size.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -284,7 +284,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A regular expression template repeats at most Limits::QUANTIFIER times per quantifier.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -301,7 +301,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Templates whose braces would only become a quantifier, or move to another part, while the template is expanded.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @return array<string, array{0: string}>
 	 */
@@ -324,7 +324,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A template with an opening brace that is not a whole quantifier, or with a quantifier on a quantifier, gives no value.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 * @dataProvider stray_brace_templates_provider
@@ -340,7 +340,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Templates within the limits generate as before.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -353,7 +353,7 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A template longer than Limits::TEMPLATE_LENGTH gives no value.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */

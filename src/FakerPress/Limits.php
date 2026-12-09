@@ -14,13 +14,13 @@ defined( 'ABSPATH' ) || exit;
  *
  * They sit well above what the admin screens use: the defaults there are sizes under 20 and a handful of rules.
  *
- * @since 0.11.1
+ * @since 0.12.0
  */
 final class Limits {
 	/**
 	 * Paragraphs, words or HTML elements in one generated value (content, excerpt, description, name, meta).
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @var int
 	 */
@@ -29,7 +29,7 @@ final class Limits {
 	/**
 	 * Meta rules applied to each generated item.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @var int
 	 */
@@ -38,7 +38,7 @@ final class Limits {
 	/**
 	 * Characters in a regular expression template, a separator or a date format.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @var int
 	 */
@@ -47,7 +47,7 @@ final class Limits {
 	/**
 	 * Repetitions one quantifier of a regular expression template may ask for, as in `{1,100}`.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @var int
 	 */
@@ -56,7 +56,7 @@ final class Limits {
 	/**
 	 * Repetitions a quantifier on a group may ask for, as in `(ab){1,10}`: a group can hold quantifiers of its own.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @var int
 	 */
@@ -65,7 +65,7 @@ final class Limits {
 	/**
 	 * Images one request may download, see the `fakerpress.module.attachment.download_budget` filter.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @var int
 	 */

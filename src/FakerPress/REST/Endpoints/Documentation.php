@@ -46,7 +46,7 @@ class Documentation extends Abstract_Endpoint {
 	 * who can generate, the same as the generate endpoints.
 	 *
 	 * @since 0.9.0
-	 * @since 0.11.1 No longer public.
+	 * @since 0.12.0 No longer public.
 	 *
 	 * @var ?string
 	 */
