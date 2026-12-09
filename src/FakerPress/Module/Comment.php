@@ -248,7 +248,7 @@ class Comment extends Abstract_Module {
 		$comment_type              = array_map( 'trim', explode( ',', get( $request, 'type', '' ) ) );
 
 		// With no post type asked for, any allowed one; a name that is not allowed never widens the choice.
-		$requested_post_types = array_filter( array_map( 'trim', explode( ',', (string) get( $request, 'post_types', '' ) ) ) );
+		$requested_post_types = array_filter( array_map( 'trim', explode( ',', (string) get( $request, 'post_types', '' ) ) ), static fn( $post_type ) => $post_type !== '' );
 		$post_types           = $requested_post_types ? array_intersect( static::get_allowed_post_types(), $requested_post_types ) : static::get_allowed_post_types();
 
 		if ( ! $post_types ) {

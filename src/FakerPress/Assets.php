@@ -153,6 +153,7 @@ class Assets extends Service_Provider {
 	 * the dependency list and version hash.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.1 Only loads the bundle for a user with the capability of the view that is open.
 	 *
 	 * @return void
 	 */

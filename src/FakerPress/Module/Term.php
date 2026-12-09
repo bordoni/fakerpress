@@ -198,7 +198,7 @@ class Term extends Abstract_Module {
 		$name_size = get( $request, 'size' );
 
 		// With no taxonomy asked for, any allowed one; a name that is not allowed never widens the choice.
-		$requested  = array_filter( array_map( 'trim', explode( ',', (string) get( $request, 'taxonomies', '' ) ) ) );
+		$requested  = array_filter( array_map( 'trim', explode( ',', (string) get( $request, 'taxonomies', '' ) ) ), static fn( $taxonomy ) => $taxonomy !== '' );
 		$taxonomies = $requested ? array_intersect( static::get_allowed_taxonomies(), $requested ) : static::get_allowed_taxonomies();
 
 		if ( ! $taxonomies ) {

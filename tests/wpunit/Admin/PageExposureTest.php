@@ -179,6 +179,7 @@ class PageExposureTest extends \Codeception\TestCase\WPTestCase {
 			[
 				'value'        => '"><script>alert(1)</script>',
 				'x" onclick="' => 'y',
+				'">'           => 'dropped',
 				'_config'      => [ 'a' => '"<b>' ],
 				'class'        => [ 'one', 'two"three' ],
 				'disabled'     => true,
@@ -194,6 +195,7 @@ class PageExposureTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertStringContainsString( 'class="fp-one fp-twothree"', $html );
 		$this->assertStringContainsString( ' disabled ', $html );
 		$this->assertStringNotContainsString( 'hidden', $html );
+		$this->assertStringNotContainsString( 'dropped', $html );
 	}
 
 	/**

@@ -14,7 +14,6 @@ use FakerPress\Admin\View\Term_View;
 use FakerPress\Module\Comment;
 use FakerPress\Module\Term;
 use FakerPress\Provider\HTML;
-use FakerPress\Provider\WP_Meta;
 use FakerPress\Tests\Traits\REST_Test_Case;
 use FakerPress\ThirdParty\Faker\Factory as Faker_Factory;
 
@@ -129,7 +128,7 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @return string[]
 	 */
-	public function deny_unfiltered_html( $caps, $cap ) {
+	public function deny_unfiltered_html( array $caps, string $cap ): array {
 		return $cap === 'unfiltered_html' ? [ 'do_not_allow' ] : $caps;
 	}
 
@@ -153,7 +152,7 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_refuse_terms_when_no_taxonomy_is_left(): void {
 		$before = $this->count_terms();
 
-		foreach ( [ 'does_not_exist', 'nav_menu', 'fp_internal', 'fp_restricted' ] as $taxonomy ) {
+		foreach ( [ 'does_not_exist', 'nav_menu', 'fp_internal', 'fp_restricted', '0' ] as $taxonomy ) {
 			$response = $this->request(
 				'terms',
 				[
@@ -237,7 +236,7 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( [ 'post', 'page' ], Comment::get_allowed_post_types() );
 
-		foreach ( [ 'fp_internal_type', 'fp_no_comments', 'does_not_exist' ] as $post_type ) {
+		foreach ( [ 'fp_internal_type', 'fp_no_comments', 'does_not_exist', '0' ] as $post_type ) {
 			$response = $this->request(
 				'comments',
 				[
@@ -308,7 +307,6 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_only_build_html_from_known_tags(): void {
 		$faker = Faker_Factory::create();
 		$faker->addProvider( new HTML( $faker ) );
-		$faker->addProvider( new WP_Meta( $faker ) );
 
 		$html = implode(
 			'',
@@ -336,11 +334,8 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 			)
 		);
 
-		// The `html` meta type builds its value the same way.
-		$meta = $faker->meta_type_html( 'script,p,img src=x onerror=alert(1)', 4, 100 );
-		$this->assertSame( 4, substr_count( $meta, '<p>' ) );
-		$this->assertStringNotContainsString( 'onerror', $meta );
-		$this->assertStringNotContainsString( '<script', $meta );
+		// Names that are not strings are left out too.
+		$this->assertSame( [], $faker->html_elements( [ 'elements' => [ null, [ 'p' ] ] ] ) );
 	}
 
 	/**

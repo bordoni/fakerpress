@@ -159,14 +159,14 @@ function get_request_var( $indexes, $default = null ) { // phpcs:ignore Universa
  *
  * @since 0.11.1
  *
- * @param string $index   Name of the query variable.
- * @param mixed  $default Value returned when the variable is not set.
+ * @param string $index    Name of the query variable.
+ * @param mixed  $fallback Value returned when the variable is not set.
  *
- * @return mixed The unslashed query value or the default.
+ * @return mixed The unslashed query value or the fallback.
  */
-function get_query_string_var( string $index, $default = null ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.defaultFound -- Same parameter name as get_request_var().
+function get_query_string_var( string $index, mixed $fallback = null ): mixed {
 	if ( ! isset( $_GET[ $index ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reads which page is open, callers verify the nonce or capability before acting.
-		return $default;
+		return $fallback;
 	}
 
 	return wp_unslash( $_GET[ $index ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only compared against known slugs by the callers.

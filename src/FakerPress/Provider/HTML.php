@@ -145,7 +145,7 @@ class HTML extends Base {
 		$args->did_more_element = false;
 
 		// Element names are printed as tags, so only the ones this provider knows are used.
-		$args->elements = array_intersect( array_map( 'strtolower', array_map( 'trim', (array) $args->elements ) ), array_merge( ...array_values( self::$sets ) ) );
+		$args->elements = array_intersect( array_map( 'strtolower', array_map( 'trim', array_filter( (array) $args->elements, 'is_string' ) ) ), array_merge( ...array_values( self::$sets ) ) );
 
 		if ( ! $args->elements ) {
 			return [];
