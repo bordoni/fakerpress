@@ -12,6 +12,9 @@ use FakerPress\Provider\Image\LoremPicsum;
 use WP_Error;
 use FakerPress;
 use function FakerPress\get;
+use function FakerPress\get_attachment_record_file_names;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Generates attachments: builds image URLs for Placehold.co or Lorem Picsum, sideloads them into the media library,
@@ -59,11 +62,191 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
-	 * The attachment module binds no WordPress hooks.
+	 * Binds the check that runs before WordPress deletes an attachment and its files.
+	 *
+	 * @since 0.12.0 Hooks `pre_delete_attachment`, last, so it knows whether another plugin stopped the deletion.
 	 *
 	 * @return void
 	 */
 	public function hook(): void {
+		add_filter( 'pre_delete_attachment', [ $this, 'filter_pre_delete_attachment' ], PHP_INT_MAX, 2 );
+	}
+
+	/**
+	 * Whether the files WordPress deletes with an attachment all sit inside the uploads folder.
+	 *
+	 * WordPress deletes the attached file, and looks for the other sizes in that file's folder and for
+	 * the backup sizes in the folder its metadata names. Both folders come from meta values.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 *
+	 * @return bool
+	 */
+	public static function has_contained_files( int $attachment_id ): bool {
+		$uploads = wp_get_upload_dir()['basedir'];
+		$meta    = wp_get_attachment_metadata( $attachment_id, true );
+		$files   = [ get_attached_file( $attachment_id, true ) ];
+
+		// WordPress deletes through a stream wrapper path as it is written, and realpath() cannot resolve one.
+		foreach ( [ get_post_meta( $attachment_id, '_wp_attached_file', true ), is_array( $meta ) ? ( $meta['file'] ?? '' ) : '' ] as $record ) {
+			if ( is_string( $record ) && wp_is_stream( $record ) ) {
+				return false;
+			}
+		}
+
+		if ( is_array( $meta ) && ! empty( $meta['file'] ) && is_string( $meta['file'] ) ) {
+			$files[] = path_join( $uploads, $meta['file'] );
+		}
+
+		$uploads = realpath( $uploads );
+
+		foreach ( $files as $file ) {
+			// No file recorded: realpath() would read an empty path as the working directory.
+			if ( ! is_string( $file ) || $file === '' ) {
+				continue;
+			}
+
+			$folder = realpath( dirname( $file ) );
+
+			// A folder that does not exist holds nothing WordPress could delete.
+			if ( $folder === false ) {
+				continue;
+			}
+
+			if ( $uploads === false || ! str_starts_with( trailingslashit( wp_normalize_path( $folder ) ), trailingslashit( wp_normalize_path( $uploads ) ) ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether another attachment records the same file as this one.
+	 *
+	 * Each download gets a file of its own, so a file two attachments name was not made for both. The file
+	 * is looked up as a path relative to the uploads folder and as a full path, the two ways WordPress records it.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 *
+	 * @return bool
+	 */
+	protected static function shares_attached_file( int $attachment_id ): bool {
+		global $wpdb;
+
+		$file = get_attached_file( $attachment_id, true );
+
+		if ( ! is_string( $file ) || $file === '' ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Looks a file up by its record, once, right before an attachment is deleted.
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT meta.post_id FROM {$wpdb->postmeta} meta INNER JOIN {$wpdb->posts} posts ON posts.ID = meta.post_id
+				WHERE posts.post_type = 'attachment' AND meta.meta_key = '_wp_attached_file' AND meta.meta_value IN ( %s, %s ) AND meta.post_id <> %d LIMIT 1",
+				$file,
+				_wp_relative_upload_path( $file ),
+				$attachment_id
+			)
+		);
+	}
+
+	/**
+	 * Whether the files an attachment records are the ones its own upload made.
+	 *
+	 * The file records are meta, which older releases let a generator rule write. The attachment's `guid`
+	 * is not: it is set once, to the address of the uploaded file. So the main file has to be that file, in
+	 * that folder, and every other file has to sit next to it under a name WordPress derives from it:
+	 * scaled, rotated or edited versions, sizes, previews and other formats. Any other name is some other file.
+	 *
+	 * An attachment whose `guid` is not the address of its file, because something rewrote one of the two,
+	 * cannot be told apart from one that names someone else's file: its files stay on disk when it is deleted.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param \WP_Post $attachment Attachment.
+	 *
+	 * @return bool
+	 */
+	protected static function has_own_file_names( \WP_Post $attachment ): bool {
+		// What WordPress adds to the name of the main file, and to the names of the files it makes from it.
+		$replaced = '(?:-(?:scaled|rotated|e\d+))*';
+		$derived  = '(?:-(?:scaled|rotated|pdf|e\d+|\d+x\d+|jpe?g|png|gif|webp|avif))*';
+		$file     = _wp_relative_upload_path( (string) get_post_meta( $attachment->ID, '_wp_attached_file', true ) );
+		$stem     = (string) preg_replace( "/{$replaced}$/D", '', pathinfo( $file, PATHINFO_FILENAME ) );
+		$folder   = dirname( $file ) === '.' ? '' : dirname( $file ) . '/';
+		$upload   = rawurldecode( (string) wp_parse_url( $attachment->guid, PHP_URL_PATH ) );
+		$made_in  = trailingslashit( dirname( $upload ) );
+		$uploads  = trailingslashit( rawurldecode( (string) wp_parse_url( wp_get_upload_dir()['baseurl'], PHP_URL_PATH ) ) );
+
+		if ( $stem === '' || $stem !== preg_replace( "/{$replaced}$/D", '', pathinfo( $upload, PATHINFO_FILENAME ) ) ) {
+			return false;
+		}
+
+		// The upload's folder as the address has it. Only when the uploads folder has moved since, its year and month have to do.
+		$moved = ! str_starts_with( $made_in, $uploads ) && preg_match( '#/(\d{4}/\d{2}/)$#D', $made_in, $dated ) && $folder === $dated[1];
+
+		if ( $made_in !== $uploads . $folder && ! $moved ) {
+			return false;
+		}
+
+		$metadata = get_post_meta( $attachment->ID, '_wp_attachment_metadata', true );
+		$metadata = is_array( $metadata ) ? $metadata : [];
+		$backups  = get_attachment_record_file_names( get_post_meta( $attachment->ID, '_wp_attachment_backup_sizes', true ) );
+		$recorded = $metadata['file'] ?? null;
+
+		// WordPress looks for the backups in the folder of the file the metadata names, whatever that value is.
+		if ( ( $backups || array_key_exists( 'file', $metadata ) ) && ( ! is_string( $recorded ) || dirname( _wp_relative_upload_path( $recorded ) ) !== dirname( $file ) ) ) {
+			return false;
+		}
+
+		$names = array_merge( get_attachment_record_file_names( array_diff_key( $metadata, [ 'file' => true ] ) ), $backups );
+
+		foreach ( $names as $name ) {
+			if ( $name !== '' && ( ! is_string( $name ) || ! preg_match( '/^' . preg_quote( $stem, '/' ) . $derived . '\.\w+$/D', $name ) ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Drops the file records of a FakerPress attachment that does not own them, before WordPress deletes it.
+	 *
+	 * That is an attachment with the FakerPress flag whose file meta points outside the uploads folder, at a
+	 * file another attachment records too or at files its own upload did not make, or an attachment-type post made
+	 * by the Posts generator, which never had a file. Deleting those would delete
+	 * files they do not own; without the records only the attachment itself goes. When something else has
+	 * already stopped the deletion the attachment stays, and so do its records.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param mixed $check Whether to short-circuit the deletion; passed through untouched.
+	 * @param mixed $post  The attachment about to be deleted.
+	 *
+	 * @return mixed The unchanged `$check`.
+	 */
+	public function filter_pre_delete_attachment( mixed $check, mixed $post ): mixed {
+		if ( $check !== null || ! $post instanceof \WP_Post ) {
+			return $check;
+		}
+
+		$from_posts_generator = metadata_exists( 'post', $post->ID, Post::META_KEY_MODULE );
+		$flagged              = metadata_exists( 'post', $post->ID, static::get_flag() );
+
+		if ( $from_posts_generator || ( $flagged && ( ! static::has_contained_files( $post->ID ) || static::shares_attached_file( $post->ID ) || ! static::has_own_file_names( $post ) ) ) ) {
+			delete_post_meta( $post->ID, '_wp_attached_file' );
+			delete_post_meta( $post->ID, '_wp_attachment_metadata' );
+			delete_post_meta( $post->ID, '_wp_attachment_backup_sizes' );
+		}
+
+		return $check;
 	}
 
 	/**
@@ -232,9 +415,10 @@ class Attachment extends Abstract_Module {
 	 * Performs an HTTP GET request without leaking the PHP 8.1+ core IRI deprecation.
 	 *
 	 * @since 0.9.2
+	 * @since 0.12.0 Uses `wp_safe_remote_get()`, which refuses URLs and redirects that point at private addresses.
 	 *
 	 * @param string $url  The URL to request.
-	 * @param array  $args Optional. Request arguments passed to `wp_remote_get()`. Default empty array.
+	 * @param array  $args Optional. Request arguments passed to `wp_safe_remote_get()`. Default empty array.
 	 *
 	 * @return array|WP_Error The response array, or a WP_Error on failure.
 	 */
@@ -243,8 +427,7 @@ class Attachment extends Abstract_Module {
 
 		return $this->without_iri_deprecations(
 			static function () use ( $url, $args ) {
-				// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.wp_remote_get_wp_remote_get -- vip_safe_wp_remote_get() is unavailable outside VIP; the caller bounds the timeout.
-				return wp_remote_get( $url, $args );
+				return wp_safe_remote_get( $url, $args );
 			}
 		);
 	}
@@ -254,6 +437,8 @@ class Attachment extends Abstract_Module {
 	 * Currently only support images.
 	 *
 	 * @since 0.5.0
+	 * @since 0.12.0 Respects the multisite upload space, accepts JPEG, PNG, GIF, WebP and AVIF images only, and always
+	 *               deletes the temporary file.
 	 *
 	 * @param string  $url            Which URL we are using to download.
 	 * @param integer $post_parent_id Which post this will be attached to.
@@ -261,6 +446,10 @@ class Attachment extends Abstract_Module {
 	 * @return int|WP_Error            Attachment ID or WP_Error.
 	 */
 	protected function handle_download( $url, $post_parent_id = 0 ) {
+		if ( is_multisite() && ! is_upload_space_available() ) {
+			return new WP_Error( 'fakerpress_upload_space', __( 'This site has used all of its upload space.', 'fakerpress' ) );
+		}
+
 		// Include WordPress core functions, these are not present on the REST API context.
 		$this->load_media_dependencies();
 
@@ -283,40 +472,71 @@ class Attachment extends Abstract_Module {
 			}
 		);
 
-		// Check for download errors if there are error unlink the temp file name.
+		// A failed download leaves no file behind.
 		if ( is_wp_error( $temporary_file ) ) {
 			return $temporary_file;
 		}
 
+		try {
+			return $this->sideload( $temporary_file, (int) $post_parent_id );
+		} finally {
+			// download_url() leaves the file for its caller to delete; a sideload that worked has already moved it.
+			if ( file_exists( $temporary_file ) ) {
+				wp_delete_file( $temporary_file );
+			}
+		}
+	}
+
+	/**
+	 * Turns a downloaded file into an attachment, when it is an image WordPress accepts and the site has room for it.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param string $temporary_file Path of the downloaded file.
+	 * @param int    $post_parent_id Which post this will be attached to.
+	 *
+	 * @return int|WP_Error Attachment ID or WP_Error.
+	 */
+	protected function sideload( string $temporary_file, int $post_parent_id ): int|WP_Error {
+		// WordPress applies the network's upload limits to uploads from the admin screens only.
+		if ( is_multisite() && ! get_site_option( 'upload_space_check_disabled' ) ) {
+			$size = (int) filesize( $temporary_file );
+
+			if ( $size > get_upload_space_available() || $size > KB_IN_BYTES * (int) get_site_option( 'fileupload_maxk', 1500 ) ) {
+				return new WP_Error( 'fakerpress_upload_space', __( 'The image is larger than the upload space this site has left, or than the largest file it accepts.', 'fakerpress' ) );
+			}
+		}
+
 		// First try to get mime type for standard images.
 		$mime_type = wp_get_image_mime( $temporary_file );
-		
+
 		// If that fails, check if it's an SVG or other file type.
 		if ( ! $mime_type ) {
 			$finfo     = finfo_open( FILEINFO_MIME_TYPE );
 			$mime_type = finfo_file( $finfo, $temporary_file );
 			finfo_close( $finfo );
-			
-			// If it's SVG, we need to handle it differently.
-			if ( $mime_type === 'image/svg+xml' || $mime_type === 'text/xml' ) {
-				// Delete the SVG file as we don't want to process it.
-				wp_delete_file( $temporary_file );
-				return new WP_Error( 'svg-not-supported', __( 'SVG images are not supported. Please use a different image provider or format.', 'fakerpress' ) );
-			}
 		}
-		
+
+		// Checked for either answer: from PHP 8.5 on the image functions name an SVG themselves.
+		if ( $mime_type === 'image/svg+xml' || $mime_type === 'text/xml' ) {
+			return new WP_Error( 'svg-not-supported', __( 'SVG images are not supported. Please use a different image provider or format.', 'fakerpress' ) );
+		}
+
 		if ( ! $mime_type ) {
 			return new WP_Error( 'empty-mimetype', __( 'Empty MimeType', 'fakerpress' ) );
 		}
 
-		$allowed_mime_types = get_allowed_mime_types();
+		// The image formats the providers serve, each with the extension its file gets.
+		$extensions = [
+			'image/jpeg' => 'jpg',
+			'image/png'  => 'png',
+			'image/gif'  => 'gif',
+			'image/webp' => 'webp',
+			'image/avif' => 'avif',
+		];
 
-		$extension = array_search( $mime_type, $allowed_mime_types );
-		if ( $extension ) {
-			$extension = explode( '|', $extension );
-		}
-
-		if ( ! $extension ) {
+		// A format this site does not accept as an upload is refused too.
+		if ( ! isset( $extensions[ $mime_type ] ) || ! in_array( $mime_type, get_allowed_mime_types(), true ) ) {
 			return new WP_Error(
 				'invalid-image-mimetype',
 				sprintf(
@@ -327,36 +547,13 @@ class Attachment extends Abstract_Module {
 			);
 		}
 
-		// Build file name with Extension.
-		$filename = implode( '.', [ $this->get_faker()->uuid(), reset( $extension ) ] );
-
 		$file = [
-			'name'     => $filename,
+			'name'     => $this->get_faker()->uuid() . '.' . $extensions[ $mime_type ],
 			'tmp_name' => $temporary_file,
 		];
 
 		// Uploads as an attachment to WP.
-		$attachment_id = media_handle_sideload( $file, $post_parent_id );
-
-		// download_url requires deleting the file.
-		if ( file_exists( $temporary_file ) ) {
-			wp_delete_file( $temporary_file );
-		}
-
-		/**
-		* We don't want to pass something to $id
-		* if there were upload errors.
-		* So this checks for errors
-		*/
-		if ( is_wp_error( $attachment_id ) ) {
-			if ( file_exists( $temporary_file ) ) {
-				wp_delete_file( $temporary_file );
-			}
-			return $attachment_id;
-		}
-
-		// Return Attachment ID.
-		return $attachment_id;
+		return media_handle_sideload( $file, $post_parent_id );
 	}
 
 	/**
@@ -424,6 +621,7 @@ class Attachment extends Abstract_Module {
 	 * @param array $request The request data: provider, width, height, aspect_ratio, author, post_parent, interval_date, generate_* flags and meta.
 	 *
 	 * @since 0.11.0 Attachments that fail to download or save are left out and their errors kept, see `get_errors()`.
+	 * @since 0.12.0 Without an author the attachments belong to the current user, no longer to user 1.
 	 *
 	 * @return int[] IDs of the created attachments.
 	 */
@@ -448,14 +646,11 @@ class Attachment extends Abstract_Module {
 			];
 		}
 
-		// Process author - it comes as comma-separated string from select2.
-		$author_ids = [ 1 ];
-		if ( ! empty( $request['author'] ) ) {
-			if ( is_string( $request['author'] ) ) {
-				$author_ids = array_map( 'absint', explode( ',', $request['author'] ) );
-			} elseif ( is_array( $request['author'] ) ) {
-				$author_ids = array_map( 'absint', $request['author'] );
-			}
+		// Process author - it comes as a comma-separated string.
+		$author_ids = array_values( array_filter( wp_parse_id_list( $request['author'] ?? [] ) ) );
+		if ( ! $author_ids ) {
+			$current_user = get_current_user_id();
+			$author_ids   = [ $current_user > 0 ? $current_user : 1 ];
 		}
 
 		// Process width range.
@@ -542,6 +737,11 @@ class Attachment extends Abstract_Module {
 			}
 
 			if ( $attachment_id ) {
+				// The file records as the download made them.
+				$attached_file = get_post_meta( $attachment_id, '_wp_attached_file', true );
+				$metadata      = get_post_meta( $attachment_id, '_wp_attachment_metadata', true );
+				$was_contained = static::has_contained_files( $attachment_id );
+
 				// Flag the Object as FakerPress.
 				update_post_meta( $attachment_id, static::get_flag(), 1 );
 
@@ -550,6 +750,17 @@ class Attachment extends Abstract_Module {
 
 				// Update additional fields.
 				$this->update_attachment_fields( $attachment_id, $attachment_data, $request );
+
+				// Nothing above may move the file records out of the uploads folder; if something did, the attachment is left out.
+				if ( $was_contained && ! static::has_contained_files( $attachment_id ) ) {
+					// With its own records back, WordPress deletes the files the download made and no other, and the attachment is harmless if something stops the deletion.
+					update_post_meta( $attachment_id, '_wp_attached_file', wp_slash( $attached_file ) );
+					update_post_meta( $attachment_id, '_wp_attachment_metadata', wp_slash( $metadata ) );
+					delete_post_meta( $attachment_id, '_wp_attachment_backup_sizes' );
+					wp_delete_attachment( $attachment_id, true );
+					$this->errors[] = new WP_Error( 'fakerpress_attachment_outside_uploads', __( 'An attachment was left out because its file records pointed outside the uploads folder.', 'fakerpress' ) );
+					continue;
+				}
 
 				$results[] = $attachment_id;
 			}

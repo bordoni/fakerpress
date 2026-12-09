@@ -22,6 +22,9 @@ class PageConfigTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_include_taxonomies_in_terms_page_data(): void {
+		// The page offers the taxonomies whose terms the user can manage.
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
 		$view = make( Term_View::class );
 		$data = $this->invoke_get_page_data( $view );
 
@@ -35,11 +38,31 @@ class PageConfigTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_include_post_types_in_posts_page_data(): void {
+		// The page offers the post types the user can create and publish.
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
 		$view = make( Post_View::class );
 		$data = $this->invoke_get_page_data( $view );
 
 		$this->assertArrayHasKey( 'post_types', $data );
 		$this->assertNotEmpty( $data['post_types'] );
+	}
+
+	/**
+	 * The picker offers the post types the generator creates: pages and posts, never attachments.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @test
+	 */
+	public function it_should_not_offer_attachments_in_posts_page_data(): void {
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$names = wp_list_pluck( $this->invoke_get_page_data( make( Post_View::class ) )['post_types'], 'name' );
+
+		$this->assertContains( 'post', $names );
+		$this->assertContains( 'page', $names );
+		$this->assertNotContains( 'attachment', $names );
 	}
 
 	/**

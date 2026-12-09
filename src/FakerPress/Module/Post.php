@@ -14,21 +14,12 @@ use WP_Error;
 use function FakerPress\make;
 use function FakerPress\get;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates posts with the WP_Post provider, flags them as FakerPress content and adds their meta.
  */
 class Post extends Abstract_Module {
-	/**
-	 * Meta key that stores the slug of the module that generated a post.
-	 *
-	 * The flag alone is not proof: see `is_generated()`.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @var string
-	 */
-	public const META_KEY_MODULE = '_fakerpress_module';
-
 	/**
 	 * Faker providers this module needs besides the WP_Post provider.
 	 *
@@ -58,6 +49,40 @@ class Post extends Abstract_Module {
 	 * @inheritDoc
 	 */
 	public function hook(): void {
+	}
+
+	/**
+	 * Gets the post types the generator may create: every public one except attachments.
+	 *
+	 * An attachment is a record of a file in the uploads folder, so only the Attachment module, which
+	 * downloads that file, creates them.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @return string[] Post type names.
+	 */
+	public static function get_allowed_post_types(): array {
+		return array_values( array_diff( get_post_types( [ 'public' => true ] ), [ 'attachment' ] ) );
+	}
+
+	/**
+	 * Gets the post types the current user may generate: the allowed ones they can create and publish.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @return string[] Post type names.
+	 */
+	public static function get_creatable_post_types(): array {
+		return array_values(
+			array_filter(
+				static::get_allowed_post_types(),
+				static function ( $post_type ) {
+					$caps = get_post_type_object( $post_type )->cap ?? null;
+
+					return $caps && current_user_can( $caps->create_posts ) && current_user_can( $caps->publish_posts );
+				}
+			)
+		);
 	}
 
 	/**
@@ -236,7 +261,7 @@ class Post extends Abstract_Module {
 		// Fetch Post Types.
 		$post_types = get( $request, 'post_types', '' );
 		$post_types = array_map( 'trim', explode( ',', $post_types ) );
-		$post_types = array_intersect( get_post_types( [ 'public' => true ] ), $post_types );
+		$post_types = array_intersect( static::get_allowed_post_types(), $post_types );
 
 		// Fetch Post Content.
 		$post_content_size      = get( $request, 'content_size', [ 5, 15 ] );

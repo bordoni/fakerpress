@@ -8,8 +8,10 @@
 namespace FakerPress\Admin\View;
 
 use FakerPress\Plugin;
-use function FakerPress\get_request_var;
+use function FakerPress\get_query_string_var;
 use function FakerPress\make;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Admin view for missing FakerPress pages.
@@ -51,15 +53,16 @@ class Error_View extends Abstract_View {
 	 * The error view is current for its own slug and for any FakerPress view that does not exist.
 	 *
 	 * @since 0.11.0
+	 * @since 0.12.0 Only reads `page` and `view` from the query string.
 	 *
 	 * @return bool
 	 */
 	public function is_current_view(): bool {
-		if ( get_request_var( 'page' ) !== Plugin::$slug ) {
+		if ( get_query_string_var( 'page' ) !== Plugin::$slug ) {
 			return false;
 		}
 
-		$view  = get_request_var( 'view', Settings_View::get_slug() );
+		$view  = get_query_string_var( 'view', Settings_View::get_slug() );
 		$match = is_string( $view ) ? make( Factory::class )->get( $view ) : null;
 
 		return ! $match || $match instanceof self;
@@ -99,7 +102,7 @@ class Error_View extends Abstract_View {
 	 * @return array<string, string> The requested view slug.
 	 */
 	protected function get_page_data(): array {
-		$requested = get_request_var( 'view', '' );
+		$requested = get_query_string_var( 'view', '' );
 
 		return [
 			'requested' => is_string( $requested ) ? sanitize_key( $requested ) : '',

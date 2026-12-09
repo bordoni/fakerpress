@@ -48,7 +48,6 @@ Strauss vendor-prefixes all third-party packages under `FakerPress\ThirdParty\` 
 | `bun run format:css` | Auto-fix CSS lint issues |
 
 **Source files:**
-- JS: `src/resources/js/*.js` — compiled to `build/js/` and exposed on `window.fakerpress`
 - CSS: `src/resources/pcss/*.pcss` — PostCSS compiled to `src/resources/css/`
 - Packages: `src/resources/packages/` — modern module entry points compiled to `build/packages/`
 
@@ -87,12 +86,11 @@ src/
 │   │   ├── Abstract_Endpoint.php
 │   │   └── Endpoints/          # Posts, Users, Terms, Comments, Attachments, Documentation
 │   ├── Admin/                  # Admin pages and views
-│   ├── Ajax.php                # Legacy AJAX handlers (Select2 only, generate moved to REST)
+│   ├── Ajax.php                # AJAX search handlers for the admin pickers (generate moved to REST)
 │   ├── Assets.php              # Script/style registration
 │   └── Field.php               # Legacy form field renderer (deprecated, do not extend)
 ├── functions/                  # Helper functions (container.php, load.php, etc.)
 ├── resources/
-│   ├── js/                     # Source JS files
 │   ├── pcss/                   # Source PostCSS files
 │   └── img/                    # Static images (SVG icon)
 └── templates/                  # PHP view templates
@@ -194,7 +192,7 @@ The dash form (`fp-flex`, `fp-text-2xl`) matches no generated rule and the style
 ## Coding Standards
 
 - **PHP:** WordPress Coding Standards. Short array syntax (`[]`). Early returns to reduce nesting.
-- **JavaScript:** ES6 with `@wordpress/scripts` linting. Modules exposed on `window.fakerpress`.
+- **JavaScript:** ES6 and TypeScript with `@wordpress/scripts` linting, under `src/resources/packages/`.
 - **CSS:** PostCSS with `postcss-nested` (not native CSS nesting). `&` means "this element".
 - **Docblocks:** `@since <current_version_in_dev>` for new code (check `Plugin::VERSION`). Aligned params. Period-terminated descriptions.
 - **Namespacing:** PSR-4 autoloading under `FakerPress\`. Third-party code under `FakerPress\ThirdParty\`.

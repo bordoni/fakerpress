@@ -12,6 +12,8 @@ namespace FakerPress\REST\Endpoints;
 
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Traits\Handles_Batching;
+use FakerPress\REST\Warnings;
+use FakerPress\Module\Comment;
 use FakerPress\Module\Factory;
 use FakerPress\Admin\View\Factory as View_Factory;
 use WP_REST_Request;
@@ -19,6 +21,8 @@ use WP_REST_Response;
 use WP_REST_Server;
 
 use function FakerPress\make;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Class Comments
@@ -69,9 +73,44 @@ class Comments extends Abstract_Endpoint {
 	}
 
 	/**
+	 * Says why the comments generator cannot comment on the posts of a post type.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param string $post_type Post type name.
+	 *
+	 * @return ?array{string, string} The warning code and message, or null when the post type can be used.
+	 */
+	protected function get_post_type_refusal( string $post_type ): ?array {
+		if ( in_array( $post_type, Comment::get_allowed_post_types(), true ) ) {
+			return null;
+		}
+
+		$post_type_object = get_post_type_object( $post_type );
+
+		if ( ! $post_type_object ) {
+			/* translators: %s: post type slug */
+			return [ 'fakerpress_unknown_post_type', sprintf( __( 'Skipped post type "%s": it does not exist.', 'fakerpress' ), $post_type ) ];
+		}
+
+		if ( $post_type === 'attachment' ) {
+			return [ 'fakerpress_post_type_not_allowed', __( 'Skipped post type "attachment": comments are generated on published posts, and an attachment is never published.', 'fakerpress' ) ];
+		}
+
+		if ( ! $post_type_object->public ) {
+			/* translators: %s: post type slug */
+			return [ 'fakerpress_post_type_not_allowed', sprintf( __( 'Skipped post type "%s": it is not public.', 'fakerpress' ), $post_type ) ];
+		}
+
+		/* translators: %s: post type slug */
+		return [ 'fakerpress_post_type_not_allowed', sprintf( __( 'Skipped post type "%s": it does not take comments.', 'fakerpress' ), $post_type ) ];
+	}
+
+	/**
 	 * Generate fake comments.
 	 *
 	 * @since 0.9.0
+	 * @since 0.12.0 Leaves out the post types that cannot be used, and says so under `warnings`.
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
@@ -93,6 +132,17 @@ class Comments extends Abstract_Endpoint {
 
 		// Sanitize the request data.
 		$params = $this->sanitize_request( $request );
+
+		// Only the post types the module accepts: the others are left out, and with none named the module picks.
+		$warnings             = new Warnings();
+		$requested_post_types = array_filter( array_map( 'trim', explode( ',', (string) ( $params['post_types'] ?? '' ) ) ), static fn( $post_type ) => $post_type !== '' );
+		$post_types           = $this->keep_usable( 'post_types', $requested_post_types, [ $this, 'get_post_type_refusal' ], $warnings );
+
+		if ( $requested_post_types && ! $post_types ) {
+			return $this->nothing_left_response( 'fakerpress_no_post_type', __( 'Nothing was generated: none of the post types in the request can be used.', 'fakerpress' ), $warnings );
+		}
+
+		$params['post_types'] = implode( ',', $post_types );
 
 		// Translate REST comment_status to module's comment_approved format.
 		if ( isset( $params['comment_status'] ) ) {
@@ -158,14 +208,16 @@ class Comments extends Abstract_Endpoint {
 			$formatted_links,
 			$end_time - $start_time,
 			'comment',
-			$errors
+			$errors,
+			$warnings->get()
 		);
 
 		$message = $this->format_batched_success_message(
 			count( $results ),
 			'comment',
 			$batch_info,
-			$errors
+			$errors,
+			$warnings->get()
 		);
 
 		return $this->success_response( $response_data, $message );
@@ -216,6 +268,7 @@ class Comments extends Abstract_Endpoint {
 				],
 				'type'           => $this->get_list_arg( __( 'Comment types to sample from. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
 				'post_types'     => $this->get_list_arg( __( 'Post types whose posts receive the comments. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
+				'content_size'   => $this->get_size_arg( __( 'Number of paragraphs, or of HTML elements when use_html is on, in the comment: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ) ),
 				'html_tags'      => $this->get_list_arg( __( 'HTML tags to use in the content when use_html is on. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
 				'comment_status' => [
 					'description' => __( 'Comment status for generated comments.', 'fakerpress' ),
@@ -223,11 +276,8 @@ class Comments extends Abstract_Endpoint {
 					'default'     => 'approve',
 					'enum'        => [ 'approve', 'hold', 'spam', 'trash' ],
 				],
-				'meta'           => [
-					'description' => __( 'Meta data to assign to generated comments.', 'fakerpress' ),
-					'type'        => 'object',
-				],
 			],
+			$this->get_meta_args( __( 'Meta data to assign to generated comments.', 'fakerpress' ) ),
 			$this->get_batching_args(),
 			$this->get_locale_args()
 		);

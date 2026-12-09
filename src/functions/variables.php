@@ -7,6 +7,8 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Set key/value within an array, can set a key nested inside a multidimensional array.
  *
@@ -149,6 +151,27 @@ function get_request_var( $indexes, $default = null ) { // phpcs:ignore Universa
 	}
 
 	return wp_unslash( $value );
+}
+
+/**
+ * Fetches a variable from the URL query string only.
+ *
+ * Use it for the values that say which admin page is open (`page`, `view`): WordPress checks
+ * page access against the query string, so a value sent in a request body must not count.
+ *
+ * @since 0.12.0
+ *
+ * @param string $index    Name of the query variable.
+ * @param mixed  $fallback Value returned when the variable is not set.
+ *
+ * @return mixed The unslashed query value or the fallback.
+ */
+function get_query_string_var( string $index, mixed $fallback = null ): mixed {
+	if ( ! isset( $_GET[ $index ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Reads which page is open, callers verify the nonce or capability before acting.
+		return $fallback;
+	}
+
+	return wp_unslash( $_GET[ $index ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only compared against known slugs by the callers.
 }
 
 /**

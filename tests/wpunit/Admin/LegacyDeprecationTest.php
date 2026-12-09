@@ -76,67 +76,51 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify a nonce-valid legacy POST reports the handler's deprecation.
+	 * Verify a posted generator form, nonce and all, no longer generates anything: only the REST API does.
 	 *
-	 * @since 0.11.0
+	 * @since 0.12.0
 	 *
 	 * @test
 	 * @dataProvider legacy_view_provider
 	 *
-	 * @param string $view     View class.
-	 * @param string $resource REST resource that replaces it.
+	 * @param string $view   View class.
+	 * @param string $module Slug of the module the form used to reach.
 	 */
-	public function it_should_deprecate_the_legacy_view_request_handler( string $view, string $resource ): void {
-		$method   = $view . '::parse_request';
-		$captured = null;
+	public function it_should_not_generate_from_a_posted_form( string $view, string $module ): void {
+		static::factory()->post->create();
 
-		$this->setExpectedDeprecated( $method );
-
-		// Stop right after the notice: generating content is not what this test covers.
-		$stop = static function ( $function, $replacement, $version ) use ( $method, &$captured ) {
-			if ( $function !== $method ) {
-				return;
-			}
-
-			$captured = [ $replacement, $version ];
-
-			throw new \RuntimeException( 'Stop after the deprecation notice.' );
+		$count = static function (): array {
+			return [
+				'posts'    => array_sum( (array) wp_count_posts( 'post' ) ) + array_sum( (array) wp_count_posts( 'page' ) ) + array_sum( (array) wp_count_posts( 'attachment' ) ),
+				'users'    => count_users()['total_users'],
+				'terms'    => (int) wp_count_terms(),
+				'comments' => get_comments(
+					[
+						'count'  => true,
+						'status' => 'any',
+					]
+				),
+			];
 		};
-
-		add_action( 'deprecated_function_run', $stop, 20, 3 );
+		$before = $count();
 
 		$_SERVER['REQUEST_METHOD'] = 'POST';
-		$_POST                     = [ '_wpnonce' => wp_create_nonce( $view::get_request_nonce_action() ) ];
+		$_POST                     = [
+			'_wpnonce'   => wp_create_nonce( $view::get_request_nonce_action() ),
+			'fakerpress' => [
+				'qty'        => 3,
+				'post_types' => 'page',
+				'taxonomies' => 'category',
+				'roles'      => 'subscriber',
+			],
+		];
 		$_REQUEST                  = $_POST;
 
-		try {
-			make( $view )->parse_request();
-		} catch ( \RuntimeException $e ) {
-			unset( $e );
-		} finally {
-			remove_action( 'deprecated_function_run', $stop, 20 );
-		}
+		// No deprecation notice either: nothing of the handler is left to run.
+		make( $view )->parse_request();
 
-		$this->assertNotNull( $captured, 'The legacy handler should trigger a deprecation notice.' );
-		$this->assertSame( '0.11.0', $captured[1] );
-		$this->assertStringContainsString( "/fakerpress/v1/{$resource}/generate", $captured[0] );
-	}
-
-	/**
-	 * Verify a plain page load never reaches the legacy handler's notice.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @test
-	 * @dataProvider legacy_view_provider
-	 *
-	 * @param string $view View class.
-	 */
-	public function it_should_not_notice_on_a_get_request( string $view ): void {
-		$_SERVER['REQUEST_METHOD'] = 'GET';
-
-		// Any deprecation notice here fails the test.
-		$this->assertNull( make( $view )->parse_request() );
+		$this->assertSame( $before, $count(), $module );
+		$this->assertSame( \FakerPress\Admin\View\Abstract_View::class, ( new \ReflectionMethod( $view, 'parse_request' ) )->getDeclaringClass()->getName() );
 	}
 
 	/**

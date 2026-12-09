@@ -7,6 +7,23 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Whether an email address is on one of the reserved example domains every FakerPress release generates on.
+ *
+ * Nobody receives mail there (RFC 2606), so an account or comment that people use does not keep such an address.
+ *
+ * @since 0.12.0
+ *
+ * @param string $email Email address.
+ *
+ * @return bool
+ */
+function is_example_email( string $email ): bool {
+	return (bool) preg_match( '/@example\.(com|net|org)$/Di', $email );
+}
+
 /**
  * Determines if the provided value should be regarded as 'true'.
  *

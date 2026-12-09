@@ -11,12 +11,19 @@ use FakerPress\Admin;
 use FakerPress\Admin\Erase_Count;
 use FakerPress\Module\Attachment;
 use FakerPress\Module\Comment;
+use FakerPress\Admin\View\Factory as View_Factory;
 use FakerPress\Module\Factory;
 use FakerPress\Module\Post;
 use FakerPress\Module\Term;
 use FakerPress\Module\User;
 use FakerPress\Plugin;
+use function FakerPress\get_generate_capability;
 use function FakerPress\get_request_var;
+use function FakerPress\is_role_capability;
+use function FakerPress\make;
+use const FakerPress\GENERATE_CAPABILITY_OPTION;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Admin view for the settings page.
@@ -96,6 +103,30 @@ class Settings_View extends Abstract_View {
 	}
 
 	/**
+	 * Gets the capability for the FakerPress top menu, which every FakerPress page sits under.
+	 *
+	 * Administrators always reach it, whatever the generate capability is. Other users need a page in the menu
+	 * they can open, and get that page's capability; the Settings page itself stays for administrators.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @return string
+	 */
+	public function get_menu_capability(): string {
+		if ( current_user_can( $this->get_capability_required() ) ) {
+			return $this->get_capability_required();
+		}
+
+		foreach ( make( View_Factory::class )->get_all() as $view ) {
+			if ( $view !== $this && $view instanceof Abstract_View && $view->has_menu() && $view->current_user_can_access() ) {
+				return $view->get_capability_required();
+			}
+		}
+
+		return 'do_not_allow';
+	}
+
+	/**
 	 * @inheritDoc
 	 */
 	public function get_menu_priority(): int {
@@ -104,11 +135,63 @@ class Settings_View extends Abstract_View {
 
 	/**
 	 * @inheritDoc
+	 *
+	 * @since 0.12.0 Adds the generate capability setting and the capabilities it offers.
 	 */
 	protected function get_page_data(): array {
-		return [
-			'erase_phrase' => 'Let it Go!',
+		$saved   = get_option( GENERATE_CAPABILITY_OPTION );
+		$saved   = is_role_capability( $saved ) ? $saved : 'manage_options';
+		$options = [
+			'manage_options'    => __( 'Administrators', 'fakerpress' ),
+			'edit_others_posts' => __( 'Editors and Administrators', 'fakerpress' ),
+			'publish_posts'     => __( 'Authors, Editors and Administrators', 'fakerpress' ),
+			'edit_posts'        => __( 'Everyone who can edit posts and has the capability of a generator', 'fakerpress' ),
 		];
+
+		// A capability saved by other means still shows as the current choice.
+		$options += [ $saved => __( 'Custom capability', 'fakerpress' ) ];
+
+		return [
+			'erase_phrase'                  => 'Let it Go!',
+			'generate_capability'           => $saved,
+			'generate_capability_effective' => get_generate_capability(),
+			'generate_capabilities'         => array_map(
+				static function ( $capability, $roles ) {
+					return [
+						'value' => $capability,
+						'label' => $roles,
+					];
+				},
+				array_keys( $options ),
+				$options
+			),
+		];
+	}
+
+	/**
+	 * Saves the capability required to generate.
+	 *
+	 * Only administrators change it, and only to a capability one of the site's roles has: anything else
+	 * would lock every user out of the generators.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param mixed $capability The posted capability.
+	 *
+	 * @return object The admin message that was added.
+	 */
+	protected function save_generate_capability( mixed $capability ): object {
+		if ( ! current_user_can( $this->get_capability_required() ) ) {
+			return Admin::add_message( __( 'You do not have the permissions to change this setting.', 'fakerpress' ), 'error' );
+		}
+
+		if ( ! is_role_capability( $capability ) ) {
+			return Admin::add_message( __( 'That is not a capability any role on this site has, so the setting was not changed.', 'fakerpress' ), 'error' );
+		}
+
+		update_option( GENERATE_CAPABILITY_OPTION, $capability );
+
+		return Admin::add_message( __( 'Settings saved.', 'fakerpress' ), 'success' );
 	}
 
 	/**
@@ -118,6 +201,10 @@ class Settings_View extends Abstract_View {
 		// The Abstract just checks for a nonce actually super handy.
 		if ( ! parent::parse_request() ) {
 			return null;
+		}
+
+		if ( is_string( get_request_var( [ 'fakerpress', 'actions', 'save' ] ) ) ) {
+			return $this->save_generate_capability( get_request_var( [ 'fakerpress', 'generate_capability' ] ) );
 		}
 
 		// After this point we are safe to say that we have a good POST request.
@@ -204,6 +291,7 @@ class Settings_View extends Abstract_View {
 	 * Items FakerPress did not generate are never touched. Callers check the nonce and the capability first.
 	 *
 	 * @since 0.11.0
+	 * @since 0.12.0 Users, comments and terms FakerPress cannot confirm it generated count as unconfirmed.
 	 *
 	 * @return array<string,Erase_Count> Counts keyed by module slug; modules that are not registered are left out.
 	 */
@@ -230,20 +318,18 @@ class Settings_View extends Abstract_View {
 			// Term results are grouped by taxonomy, so walk the leaves.
 			array_walk_recursive(
 				$results,
-				static function ( $result, $id ) use ( &$count, $is_post ) {
+				function ( $result, $id ) use ( &$count, $is_post, $slug ) {
 					if ( $result && ! is_wp_error( $result ) ) {
 						++$count['deleted'];
 						return;
 					}
 
-					$post = $is_post ? get_post( (int) $id ) : null;
-
-					if ( $post && ! Post::is_generated( $post ) ) {
+					if ( $this->is_unconfirmed( $slug, (int) $id ) ) {
 						++$count['unconfirmed'];
 						return;
 					}
 
-					++$count[ $post && Comment::has_unflagged( $post->ID ) ? 'kept' : 'failed' ];
+					++$count[ $is_post && Comment::has_unflagged( (int) $id ) ? 'kept' : 'failed' ];
 				}
 			);
 
@@ -251,5 +337,46 @@ class Settings_View extends Abstract_View {
 		}
 
 		return $counts;
+	}
+
+	/**
+	 * Whether an item erase kept still exists and is one FakerPress cannot confirm it generated.
+	 *
+	 * The account running the erase is never erased, so it counts as one too.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param string $slug Slug of the module the item belongs to.
+	 * @param int    $id   Item ID.
+	 *
+	 * @return bool
+	 */
+	protected function is_unconfirmed( string $slug, int $id ): bool {
+		if ( $slug === User::get_slug() ) {
+			$user = get_userdata( $id );
+
+			return $user && ( $id === get_current_user_id() || ! User::is_generated( $user ) );
+		}
+
+		if ( $slug === Comment::get_slug() ) {
+			$comment = get_comment( $id );
+
+			return $comment && ! Comment::is_generated( $comment );
+		}
+
+		if ( $slug === Term::get_slug() ) {
+			$term = get_term( $id );
+
+			return $term instanceof \WP_Term && ! Term::is_generated( $term, Term::fetch() );
+		}
+
+		// A module FakerPress does not know has no proof to check.
+		if ( ! in_array( $slug, [ Post::get_slug(), Attachment::get_slug() ], true ) ) {
+			return false;
+		}
+
+		$post = get_post( $id );
+
+		return $post && ! Post::is_generated( $post );
 	}
 }

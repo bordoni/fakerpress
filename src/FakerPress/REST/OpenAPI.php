@@ -12,6 +12,8 @@ namespace FakerPress\REST;
 
 use FakerPress\Plugin;
 
+defined( 'ABSPATH' ) || exit;
+
 // phpcs:disable StellarWP.Classes.ValidClassName.NotSnakeCase -- Public class name, renaming it breaks code that references the class.
 /**
  * Class OpenAPI
@@ -110,7 +112,7 @@ class OpenAPI {
 					],
 					'data'    => [
 						'type'        => 'object',
-						'description' => __( 'Optional error data.', 'fakerpress' ),
+						'description' => __( 'Optional error data. A request with nothing left to generate from lists what was left out under warnings, in the shape the success response uses.', 'fakerpress' ),
 					],
 				],
 				'required'   => [ 'success', 'code', 'message' ],
@@ -118,17 +120,17 @@ class OpenAPI {
 			'GenerationResult' => [
 				'type'       => 'object',
 				'properties' => [
-					'generated' => [
+					'generated'    => [
 						'type'        => 'integer',
 						'description' => __( 'Number of items generated.', 'fakerpress' ),
 						'examples'    => [ 10 ],
 					],
-					'failed'    => [
+					'failed'       => [
 						'type'        => 'integer',
 						'description' => __( 'Number of items that failed to save.', 'fakerpress' ),
 						'examples'    => [ 0 ],
 					],
-					'errors'    => [
+					'errors'       => [
 						'type'        => 'array',
 						'description' => __( 'One error per item that failed to save.', 'fakerpress' ),
 						'items'       => [
@@ -139,7 +141,50 @@ class OpenAPI {
 							],
 						],
 					],
-					'ids'       => [
+					'meta_skipped' => [
+						'type'        => 'array',
+						'description' => __( 'One entry per meta key whose generated values were not saved, with the reason.', 'fakerpress' ),
+						'items'       => [
+							'type'       => 'object',
+							'properties' => [
+								'key'     => [ 'type' => 'string' ],
+								'message' => [ 'type' => 'string' ],
+								'count'   => [ 'type' => 'integer' ],
+							],
+						],
+					],
+					'warnings'     => [
+						'type'        => 'array',
+						'description' => __( 'One warning per value the request asked for and the user cannot use (a post type, taxonomy, author or parent). Those values are left out and the rest is generated. When nothing is left the request is answered with a 400 error that carries the same list under data.warnings.', 'fakerpress' ),
+						'items'       => [
+							'type'       => 'object',
+							'properties' => [
+								'code'    => [
+									'type'        => 'string',
+									'description' => __( 'Stable code, such as fakerpress_post_type_not_allowed, fakerpress_unknown_post_type, fakerpress_taxonomy_not_allowed, fakerpress_unknown_taxonomy, fakerpress_author_not_allowed, fakerpress_unknown_author or fakerpress_parent_not_allowed.', 'fakerpress' ),
+								],
+								'message' => [
+									'type'        => 'string',
+									'description' => __( 'What was left out and why.', 'fakerpress' ),
+									'examples'    => [ __( 'Skipped post type "product": you can\'t create and publish Products.', 'fakerpress' ) ],
+								],
+								'data'    => [
+									'type'       => 'object',
+									'properties' => [
+										'field' => [
+											'type'        => 'string',
+											'description' => __( 'The request field the value came in.', 'fakerpress' ),
+										],
+										'value' => [
+											'type'        => [ 'string', 'integer' ],
+											'description' => __( 'The value that was left out.', 'fakerpress' ),
+										],
+									],
+								],
+							],
+						],
+					],
+					'ids'          => [
 						'type'        => 'array',
 						'description' => __( 'Array of generated item IDs.', 'fakerpress' ),
 						'items'       => [
@@ -147,7 +192,7 @@ class OpenAPI {
 						],
 						'examples'    => [ [ 1, 2, 3, 4, 5 ] ],
 					],
-					'links'     => [
+					'links'        => [
 						'type'        => 'array',
 						'description' => __( 'Array of formatted links to generated items.', 'fakerpress' ),
 						'items'       => [
@@ -155,12 +200,12 @@ class OpenAPI {
 						],
 						'examples'    => [ [ '<a href="...">Item 1</a>', '<a href="...">Item 2</a>' ] ],
 					],
-					'time'      => [
+					'time'         => [
 						'type'        => 'number',
 						'description' => __( 'Time taken to generate items in seconds.', 'fakerpress' ),
 						'examples'    => [ 1.23 ],
 					],
-					'items'     => [
+					'items'        => [
 						'type'        => 'array',
 						'description' => __( 'Each generated item: title, summary, edit and view links, thumbnail, and its full data under `details`.', 'fakerpress' ),
 						'items'       => [
@@ -191,21 +236,21 @@ class OpenAPI {
 							],
 						],
 					],
-					'list_url'  => [
+					'list_url'     => [
 						'type'        => [ 'string', 'null' ],
 						'description' => __( 'Admin screen listing items like the generated ones, when they share one list.', 'fakerpress' ),
 					],
-					'is_capped' => [
+					'is_capped'    => [
 						'type'        => 'boolean',
 						'description' => __( 'Whether the generation was capped due to limits (batching).', 'fakerpress' ),
 						'examples'    => [ false ],
 					],
-					'offset'    => [
+					'offset'       => [
 						'type'        => 'integer',
 						'description' => __( 'Current offset for batched generation.', 'fakerpress' ),
 						'examples'    => [ 50 ],
 					],
-					'total'     => [
+					'total'        => [
 						'type'        => 'integer',
 						'description' => __( 'Total number of items to generate across all batches.', 'fakerpress' ),
 						'examples'    => [ 100 ],

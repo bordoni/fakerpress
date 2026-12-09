@@ -11,6 +11,8 @@ use FakerPress\ThirdParty\Faker\Provider\Base;
 use FakerPress\Utils;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates the fields of a fake term: name, taxonomy, description and parent.
  */

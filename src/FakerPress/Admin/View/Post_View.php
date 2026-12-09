@@ -7,16 +7,14 @@
 
 namespace FakerPress\Admin\View;
 
-use FakerPress\Admin;
 use FakerPress\Module\Post;
-use FakerPress\Plugin;
 use FakerPress\Provider\Image\Placeholder;
 use FakerPress\Provider\Image\LoremPicsum;
-use function FakerPress\get_request_var;
-use function FakerPress\make;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
- * Admin view for the posts generator page: React mount point plus the legacy form handler.
+ * Admin view for the posts generator page: the React mount point and its page data.
  *
  * @since 0.6.4
  *
@@ -55,7 +53,8 @@ class Post_View extends Abstract_View {
 	 * @inheritDoc
 	 */
 	protected function get_page_data(): array {
-		$post_types = get_post_types( [ 'public' => true ], 'objects' );
+		// Only the post types the user can generate, so the picker never offers one the request would leave out.
+		$post_types = array_intersect_key( get_post_types( [ 'public' => true ], 'objects' ), array_flip( Post::get_creatable_post_types() ) );
 		$taxonomies = get_taxonomies( [ 'public' => true ], 'objects' );
 
 		// Pre-fill a default taxonomy rule mirroring the stable generator
@@ -158,41 +157,5 @@ class Post_View extends Abstract_View {
 	 */
 	public function format_link( $id ) {
 		return '<a href="' . esc_url( get_edit_post_link( $id ) ) . '">' . absint( $id ) . '</a>';
-	}
-
-	/**
-	 * @inheritDoc
-	 * @deprecated 0.11.0 Use the REST API endpoint /fakerpress/v1/posts/generate instead.
-	 */
-	public function parse_request() {
-		// The Abstract just checks for a nonce actually super handy.
-		if ( ! parent::parse_request() ) {
-			return null;
-		}
-
-		_deprecated_function( __METHOD__, '0.11.0', 'the REST API endpoint /fakerpress/v1/posts/generate' );
-
-		// After this point we are safe to say that we have a good POST request.
-		$results = make( Post::class )->parse_request( $this->get_request_qty(), get_request_var( Plugin::$slug, [] ) );
-
-		if ( is_wp_error( $results ) ) {
-			return Admin::add_message( $results->get_error_message(), 'error' );
-		}
-
-		$results = (array) $results;
-
-		if ( ! empty( $results ) ) {
-			return Admin::add_message(
-				sprintf(
-					/* translators: 1: Number of items created, 2: Item type label (singular or plural), 3: Comma-separated links to the new items. */
-					__( 'Faked %1$d new %2$s: [ %3$s ]', 'fakerpress' ),
-					count( $results ),
-					_n( 'post', 'posts', count( $results ), 'fakerpress' ),
-					implode( ', ', array_map( [ $this, 'format_link' ], $results ) )
-				)
-			);
-		}
-
-		return null;
 	}
 }

@@ -124,7 +124,7 @@ The REST API will be available at: `/wp-json/fakerpress/v1/`
 
 #### Documentation Endpoints
 - `GET /docs` - Get complete API documentation
-- `GET /docs/openapi` - Get OpenAPI specification
+- `GET /docs/openapi` - Get OpenAPI specification (users who can generate only)
 
 #### Module Endpoints (to be created)
 - `POST /posts/generate` - Generate fake posts

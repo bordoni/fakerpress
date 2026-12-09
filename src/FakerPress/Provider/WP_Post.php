@@ -14,6 +14,8 @@ use FakerPress\ThirdParty\Cake\Chronos\Chronos;
 use FakerPress\Utils;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates the fields of a fake post: title, content, dates, author, statuses and taxonomy terms.
  *
@@ -256,22 +258,6 @@ class WP_Post extends Base {
 		}
 
 		return $this->generator->randomElement( (array) $haystack );
-	}
-
-	/**
-	 * Builds a post password with a callback.
-	 *
-	 * @param callable|null $generator Callback that returns the password; null means no password.
-	 * @param array         $args      Arguments passed to the callback.
-	 *
-	 * @return string The password, or an empty string when there is no callback.
-	 */
-	public function post_password( $generator = null, $args = [] ) {
-		if ( is_null( $generator ) ) {
-			return '';
-		}
-
-		return call_user_func_array( $generator, $args );
 	}
 
 	/**

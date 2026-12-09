@@ -3,7 +3,7 @@
  * Plugin Name:       FakerPress
  * Plugin URI:        https://fakerpress.com
  * Description:       FakerPress is a clean way to generate fake data to your WordPress installation, great for developers who need testing
- * Version:           0.11.0
+ * Version:           0.12.0
  * Requires at least: 6.6
  * Author:            Gustavo Bordoni
  * Author URI:        https://bordoni.me
@@ -13,6 +13,8 @@
  * Domain Path:       /languages
  * GitHub Plugin URI: https://github.com/bordoni/fakerpress
  */
+
+defined( 'ABSPATH' ) || exit;
 
 // Need to store this variable before leaving this file.
 define( '__FP_FILE__', __FILE__ );

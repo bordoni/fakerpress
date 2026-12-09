@@ -59,7 +59,7 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * PHP 8.6 deprecates a class constant named `namespace`, in any case.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
@@ -72,7 +72,7 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Every FakerPress route registers under the namespace `get_namespace()` returns.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.0
 	 *
 	 * @test
 	 */
