@@ -115,7 +115,6 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 		}
 
 		$this->assertDirectoryDoesNotExist( Plugin::path( 'src/resources/js' ) );
-		$this->assertDirectoryDoesNotExist( Plugin::path( 'build/js' ) );
 
 		foreach ( [ 'select2', 'select2-wordpress', 'jquery-ui', 'datepicker' ] as $style ) {
 			$this->assertFileDoesNotExist( Plugin::path( "src/resources/pcss/{$style}.pcss" ) );

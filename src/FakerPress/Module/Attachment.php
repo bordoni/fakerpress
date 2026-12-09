@@ -530,7 +530,7 @@ class Attachment extends Abstract_Module {
 			];
 		}
 
-		// Process author - it comes as comma-separated string from select2.
+		// Process author - it comes as a comma-separated string.
 		$author_ids = array_values( array_filter( wp_parse_id_list( $request['author'] ?? [] ) ) );
 		if ( ! $author_ids ) {
 			$current_user = get_current_user_id();
