@@ -103,8 +103,8 @@ class Settings_View extends Abstract_View {
 	/**
 	 * Gets the capability for the FakerPress top menu, which every FakerPress page sits under.
 	 *
-	 * Administrators always reach it, whatever the generate capability is. Other users need the generate
-	 * capability and at least one page in the menu they can open; the Settings page itself stays for administrators.
+	 * Administrators always reach it, whatever the generate capability is. Other users need a page in the menu
+	 * they can open, and get that page's capability; the Settings page itself stays for administrators.
 	 *
 	 * @since 0.11.1
 	 *
@@ -117,7 +117,7 @@ class Settings_View extends Abstract_View {
 
 		foreach ( make( View_Factory::class )->get_all() as $view ) {
 			if ( $view !== $this && $view instanceof Abstract_View && $view->has_menu() && $view->current_user_can_access() ) {
-				return get_generate_capability();
+				return $view->get_capability_required();
 			}
 		}
 

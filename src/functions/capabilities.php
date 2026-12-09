@@ -7,7 +7,7 @@
 
 namespace FakerPress;
 
-use FakerPress\REST\Abstract_Endpoint;
+use FakerPress\REST\Interface_Endpoint;
 
 /**
  * Name of the option that stores the capability required to generate.
@@ -43,16 +43,16 @@ function is_role_capability( mixed $capability ): bool {
  * Gets the capability a user needs to generate with FakerPress, on top of each module's own.
  *
  * It is the FakerPress setting, `manage_options` until an administrator changes it, passed through the
- * `fakerpress.rest.access_capability` filter. The generate REST endpoints, the legacy posted forms, the
- * `wp_query` meta type and the FakerPress admin pages that generate all ask for it.
+ * `fakerpress.rest.access_capability` filter. The generate REST endpoints, the `wp_query` meta type and
+ * the FakerPress admin pages that generate all ask for it.
  *
  * @since 0.11.1
  *
- * @param Abstract_Endpoint|null $endpoint The REST endpoint being accessed, null anywhere else.
+ * @param Interface_Endpoint|null $endpoint The REST endpoint being accessed or the one a page posts to, null anywhere else.
  *
  * @return string
  */
-function get_generate_capability( ?Abstract_Endpoint $endpoint = null ): string {
+function get_generate_capability( ?Interface_Endpoint $endpoint = null ): string {
 	$setting = get_option( GENERATE_CAPABILITY_OPTION );
 
 	// A stored value no role has would lock everyone out, administrators included.
@@ -68,8 +68,8 @@ function get_generate_capability( ?Abstract_Endpoint $endpoint = null ): string 
 	 *
 	 * @since 0.11.1
 	 *
-	 * @param string                 $capability The capability from the FakerPress setting, `manage_options` by default.
-	 * @param Abstract_Endpoint|null $endpoint   The REST endpoint being accessed, null anywhere else.
+	 * @param string                  $capability The capability from the FakerPress setting, `manage_options` by default.
+	 * @param Interface_Endpoint|null $endpoint   The REST endpoint being accessed or the one a page posts to, null anywhere else.
 	 */
 	return (string) apply_filters( 'fakerpress.rest.access_capability', $setting, $endpoint );
 }

@@ -11,6 +11,7 @@ use FakerPress\Admin\Menu;
 use FakerPress\Module\Factory as Module_Factory;
 use FakerPress\Plugin;
 use FakerPress\REST\Controller as REST_Controller;
+use FakerPress\REST\Interface_Endpoint;
 use FakerPress\Template;
 use FakerPress\Utils;
 use function FakerPress\get_available_locales;
@@ -125,7 +126,25 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 * @inheritDoc
 	 */
 	public function get_capability_required(): string {
-		return get_generate_capability();
+		// The filter can answer for each endpoint, so a page asks with the endpoint it posts to.
+		return get_generate_capability( $this->get_endpoint() );
+	}
+
+	/**
+	 * Gets the REST endpoint that generates this view's items.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return Interface_Endpoint|null The endpoint, null for a view that generates nothing.
+	 */
+	protected function get_endpoint(): ?Interface_Endpoint {
+		foreach ( make( REST_Controller::class )->get_endpoints() as $endpoint ) {
+			if ( $endpoint->get_base_route() === '/' . static::get_slug() ) {
+				return $endpoint;
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -154,15 +173,11 @@ abstract class Abstract_View extends Template implements Interface_View {
 			return false;
 		}
 
-		foreach ( make( REST_Controller::class )->get_endpoints() as $endpoint ) {
-			if ( $endpoint->get_base_route() !== '/' . static::get_slug() ) {
-				continue;
-			}
+		$endpoint   = $this->get_endpoint();
+		$permission = $endpoint ? $endpoint->get_permission_required() : null;
 
-			$permission = $endpoint->get_permission_required();
-			if ( $permission !== null && ! current_user_can( $permission ) ) {
-				return false;
-			}
+		if ( $permission !== null && ! current_user_can( $permission ) ) {
+			return false;
 		}
 
 		$module = make( Module_Factory::class )->get( static::get_slug() );

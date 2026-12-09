@@ -10,6 +10,7 @@
 namespace FakerPress\Tests\Security;
 
 use FakerPress\Admin;
+use FakerPress\Admin\View\Attachment_View;
 use FakerPress\Admin\View\Post_View;
 use FakerPress\Admin\View\Settings_View;
 use FakerPress\Admin\View\User_View;
@@ -297,6 +298,30 @@ class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( 200, $this->generate_post_status(), 'The setting is the default, the filter allows authors.' );
 		$this->assertTrue( make( Post_View::class )->current_user_can_access() );
 		$this->assertSame( [ 'manage_options' ], array_unique( $received ) );
+	}
+
+	/**
+	 * A filter that answers for one endpoint opens that endpoint and its page, and no other.
+	 *
+	 * @test
+	 */
+	public function it_should_ask_a_page_for_the_capability_of_its_endpoint(): void {
+		add_filter(
+			'fakerpress.rest.access_capability',
+			static function ( $capability, $endpoint ) {
+				return $endpoint && $endpoint->get_base_route() === '/posts' ? 'publish_posts' : $capability;
+			},
+			10,
+			2
+		);
+
+		$this->set_user_with_role( 'author' );
+
+		$this->assertSame( 200, $this->generate_post_status() );
+		$this->assertSame( 403, $this->dispatch_rest_request( 'POST', '/fakerpress/v1/attachments/generate', [ 'quantity' => 1 ] )->get_status() );
+		$this->assertTrue( make( Post_View::class )->current_user_can_access() );
+		$this->assertFalse( make( Attachment_View::class )->current_user_can_access() );
+		$this->assertSame( 'publish_posts', make( Settings_View::class )->get_menu_capability(), 'The top menu opens for the one page.' );
 	}
 
 	/**

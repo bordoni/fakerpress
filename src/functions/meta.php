@@ -115,7 +115,7 @@ function is_path_inside_uploads( mixed $path ): bool {
  * Lists the values an attachment record holds where WordPress reads a file name, at any depth.
  *
  * Those are the `file` of each size, of each backup size and of anything a plugin nests the same way,
- * plus `thumb` and `original_image`. WordPress deletes the files they name with the attachment.
+ * plus the keys WordPress keeps companion files under.
  *
  * @since 0.11.1
  *
@@ -127,7 +127,7 @@ function get_attachment_record_file_names( mixed $record ): array {
 	$names = [];
 
 	foreach ( is_array( $record ) ? $record : [] as $key => $value ) {
-		if ( in_array( $key, [ 'file', 'thumb', 'original_image' ], true ) ) {
+		if ( in_array( $key, [ 'file', 'thumb', 'original_image', 'source_image', 'animated_video', 'animated_video_poster' ], true ) ) {
 			$names[] = $value;
 			continue;
 		}
@@ -141,9 +141,10 @@ function get_attachment_record_file_names( mixed $record ): array {
 /**
  * Explains why a value may not be saved under one of the keys that name an attachment's files.
  *
- * On any post the paths have to stay inside the uploads folder. On an attachment they also have to be
- * the ones it already has: WordPress deletes every file an attachment names, and a file inside the uploads
- * folder can be someone else's upload.
+ * WordPress deletes every file an attachment names, and a file inside the uploads folder can be someone
+ * else's upload. So on an attachment these records stay as its own upload made them, except for the
+ * details that name no file. On any other post, where they delete nothing, the paths only have to stay
+ * inside the uploads folder.
  *
  * @since 0.11.1
  *
@@ -154,6 +155,23 @@ function get_attachment_record_file_names( mixed $record ): array {
  * @return string The reason, empty when the value is fine or the key is not one of them.
  */
 function get_attachment_file_meta_refusal( string $key, mixed $value, int $post_id = 0 ): string {
+	if ( ! in_array( $key, [ '_wp_attached_file', '_wp_attachment_metadata', '_wp_attachment_backup_sizes' ], true ) ) {
+		return '';
+	}
+
+	if ( get_post_type( $post_id ) === 'attachment' ) {
+		// The details that name no file. Anything else has to stay as it is: WordPress reads file names from more keys with each release.
+		$details = array_flip( [ 'width', 'height', 'filesize', 'image_meta' ] );
+		$stored  = get_post_meta( $post_id, $key, true );
+
+		if ( $key === '_wp_attachment_metadata' && is_array( $value ) && is_array( $stored ) ) {
+			$value  = array_diff_key( $value, $details );
+			$stored = array_diff_key( $stored, $details );
+		}
+
+		return $value === $stored ? '' : __( 'an attachment only keeps the records of its own files', 'fakerpress' );
+	}
+
 	$paths = [];
 	$names = [];
 
@@ -177,27 +195,10 @@ function get_attachment_file_meta_refusal( string $key, mixed $value, int $post_
 		}
 	}
 
-	// The other sizes are file names WordPress looks for next to the main file.
 	foreach ( $names as $name ) {
 		if ( ! is_string( $name ) || $name !== wp_basename( wp_normalize_path( $name ) ) || ! is_path_inside_uploads( $name ) ) {
 			return __( 'one of its file names is a path', 'fakerpress' );
 		}
-	}
-
-	if ( ( ! $paths && ! $names ) || get_post_type( $post_id ) !== 'attachment' ) {
-		return '';
-	}
-
-	$file     = get_post_meta( $post_id, '_wp_attached_file', true );
-	$metadata = get_post_meta( $post_id, '_wp_attachment_metadata', true );
-	$own      = array_merge(
-		[ '', $file, is_string( $file ) ? wp_basename( $file ) : '' ],
-		get_attachment_record_file_names( $metadata ),
-		get_attachment_record_file_names( get_post_meta( $post_id, '_wp_attachment_backup_sizes', true ) )
-	);
-
-	if ( array_diff( array_merge( $paths, $names ), array_filter( $own, 'is_string' ) ) ) {
-		return __( 'an attachment only keeps the records of its own files', 'fakerpress' );
 	}
 
 	return '';
@@ -206,7 +207,8 @@ function get_attachment_file_meta_refusal( string $key, mixed $value, int $post_
 /**
  * Explains why a value may not be saved under one of the user meta keys that grant access.
  *
- * Roles follow the rule of the generator's own `roles` field: only roles the current user may give.
+ * Roles follow the rule of the generator's own `roles` field, only roles the current user may give, for
+ * users whose role the current user may change.
  * Sessions and application passwords need the capability WordPress asks for to manage them for that user.
  *
  * @since 0.11.1
@@ -238,6 +240,10 @@ function get_user_access_meta_refusal( string $key, mixed $value, int $user_id )
 		return current_user_can( 'manage_network_users' ) ? '' : __( 'it sets roles on another site of the network', 'fakerpress' );
 	}
 
+	if ( ! current_user_can( 'promote_user', $user_id ) ) {
+		return __( 'you cannot change the role of this user', 'fakerpress' );
+	}
+
 	if ( ! function_exists( 'get_editable_roles' ) ) {
 		require_once ABSPATH . 'wp-admin/includes/user.php';
 	}
@@ -261,8 +267,8 @@ function get_user_access_meta_refusal( string $key, mixed $value, int $user_id )
  * would match to them (see get_meta_key_targets()):
  *
  * 1. Attachment files on posts (`_wp_attached_file`, `_wp_attachment_metadata`,
- *    `_wp_attachment_backup_sizes`): every path has to stay inside the uploads folder, and on an
- *    attachment it has to be one of the files that attachment already has.
+ *    `_wp_attachment_backup_sizes`): every path has to stay inside the uploads folder, and an
+ *    attachment keeps the records its own upload made.
  * 2. Access on users (`{prefix}capabilities`, `{prefix}user_level`, `session_tokens`,
  *    `_application_passwords`): only what the current user could give through WordPress itself.
  * 3. HTML (`_oembed_*` on posts, `description`, `first_name`, `last_name` and `nickname` on users, and

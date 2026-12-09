@@ -268,6 +268,8 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 			'metadata size in a folder' => [ '_wp_attachment_metadata', [ 'sizes' => [ 'thumbnail' => [ 'file' => 'other/a.jpg' ] ] ] ],
 			'metadata original image'  => [ '_wp_attachment_metadata', [ 'file' => '2026/12/a.jpg', 'original_image' => '../outside.jpg' ] ],
 			'metadata thumb'           => [ '_wp_attachment_metadata', [ 'thumb' => './../outside.jpg' ] ],
+			'metadata source image'    => [ '_wp_attachment_metadata', [ 'source_image' => '../outside.jpg' ] ],
+			'metadata video companion' => [ '_wp_attachment_metadata', [ 'animated_video' => 'folder/outside.mp4' ] ],
 			'metadata nested file'     => [ '_wp_attachment_metadata', [ 'sizes' => [ 'thumbnail' => [ 'sources' => [ 'image/webp' => [ 'file' => '../outside.webp' ] ] ] ] ] ],
 			'backup size, not a list'  => [ '_wp_attachment_backup_sizes', [ 'file' => '../outside.jpg' ] ],
 			'backup size'              => [ '_wp_attachment_backup_sizes', [ 'full-orig' => [ 'file' => '../../outside.jpg' ] ] ],
@@ -349,7 +351,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertFileExists( $this->outside_file, $variant );
 		}
 
-		$this->assertStringContainsString( 'uploads folder', $data['meta_skipped'][0]['message'] );
+		$this->assertStringContainsString( 'its own files', $data['meta_skipped'][0]['message'] );
 
 		$erased = $this->generate( 'attachments', $variants['the file itself'] )['ids'][0];
 
@@ -382,6 +384,10 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 			$this->raw_rule( '_wp_attachment_metadata', [ 'sizes' => [ 'thumbnail' => [ 'file' => basename( $other ) ] ] ] ),
 			$this->raw_rule( '_wp_attachment_metadata', [ 'thumb' => basename( $other ) ] ),
 			$this->raw_rule( '_wp_attachment_metadata', [ 'original_image' => basename( $other ) ] ),
+			$this->raw_rule( '_wp_attachment_metadata', [ 'source_image' => basename( $other ) ] ),
+			$this->raw_rule( '_wp_attachment_metadata', [ 'animated_video' => basename( $other ) ] ),
+			$this->raw_rule( '_wp_attachment_metadata', [ 'a_key_of_a_later_release' => basename( $other ) ] ),
+			$this->raw_rule( '_wp_attachment_metadata', basename( $other ) ),
 			$this->raw_rule( '_wp_attachment_backup_sizes', [ 'full-orig' => [ 'file' => basename( $other ) ] ] ),
 		];
 		$data  = $this->generate( 'attachments', $rules );
@@ -389,14 +395,24 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$own   = get_post_meta( $id, '_wp_attached_file', true );
 
 		$this->assertSame( [ '_wp_attached_file', '_wp_attachment_metadata', '_wp_attachment_backup_sizes' ], array_column( $data['meta_skipped'], 'key' ) );
-		$this->assertSame( 4, $data['meta_skipped'][1]['count'], 'Every metadata rule.' );
+		$this->assertSame( 8, $data['meta_skipped'][1]['count'], 'Every metadata rule.' );
 		$this->assertNotSame( $other, $own );
 
-		// Its own records can be written again, with other details around them.
-		$metadata = [ 'width' => 640, 'height' => 480, 'file' => $own, 'sizes' => [ 'thumbnail' => [ 'file' => basename( $own ) ] ] ];
+		// The details that name no file can change, around the records the download made.
+		$stored   = get_post_meta( $id, '_wp_attachment_metadata', true );
+		$metadata = [ 'width' => 640, 'height' => 480, 'image_meta' => [ 'caption' => 'A lighthouse' ] ] + $stored;
 
 		$this->assertNotFalse( make( Meta::class )->object( $id )->with( 'raw', '_wp_attachment_metadata', [ 100, $metadata ] )->generate()->save() );
 		$this->assertSame( $metadata, get_post_meta( $id, '_wp_attachment_metadata', true ) );
+		$this->assertSame( $own, guard_meta_value( '_wp_attached_file', $own, 'post', $id ) );
+
+		// Not even to a name it has: a file name in another folder is another file.
+		foreach ( [ basename( $own ), '', 'other/' . basename( $own ) ] as $path ) {
+			$this->assertFalse( make( Meta::class )->object( $id )->with( 'raw', '_wp_attached_file', [ 100, $path ] )->generate()->save(), $path );
+		}
+
+		$this->assertFalse( make( Meta::class )->object( $id )->with( 'raw', '_wp_attachment_metadata', [ 100, [ 'file' => basename( $own ) ] + $stored ] )->generate()->save() );
+		$this->assertSame( $own, get_post_meta( $id, '_wp_attached_file', true ) );
 
 		wp_delete_attachment( $id, true );
 
@@ -515,6 +531,14 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( [ 'subscriber' ], $user->roles );
 		$this->assertFalse( $user->has_cap( 'manage_options' ) );
 		$this->assertSame( 'kept', get_user_meta( $user->ID, 'fp_plain', true ) );
+
+		// Changing roles takes the capability WordPress asks for, whatever roles the site lists as editable.
+		remove_all_filters( 'editable_roles' );
+		$this->set_user_with_role( 'author' );
+
+		$this->assertFalse( make( Meta::class )->object( $user->ID, 'user' )->with( 'raw', $roles_key, [ 100, [ 'administrator' => true ] ] )->generate()->save() );
+		$this->assertFalse( make( Meta::class )->object( get_current_user_id(), 'user' )->with( 'raw', $level_key, [ 100, 10 ] )->generate()->save() );
+		$this->assertSame( [ 'subscriber' ], get_userdata( $user->ID )->roles );
 
 		// A key that only ends like a role key and holds no roles is plain meta.
 		$this->assertSame( 'gold', guard_meta_value( 'membership_user_level', 'gold', 'user', $user->ID ) );
