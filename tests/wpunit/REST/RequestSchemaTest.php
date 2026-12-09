@@ -941,23 +941,42 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A meta template longer than Limits::TEMPLATE_LENGTH is a 400 that names the field.
+	 * Meta rule settings capped at Limits::TEMPLATE_LENGTH characters, as [ meta type, setting ].
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public function short_meta_settings_provider(): array {
+		return [
+			'template'  => [ 'regexify', 'template' ],
+			'separator' => [ 'text', 'separator' ],
+			'format'    => [ 'date', 'format' ],
+		];
+	}
+
+	/**
+	 * A meta template, separator or date format longer than Limits::TEMPLATE_LENGTH is a 400 that names the field.
 	 *
 	 * @since 0.11.1
 	 *
 	 * @test
+	 * @dataProvider short_meta_settings_provider
+	 *
+	 * @param string $type    The meta type.
+	 * @param string $setting The setting of that type.
 	 */
-	public function it_should_reject_an_overlong_meta_template(): void {
+	public function it_should_reject_an_overlong_meta_template( string $type, string $setting ): void {
 		$response = $this->generate(
 			'posts',
 			[
 				'quantity' => 1,
 				'meta'     => [
 					[
-						'type'     => 'regexify',
-						'name'     => 'limit_template',
-						'template' => str_repeat( 'a', Limits::TEMPLATE_LENGTH + 1 ),
-						'weight'   => 100,
+						'type'   => $type,
+						'name'   => 'limit_template',
+						$setting => str_repeat( 'a', Limits::TEMPLATE_LENGTH + 1 ),
+						'weight' => 100,
 					],
 				],
 			]

@@ -169,6 +169,30 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A separator and a date format are read up to Limits::TEMPLATE_LENGTH characters, and the elements type picks at most Limits::SIZE.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_cap_what_a_meta_value_repeats(): void {
+		$faker = $this->make_generator( WP_Meta::class );
+
+		$text = $faker->meta_type_text( 'sentences', 3, str_repeat( '|', self::HUGE ), 100 );
+		$this->assertSame( 2 * Limits::TEMPLATE_LENGTH, substr_count( $text, '|' ) );
+
+		$picked = $faker->meta_type_elements( implode( ',', range( 1, 1000 ) ), self::HUGE, '|', 100 );
+		$this->assertCount( Limits::SIZE, explode( '|', $picked ) );
+
+		$interval = [
+			'min' => '2020-01-01',
+			'max' => '2020-12-31',
+		];
+		$this->assertSame( 4 * Limits::TEMPLATE_LENGTH, strlen( $faker->meta_type_date( $interval, str_repeat( 'Y', self::HUGE ), 100 ) ) );
+		$this->assertSame( '2020', $faker->meta_type_date( $interval, 'Y', 100 ) );
+	}
+
+	/**
 	 * Quantities as [ value, expected ]: the meta quantity is always a whole number.
 	 *
 	 * @since 0.11.1

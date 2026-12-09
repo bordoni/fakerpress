@@ -83,12 +83,14 @@ class WP_Meta extends Base {
 	/**
 	 * Turns a separator typed in the admin into the real string, so `\n`, `\r` and `\t` become line breaks and tabs.
 	 *
+	 * @since 0.11.1 Reads the first Limits::TEMPLATE_LENGTH characters only: a separator is repeated once per item.
+	 *
 	 * @param string $separator Separator as typed.
 	 *
 	 * @return string The separator.
 	 */
 	private function meta_parse_separator( $separator ) {
-		$separator = stripcslashes( $separator );
+		$separator = stripcslashes( substr( (string) $separator, 0, Limits::TEMPLATE_LENGTH ) );
 
 		$search    = [
 			'\n',
@@ -140,7 +142,7 @@ class WP_Meta extends Base {
 		$separator = $this->meta_parse_separator( $separator );
 
 		$elements = explode( ',', $elements );
-		$qty      = $this->meta_parse_qty( $qty, $elements );
+		$qty      = $this->meta_parse_qty( $qty, $elements, Limits::SIZE );
 
 		$value = $this->generator->optional( $weight / 100, null )->randomElements( (array) $elements, $qty );
 		if ( is_null( $value ) ) {
@@ -604,6 +606,8 @@ class WP_Meta extends Base {
 	 * An invalid start falls back to the start of today, an invalid end to now, and an end
 	 * without a time is pushed to the end of that day.
 	 *
+	 * @since 0.11.1 Reads the first Limits::TEMPLATE_LENGTH characters of the format only.
+	 *
 	 * @param array  $interval Date strings under `min` and `max`.
 	 * @param string $format   PHP date format for the result.
 	 * @param int    $weight   Percentage of calls that return a value.
@@ -612,6 +616,7 @@ class WP_Meta extends Base {
 	 */
 	public function meta_type_date( $interval, $format = 'Y-m-d H:i:s', $weight = 50 ) {
 		$interval = (array) $interval;
+		$format   = substr( (string) $format, 0, Limits::TEMPLATE_LENGTH );
 
 		// Unfortunately there is not such solution to this problem, we need to try and catch with DateTime.
 		try {

@@ -615,7 +615,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * A list of rules, each naming a meta key and the meta type that generates its value. The settings the
 	 * built-in meta types read are typed; a setting only another meta type reads is passed along as sent.
 	 *
-	 * Takes up to Limits::META_RULES rules, and templates up to Limits::TEMPLATE_LENGTH characters.
+	 * Takes up to Limits::META_RULES rules, and templates, separators and date formats up to Limits::TEMPLATE_LENGTH characters.
 	 *
 	 * @since 0.11.1
 	 *
@@ -625,6 +625,10 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 */
 	protected function get_meta_args( string $description ): array {
 		$text  = [ 'type' => 'string' ];
+		$short = [
+			'type'      => 'string',
+			'maxLength' => Limits::TEMPLATE_LENGTH,
+		];
 		$plain = [ 'type' => [ 'string', 'integer', 'number', 'boolean', 'null' ] ];
 		$range = [
 			'type'                 => [ 'integer', 'string', 'array', 'object', 'null' ],
@@ -652,14 +656,11 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 				],
 				'value'     => $plain,
 				'default'   => $plain,
-				'template'  => [
-					'type'      => 'string',
-					'maxLength' => Limits::TEMPLATE_LENGTH,
-				],
+				'template'  => $short,
 				'elements'  => $text,
-				'separator' => $text,
+				'separator' => $short,
 				'text_type' => $text,
-				'format'    => $text,
+				'format'    => $short,
 				'store'     => $text,
 				'providers' => $text,
 				'gender'    => $text,

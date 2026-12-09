@@ -34,7 +34,7 @@ final class Limits {
 	public const META_RULES = 50;
 
 	/**
-	 * Characters in a regular expression template.
+	 * Characters in a regular expression template, a separator or a date format.
 	 *
 	 * @since 0.11.1
 	 *

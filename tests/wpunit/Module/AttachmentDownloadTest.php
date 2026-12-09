@@ -191,6 +191,33 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * The module applies the first Limits::META_RULES meta rules to an attachment and no more.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_apply_no_more_meta_rules_than_the_limit(): void {
+		$this->mock_image_requests();
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$rules = [];
+		for ( $i = 1; $i <= Limits::META_RULES + 10; $i++ ) {
+			$rules[] = [
+				'type'   => 'letter',
+				'name'   => "limit_rule_{$i}",
+				'weight' => 100,
+			];
+		}
+
+		$ids  = ( new Attachment() )->parse_request( 1, [ 'meta' => $rules ] );
+		$keys = array_keys( get_post_meta( $ids[0] ) );
+
+		$this->assertContains( 'limit_rule_' . Limits::META_RULES, $keys );
+		$this->assertNotContains( 'limit_rule_' . ( Limits::META_RULES + 1 ), $keys );
+	}
+
+	/**
 	 * Downloads that are not a JPEG, PNG, GIF, WebP or AVIF image, as [ file contents, expected error code ].
 	 *
 	 * @since 0.11.1
