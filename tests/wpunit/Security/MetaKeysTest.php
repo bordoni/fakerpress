@@ -443,12 +443,28 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$id       = $this->generate( 'attachments', [] )['ids'][0];
 		$own_file = get_attached_file( $id );
 
+		// A post that names a generated file is no owner: the attachment still deletes its own file.
+		$named      = $this->generate( 'attachments', [] )['ids'][0];
+		$named_file = get_attached_file( $named );
+		update_post_meta( static::factory()->post->create(), '_wp_attached_file', get_post_meta( $named, '_wp_attached_file', true ) );
+		wp_delete_attachment( $named, true );
+
+		$this->assertFileDoesNotExist( $named_file );
+
 		// Written the way releases without the value check allowed.
 		update_post_meta( $id, '_wp_attached_file', get_post_meta( $other_id, '_wp_attached_file', true ) );
 
 		wp_delete_attachment( $id, true );
 
 		$this->assertNull( get_post( $id ) );
+		$this->assertFileExists( $upload['file'] );
+
+		// The same file under its full path, as older WordPress releases recorded it.
+		$id = $this->generate( 'attachments', [] )['ids'][0];
+		update_post_meta( $id, '_wp_attached_file', wp_slash( $upload['file'] ) );
+
+		wp_delete_attachment( $id, true );
+
 		$this->assertFileExists( $upload['file'] );
 
 		wp_delete_attachment( $other_id, true );

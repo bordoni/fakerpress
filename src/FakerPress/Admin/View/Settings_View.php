@@ -143,7 +143,7 @@ class Settings_View extends Abstract_View {
 			'manage_options'    => __( 'Administrators', 'fakerpress' ),
 			'edit_others_posts' => __( 'Editors and Administrators', 'fakerpress' ),
 			'publish_posts'     => __( 'Authors, Editors and Administrators', 'fakerpress' ),
-			'edit_posts'        => __( 'Contributors, Authors, Editors and Administrators', 'fakerpress' ),
+			'edit_posts'        => __( 'Everyone who can edit posts and has the capability of a generator', 'fakerpress' ),
 		];
 
 		// A capability saved by other means still shows as the current choice.

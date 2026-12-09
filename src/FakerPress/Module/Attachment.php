@@ -116,7 +116,8 @@ class Attachment extends Abstract_Module {
 	/**
 	 * Whether another attachment records the same file as this one.
 	 *
-	 * Each download gets a file of its own, so a file two attachments name was not made for both.
+	 * Each download gets a file of its own, so a file two attachments name was not made for both. The file
+	 * is looked up as a path relative to the uploads folder and as a full path, the two ways WordPress records it.
 	 *
 	 * @since 0.11.1
 	 *
@@ -127,14 +128,22 @@ class Attachment extends Abstract_Module {
 	protected static function shares_attached_file( int $attachment_id ): bool {
 		global $wpdb;
 
-		$file = get_post_meta( $attachment_id, '_wp_attached_file', true );
+		$file = get_attached_file( $attachment_id, true );
 
 		if ( ! is_string( $file ) || $file === '' ) {
 			return false;
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Looks a file up by its record, once, right before an attachment is deleted.
-		return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_wp_attached_file' AND meta_value = %s AND post_id <> %d LIMIT 1", $file, $attachment_id ) );
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT meta.post_id FROM {$wpdb->postmeta} meta INNER JOIN {$wpdb->posts} posts ON posts.ID = meta.post_id
+				WHERE posts.post_type = 'attachment' AND meta.meta_key = '_wp_attached_file' AND meta.meta_value IN ( %s, %s ) AND meta.post_id <> %d LIMIT 1",
+				$file,
+				_wp_relative_upload_path( $file ),
+				$attachment_id
+			)
+		);
 	}
 
 	/**
