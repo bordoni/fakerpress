@@ -71,6 +71,13 @@ describe( "check", () => {
 		expect( check( { "ok.yml": workflow() + `      # - uses: actions/checkout@${ SHA }\n` }, {} ) ).toEqual( [] );
 	} );
 
+	test.each( [
+		[ "names a pinned action", `echo "built with owner/library@${ SHA }"` ],
+		[ "prints a uses line", `echo "uses: owner/library@${ SHA }"` ],
+	] )( "ignores a shell command that %s", ( _label, run ) => {
+		expect( check( { "ok.yml": workflow( { run: `|\n          ${ run }\n` } ) }, {} ) ).toEqual( [] );
+	} );
+
 	test( "refuses an empty workflow file", () => {
 		expect( check( { "bad.yml": "# nothing here\n" }, {} ) ).toEqual( [ expect.stringContaining( "top-level permissions" ) ] );
 	} );

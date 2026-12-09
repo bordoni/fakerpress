@@ -1,7 +1,7 @@
 // Fails when a workflow or a build download drops one of the supply chain rules:
 // actions pinned to a commit, a read-only default token, no expression expanded into shell text,
 // and a sha256 check on every phar the build downloads and runs.
-// Usage: bun .github/scripts/check-workflows.ts
+// Usage: bun .github/scripts/check-workflows.ts (Bun 1.2.21 or newer, for Bun.YAML)
 import { readdirSync, readFileSync } from "node:fs";
 
 type Workflow = {
@@ -22,22 +22,25 @@ export function check( workflows: Record<string, string>, scripts: Scripts ): st
 			errors.push( `${ name }: top-level permissions must be exactly "contents: read"` );
 		}
 
-		// The version comment is not part of the parsed value, so it is read from the raw lines: any line
-		// that is not a comment and names a pinned action must end with it, however the YAML is spelled.
-		for ( const [ , uses, rest ] of text.matchAll( /^(?!\s*#).*?([\w.-]+\/[\w./-]+@[0-9a-f]{40})(.*)$/gm ) ) {
-			if ( ! /\s# v?\d[\w.-]*\s*$/.test( rest ) ) {
+		// Every `uses` value of the parsed workflow, so no YAML spelling (a flow mapping, quotes) slips past.
+		const used = Object.values( workflow.jobs ?? {} ).flatMap( ( job ) => [ job.uses, ...( job.steps ?? [] ).map( ( step ) => step.uses ) ] ).filter( ( uses ) => uses !== undefined ).map( String );
+
+		// The version comment is not part of the parsed value, so it is read from the raw lines: a line
+		// that gives one of those values to a `uses` key must end with it. Other text that happens to
+		// name a pinned action (a comment, a shell command) is left alone.
+		for ( const [ , uses, rest ] of text.matchAll( /^(?!\s*#).*?\buses["']?\s*:\s*["']?([\w.-]+\/[\w./-]+@[0-9a-f]{40})(.*)$/gm ) ) {
+			if ( used.includes( uses ) && ! /\s# v?\d[\w.-]*\s*$/.test( rest ) ) {
 				errors.push( `${ name }: "${ uses }" needs its version in a trailing comment (# v1.2.3)` );
 			}
 		}
 
-		for ( const [ id, job ] of Object.entries( workflow.jobs ?? {} ) ) {
-			// The parsed values, so no YAML spelling of `uses` (a flow mapping, quotes) slips past.
-			for ( const uses of [ job.uses, ...( job.steps ?? [] ).map( ( step ) => step.uses ) ] ) {
-				if ( uses !== undefined && ! String( uses ).startsWith( "./" ) && ! /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test( String( uses ) ) ) {
-					errors.push( `${ name }: "${ uses }" must be pinned to a full commit SHA` );
-				}
+		for ( const uses of used ) {
+			if ( ! uses.startsWith( "./" ) && ! /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test( uses ) ) {
+				errors.push( `${ name }: "${ uses }" must be pinned to a full commit SHA` );
 			}
+		}
 
+		for ( const [ id, job ] of Object.entries( workflow.jobs ?? {} ) ) {
 			for ( const step of job.steps ?? [] ) {
 				if ( typeof step.run === "string" && step.run.includes( "${{" ) ) {
 					errors.push( `${ name }: job "${ id }", step "${ step.name ?? step.run.split( "\n" )[ 0 ] }" expands \${{ }} inside run; pass it through env` );
