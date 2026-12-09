@@ -28,10 +28,11 @@ class Controller extends Service_Provider {
 	 * The namespace for all FakerPress REST endpoints.
 	 *
 	 * @since 0.9.0
+	 * @since 0.11.1 Renamed from `NAMESPACE`, which PHP 8.6 deprecates as a constant name.
 	 *
 	 * @var string
 	 */
-	const NAMESPACE = 'fakerpress/v1';
+	const REST_NAMESPACE = 'fakerpress/v1';
 
 	/**
 	 * Array of registered endpoint controllers.
@@ -138,7 +139,7 @@ class Controller extends Service_Provider {
 	 * @return string
 	 */
 	public static function get_namespace() {
-		return self::NAMESPACE;
+		return self::REST_NAMESPACE;
 	}
 
 	/**
