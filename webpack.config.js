@@ -10,7 +10,6 @@ const { readdirSync, statSync, existsSync } = require( 'fs' );
 const defaultConfig = require( '@wordpress/scripts/config/webpack.config' );
 
 const {
-	createTECLegacyJs,
 	createTECPostCss,
 	createTECLegacyBlocksFrontendPostCss,
 	createTECPackage,
@@ -27,16 +26,6 @@ const {
  */
 const customEntryPoints = compileCustomEntryPoints(
 	{
-		/**
-		 * All existing Javascript files will be compiled to ES6, most will not be changed at all,
-		 * minified and cleaned up.
-		 * This is mostly a pass-thru with the additional benefit that the compiled packages will be
-		 * exposed on the `window.fakerpress` object.
-		 * E.g. the `src/resources/js/admin-ignored-events.js` file will be compiled to
-		 * `/build/js/admin-ignored-events.js` and exposed on `window.fakerpress.adminIgnoredEvents`.
-		 */
-		'/src/resources/js': createTECLegacyJs( 'fakerpress' ),
-
 		/**
 		 * Compile, recursively, the PostCSS file using PostCSS nesting rules.
 		 * By default, the `@wordpress/scripts` configuration would compile files using the CSS

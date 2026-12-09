@@ -15,7 +15,7 @@ module.exports = {
 	extends: '@wordpress/stylelint-config/scss-stylistic',
 	rules: {
 		// Same as the wp-scripts default config: class names come from WordPress core,
-		// jQuery UI, Select2 and Tailwind, none of which follow one pattern.
+		// and Tailwind, which do not follow one pattern.
 		'selector-class-pattern': null,
 
 		// Tailwind v4 at-rules used by `src/resources/packages/admin/styles/globals.css`
@@ -56,14 +56,4 @@ module.exports = {
 			},
 		],
 	},
-	overrides: [
-		{
-			// Legacy jQuery UI, Select2 and datepicker styles rely on source order:
-			// reordering rules to satisfy this rule would change the cascade.
-			files: [ 'src/resources/pcss/**/*.pcss' ],
-			rules: {
-				'no-descending-specificity': null,
-			},
-		},
-	],
 };

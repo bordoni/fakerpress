@@ -2,16 +2,16 @@
 
 namespace FakerPress\Tests\Admin;
 
-use FakerPress\Admin;
 use FakerPress\Assets;
 use FakerPress\Plugin;
 use FakerPress\Utils\Assets as UtilsAssets;
 use function FakerPress\make;
 
 /**
- * Tests for the legacy admin asset gate.
+ * Tests that the retired field and generator assets are gone, and what replaced them still loads.
  *
  * @since 0.11.0
+ * @since 0.11.1 The legacy assets were removed instead of being kept behind a filter.
  */
 class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 
@@ -57,8 +57,6 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 	public function tearDown(): void {
 		unset( $_GET['page'] );
 
-		remove_filter( 'fakerpress.admin.enqueue_legacy_assets', '__return_true' );
-
 		foreach ( array_merge( $this->legacy_scripts(), [ 'fakerpress-admin-react' ] ) as $handle ) {
 			wp_dequeue_script( $handle );
 		}
@@ -93,23 +91,34 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify the legacy handles stay registered but no longer enqueue.
+	 * Verify the legacy handles and their files are gone, whatever the old opt-in filter says.
 	 *
-	 * @since 0.11.0
+	 * @since 0.11.1
 	 *
 	 * @test
 	 */
-	public function it_should_not_enqueue_legacy_assets_by_default(): void {
-		$this->enqueue_on_admin_page();
+	public function it_should_not_register_or_ship_the_legacy_assets(): void {
+		add_filter( 'fakerpress.admin.enqueue_legacy_assets', '__return_true' );
+
+		try {
+			$this->enqueue_on_admin_page();
+		} finally {
+			remove_filter( 'fakerpress.admin.enqueue_legacy_assets', '__return_true' );
+		}
 
 		foreach ( $this->legacy_scripts() as $handle ) {
-			$this->assertTrue( wp_script_is( $handle, 'registered' ), $handle . ' should stay registered.' );
-			$this->assertFalse( wp_script_is( $handle, 'enqueued' ), $handle . ' should not be enqueued.' );
+			$this->assertFalse( wp_script_is( $handle, 'registered' ), $handle . ' should not be registered.' );
 		}
 
 		foreach ( $this->legacy_styles() as $handle ) {
-			$this->assertTrue( wp_style_is( $handle, 'registered' ), $handle . ' should stay registered.' );
-			$this->assertFalse( wp_style_is( $handle, 'enqueued' ), $handle . ' should not be enqueued.' );
+			$this->assertFalse( wp_style_is( $handle, 'registered' ), $handle . ' should not be registered.' );
+		}
+
+		$this->assertDirectoryDoesNotExist( Plugin::path( 'src/resources/js' ) );
+		$this->assertDirectoryDoesNotExist( Plugin::path( 'build/js' ) );
+
+		foreach ( [ 'select2', 'select2-wordpress', 'jquery-ui', 'datepicker' ] as $style ) {
+			$this->assertFileDoesNotExist( Plugin::path( "src/resources/pcss/{$style}.pcss" ) );
 		}
 	}
 
@@ -143,60 +152,5 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertTrue( wp_script_is( 'fakerpress-admin-react', 'enqueued' ) );
 		$this->assertTrue( wp_style_is( 'fakerpress-admin-react-styles', 'enqueued' ) );
-	}
-
-	/**
-	 * Verify third parties can opt the legacy assets back in.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @test
-	 */
-	public function it_should_allow_filtering_legacy_assets_back_in(): void {
-		add_filter( 'fakerpress.admin.enqueue_legacy_assets', '__return_true' );
-
-		$this->enqueue_on_admin_page();
-
-		foreach ( $this->legacy_scripts() as $handle ) {
-			$this->assertTrue( wp_script_is( $handle, 'enqueued' ), $handle . ' should be enqueued.' );
-		}
-
-		foreach ( $this->legacy_styles() as $handle ) {
-			$this->assertTrue( wp_style_is( $handle, 'enqueued' ), $handle . ' should be enqueued.' );
-		}
-	}
-
-	/**
-	 * Verify the opt-in filter only applies on FakerPress pages.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @test
-	 */
-	public function it_should_not_enqueue_legacy_assets_outside_fakerpress_pages(): void {
-		add_filter( 'fakerpress.admin.enqueue_legacy_assets', '__return_true' );
-
-		$_GET['page'] = 'some-other-page';
-
-		$this->assertFalse( make( Admin::class )->should_enqueue_legacy_assets() );
-	}
-
-	/**
-	 * Verify a third party can enqueue a legacy handle even when the gate is off.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @test
-	 */
-	public function it_should_allow_manual_enqueue_of_legacy_handles(): void {
-		$this->enqueue_on_admin_page();
-
-		wp_enqueue_script( 'fakerpress-fields' );
-		make( Assets::class )->setup_script_translations();
-
-		$this->assertTrue( wp_script_is( 'fakerpress-fields', 'enqueued' ) );
-		$this->assertTrue( wp_script_is( 'fakerpress-module', 'registered' ) );
-		$this->assertTrue( wp_script_is( 'fakerpress-select2', 'registered' ) );
-		$this->assertSame( 'fakerpress', wp_scripts()->registered['fakerpress-module']->textdomain, 'The module pulled in as a dependency keeps its translations.' );
 	}
 }
