@@ -151,9 +151,12 @@ class Attachment extends Abstract_Module {
 	 * Whether the files an attachment records are the ones its own upload made.
 	 *
 	 * The file records are meta, which older releases let a generator rule write. The attachment's `guid`
-	 * is not: it is set once, to the address of the uploaded file. So the main file has to be that file,
-	 * and every other file has to carry a name WordPress derives from it: scaled, rotated or edited
-	 * versions, sizes and document previews. Any other name is some other file in the same folder.
+	 * is not: it is set once, to the address of the uploaded file. So the main file has to be that file, in
+	 * that folder, and every other file has to sit next to it under a name WordPress derives from it:
+	 * scaled, rotated or edited versions, sizes, previews and other formats. Any other name is some other file.
+	 *
+	 * An attachment whose `guid` is not the address of its file, because something rewrote one of the two,
+	 * cannot be told apart from one that names someone else's file: its files stay on disk when it is deleted.
 	 *
 	 * @since 0.11.1
 	 *
@@ -162,20 +165,36 @@ class Attachment extends Abstract_Module {
 	 * @return bool
 	 */
 	protected static function has_own_file_names( \WP_Post $attachment ): bool {
-		$derived = '(?:-(?:scaled|rotated|pdf|e\d+|\d+x\d+))*';
+		$derived = '(?:-(?:scaled|rotated|pdf|e\d+|\d+x\d+|jpe?g|png|gif|webp|avif))*';
 		$file    = _wp_relative_upload_path( (string) get_post_meta( $attachment->ID, '_wp_attached_file', true ) );
 		$stem    = (string) preg_replace( "/{$derived}$/D", '', pathinfo( $file, PATHINFO_FILENAME ) );
-		$upload  = rawurldecode( (string) wp_parse_url( $attachment->guid, PHP_URL_PATH ) );
-		$upload  = dirname( $upload ) . '/' . preg_replace( "/{$derived}$/D", '', pathinfo( $upload, PATHINFO_FILENAME ) );
 		$folder  = dirname( $file ) === '.' ? '' : dirname( $file ) . '/';
+		$upload  = rawurldecode( (string) wp_parse_url( $attachment->guid, PHP_URL_PATH ) );
+		$made_in = trailingslashit( dirname( $upload ) );
 
-		if ( $stem === '' || ! str_ends_with( $upload, '/' . $folder . $stem ) ) {
+		if ( $stem === '' || $stem !== preg_replace( "/{$derived}$/D", '', pathinfo( $upload, PATHINFO_FILENAME ) ) ) {
+			return false;
+		}
+
+		// The upload's folder: its year and month when the address has them, so it survives a site that moved, or else all of it.
+		$same_folder = preg_match( '#/(\d{4}/\d{2}/)$#D', $made_in, $dated )
+			? $folder === $dated[1]
+			: $made_in === trailingslashit( (string) wp_parse_url( wp_get_upload_dir()['baseurl'], PHP_URL_PATH ) ) . $folder;
+
+		if ( ! $same_folder ) {
 			return false;
 		}
 
 		$metadata = get_post_meta( $attachment->ID, '_wp_attachment_metadata', true );
-		$names    = array_merge(
-			get_attachment_record_file_names( is_array( $metadata ) ? array_diff_key( $metadata, [ 'file' => true ] ) : [] ),
+		$metadata = is_array( $metadata ) ? $metadata : [];
+
+		// WordPress looks for the backups in the folder the metadata names.
+		if ( ! empty( $metadata['file'] ) && ( ! is_string( $metadata['file'] ) || dirname( _wp_relative_upload_path( $metadata['file'] ) ) !== dirname( $file ) ) ) {
+			return false;
+		}
+
+		$names = array_merge(
+			get_attachment_record_file_names( array_diff_key( $metadata, [ 'file' => true ] ) ),
 			get_attachment_record_file_names( get_post_meta( $attachment->ID, '_wp_attachment_backup_sizes', true ) )
 		);
 

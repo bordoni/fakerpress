@@ -474,13 +474,19 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 				'made-up main file'          => [ $copy, [ '_wp_attached_file' => "{$folder}/f.png", '_wp_attachment_metadata' => [ 'sizes' => [ 'thumbnail' => [ 'file' => $other ] ] ] ] ],
 				'main file one folder up'    => [ $copy, [ '_wp_attached_file' => 'f.png', '_wp_attachment_metadata' => [ 'sizes' => [ 'thumbnail' => [ 'file' => "{$folder}/{$other}" ] ] ] ] ],
 				'main file named like a size' => [ $copy, [ '_wp_attached_file' => "{$folder}/fp-shared-scaled.png", '_wp_attachment_metadata' => [ 'original_image' => $other ] ] ],
+				'its name, one folder up'    => [ wp_get_upload_dir()['basedir'] . "/{$stem}.gif", [ '_wp_attached_file' => "{$stem}.gif" ] ],
+				'backups in another folder'  => [ wp_get_upload_dir()['basedir'] . "/{$stem}.gif", [ '_wp_attachment_metadata' => [ 'file' => "{$stem}.gif" ], '_wp_attachment_backup_sizes' => [ 'full-orig' => [ 'file' => "{$stem}.gif" ] ] ] ],
 			];
 		};
+		$cases   = [ 'size', 'backup', 'second upload of its name', 'made-up main file', 'main file one folder up', 'main file named like a size', 'its name, one folder up', 'backups in another folder' ];
 
-		foreach ( array_keys( $records( $id ) ) as $case ) {
+		foreach ( $cases as $case ) {
 			$leftover           = $this->generate( 'attachments', [] )['ids'][0];
 			$main               = get_attached_file( $leftover );
 			[ $copy, $written ] = $records( $leftover )[ $case ];
+
+			// A file of the same name in the uploads folder itself, for the cases that point there.
+			copy( $upload['file'], $copy );
 
 			foreach ( $written as $key => $value ) {
 				update_post_meta( $leftover, $key, wp_slash( $value ) );
@@ -506,7 +512,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		copy( $main, $now );
 		copy( $main, $thumb );
 		update_post_meta( $edited, '_wp_attached_file', _wp_relative_upload_path( $now ) );
-		update_post_meta( $edited, '_wp_attachment_metadata', [ 'file' => _wp_relative_upload_path( $now ), 'sizes' => [ 'thumbnail' => [ 'file' => basename( $thumb ) ] ] ] );
+		update_post_meta( $edited, '_wp_attachment_metadata', [ 'file' => _wp_relative_upload_path( $now ), 'sizes' => [ 'thumbnail' => [ 'file' => basename( $thumb ), 'sources' => [ 'image/webp' => [ 'file' => "{$stem}-e1765238400000-150x150-gif.webp" ] ] ] ] ] );
 		update_post_meta( $edited, '_wp_attachment_backup_sizes', [ 'full-orig' => [ 'file' => basename( $main ) ] ] );
 
 		wp_delete_attachment( $edited, true );
