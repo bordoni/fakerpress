@@ -8,6 +8,7 @@
 namespace FakerPress\Module;
 
 use FakerPress;
+use FakerPress\Limits;
 use WP_Error;
 
 use function FakerPress\make;
@@ -185,7 +186,7 @@ class Term extends Abstract_Module {
 		$taxonomies = array_map( 'trim', explode( ',', $taxonomies ) );
 		$taxonomies = array_intersect( get_taxonomies( [ 'public' => true ] ), $taxonomies );
 
-		$metas   = get( $request, 'meta', [] );
+		$metas   = array_slice( (array) get( $request, 'meta', [] ), 0, Limits::META_RULES, true );
 		$results = [];
 
 		for ( $i = 0; $i < $qty; $i++ ) {

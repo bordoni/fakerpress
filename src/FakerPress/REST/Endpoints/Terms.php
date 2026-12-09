@@ -331,6 +331,7 @@ class Terms extends Abstract_Endpoint {
 						],
 					],
 				],
+				'size'       => $this->get_size_arg( __( 'Number of words in the term name: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ) ),
 				'taxonomies' => $this->get_list_arg( __( 'Taxonomies to generate terms for. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
 				'taxonomy'   => [
 					'description' => __( 'Deprecated singular alias for taxonomies — accepts a single taxonomy slug.', 'fakerpress' ),

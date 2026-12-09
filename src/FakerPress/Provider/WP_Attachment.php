@@ -201,22 +201,6 @@ class WP_Attachment extends Base {
 	}
 
 	/**
-	 * Builds a post password with a callback.
-	 *
-	 * @param callable|null $generator Callback that returns the password; null means no password.
-	 * @param array         $args      Arguments passed to the callback.
-	 *
-	 * @return string The password, or an empty string when there is no callback.
-	 */
-	public function post_password( $generator = null, $args = [] ) {
-		if ( is_null( $generator ) ) {
-			return '';
-		}
-
-		return call_user_func_array( $generator, $args );
-	}
-
-	/**
 	 * Generates a post date.
 	 *
 	 * Relies on a `FakerPress\carbon()` helper to parse the date strings.

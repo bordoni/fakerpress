@@ -253,12 +253,6 @@ parameters:
 			path: src/FakerPress/Provider/WP_Meta.php
 
 		-
-			message: '#^Call to function is_array\(\) with list\<mixed\> will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/FakerPress/Provider/WP_Meta.php
-
-		-
 			message: '#^Cannot access property \$id on array\|object\.$#'
 			identifier: property.nonObject
 			count: 1

@@ -45,6 +45,9 @@ class Placeholder extends Base {
 			$height = call_user_func_array( [ $this->generator, 'numberBetween' ], $height );
 		}
 
+		// Only a whole number goes into the URL path.
+		$height = absint( $height );
+
 		// Ask for a PNG: without an extension placehold.co serves SVG, which attachments reject.
 		return "https://placehold.co/{$width}x{$height}.png";
 	}

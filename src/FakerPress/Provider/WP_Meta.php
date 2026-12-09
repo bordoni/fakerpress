@@ -11,6 +11,7 @@ use FakerPress\ThirdParty\Cake\Chronos\Chronos;
 use FakerPress\ThirdParty\Faker\Provider\Base;
 use FakerPress\ThirdParty\Faker\Provider\en_US\Address as English_Address;
 use FakerPress;
+use FakerPress\Limits;
 use FakerPress\Utils;
 use function FakerPress\make;
 
@@ -54,18 +55,20 @@ class WP_Meta extends Base {
 	 * Empty values in the range are ignored, and the result is never below the first non-empty value.
 	 *
 	 * @since 0.1.0
+	 * @since 0.11.1 Reads every value as a whole number and always returns one; `$max` caps the result.
 	 *
 	 * @param string[]|int[]|int|string $qty      Range of numbers or a single number.
 	 * @param array|null                $elements Elements the quantity is picked from; caps the result at their count.
+	 * @param int|null                  $max      Highest quantity to return; null applies no cap.
 	 *
 	 * @return int
 	 */
-	private function meta_parse_qty( $qty, $elements = null ) {
-		$qty  = array_values( (array) $qty );
+	private function meta_parse_qty( $qty, $elements = null, ?int $max = null ): int {
+		$qty  = array_map( 'absint', array_values( (array) $qty ) );
 		$_qty = array_filter( $qty );
-		$min  = reset( $_qty );
+		$min  = (int) reset( $_qty );
 
-		$qty = (int) ( is_array( $qty ) && count( $_qty ) > 1 ? call_user_func_array( [ $this->generator, 'numberBetween' ], $qty ) : reset( $_qty ) );
+		$qty = count( $_qty ) > 1 ? $this->generator->numberBetween( $qty[0], $qty[1] ) : $min;
 		if ( $qty < $min ) {
 			$qty = $min;
 		}
@@ -74,7 +77,7 @@ class WP_Meta extends Base {
 			$qty = count( $elements );
 		}
 
-		return $qty;
+		return $max === null ? $qty : min( $qty, $max );
 	}
 
 	/**
@@ -167,7 +170,7 @@ class WP_Meta extends Base {
 	 * @return string The words, or an empty string.
 	 */
 	public function meta_type_words( $qty = 8, $weight = 50 ) {
-		$qty      = $this->meta_parse_qty( $qty );
+		$qty      = $this->meta_parse_qty( $qty, null, Limits::SIZE );
 		$sentence = $this->generator->optional( $weight / 100, '' )->sentence( $qty );
 
 		return make( Utils::class )->remove_sentence_period( $sentence );
@@ -185,7 +188,7 @@ class WP_Meta extends Base {
 	 */
 	public function meta_type_text( $type = 'sentences', $qty = 3, $separator = "\r\n\r\n", $weight = 50 ) {
 		$separator = $this->meta_parse_separator( $separator );
-		$qty       = $this->meta_parse_qty( $qty );
+		$qty       = $this->meta_parse_qty( $qty, null, Limits::SIZE );
 
 		if ( 'sentences' === $type ) {
 			$value = $this->generator->optional( $weight / 100, null )->sentences( $qty );
@@ -210,7 +213,7 @@ class WP_Meta extends Base {
 	 * @return string|null The HTML, or null.
 	 */
 	public function meta_type_html( $elements, $qty = 6, $weight = 50 ) {
-		$qty      = $this->meta_parse_qty( $qty );
+		$qty      = $this->meta_parse_qty( $qty, null, Limits::SIZE );
 		$elements = explode( ',', $elements );
 
 		$value = $this->generator->optional( $weight / 100, null )->html_elements(
@@ -351,13 +354,32 @@ class WP_Meta extends Base {
 	/**
 	 * Generates a string that matches a regular expression.
 	 *
+	 * @since 0.11.1 Quantifiers repeat at most Limits::QUANTIFIER times, and a template over Limits::TEMPLATE_LENGTH characters gives no value.
+	 *
 	 * @param string $template Regular expression, e.g. `[A-Z0-9._%+-]+@[A-Z0-9.-]`.
 	 * @param int    $weight   Percentage of calls that return a value.
 	 *
 	 * @return string|null The generated string, or null.
 	 */
 	public function meta_type_regexify( $template, $weight = 50 ) {
-		return $this->generator->optional( $weight / 100, null )->regexify( (string) $template );
+		$template = (string) $template;
+
+		if ( strlen( $template ) > Limits::TEMPLATE_LENGTH ) {
+			return null;
+		}
+
+		// Faker builds the whole list of repetition counts in memory before it picks one, so `{1,999999999}` would run out of it.
+		$template = preg_replace_callback(
+			'/\{(\d+)(?:,(\d+))?\}/',
+			static function ( array $bounds ): string {
+				unset( $bounds[0] );
+
+				return '{' . implode( ',', array_map( static fn( string $bound ): int => min( (int) $bound, Limits::QUANTIFIER ), $bounds ) ) . '}';
+			},
+			$template
+		);
+
+		return $this->generator->optional( $weight / 100, null )->regexify( $template );
 	}
 
 	/**
