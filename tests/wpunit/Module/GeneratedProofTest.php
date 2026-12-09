@@ -187,16 +187,25 @@ class GeneratedProofTest extends \Codeception\TestCase\WPTestCase {
 				'comment_author_email' => 'old.generated@example.org',
 			]
 		);
+		// Releases before 0.11.0 saved the address without its last character.
+		$older = static::factory()->comment->create(
+			[
+				'comment_post_ID'      => $post_id,
+				'comment_author_email' => 'older.generated@example.or',
+			]
+		);
 		update_comment_meta( $old, Comment::get_flag(), 1 );
+		update_comment_meta( $older, Comment::get_flag(), 1 );
 
 		$this->assertSame( Comment::get_slug(), get_comment_meta( $new, Comment::META_KEY_MODULE, true ) );
 		$this->assertFalse( Comment::has_unflagged( $post_id ) );
 		$this->assertSame(
 			[
-				$new => true,
-				$old => true,
+				$new   => true,
+				$old   => true,
+				$older => true,
 			],
-			Comment::delete( [ $new, $old ] )
+			Comment::delete( [ $new, $old, $older ] )
 		);
 	}
 

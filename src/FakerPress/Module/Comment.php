@@ -12,7 +12,6 @@ use WP_Error;
 
 use function FakerPress\make;
 use function FakerPress\get;
-use function FakerPress\is_example_email;
 use function FakerPress\is_truthy;
 
 defined( 'ABSPATH' ) || exit;
@@ -104,7 +103,8 @@ class Comment extends Abstract_Module {
 		}
 
 		// Comments generated before 0.11.1 have the flag only, belong to no user and have an address on a reserved example domain.
-		return get_comment_meta( $comment_id, static::get_flag(), true ) && ! (int) $comment->user_id && is_example_email( $comment->comment_author_email );
+		// Releases before 0.11.0 cut the last character of that address, so it can end in `example.co`, `.ne` or `.or`.
+		return get_comment_meta( $comment_id, static::get_flag(), true ) && ! (int) $comment->user_id && preg_match( '/@example\.(com?|net?|org?)$/Di', $comment->comment_author_email );
 	}
 
 	/**
