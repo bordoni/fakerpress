@@ -110,7 +110,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( $before_user->user_login, $after_user->user_login, 'Changing user_login would break logins.' );
 		$this->assertSame( $before_user->user_pass, $after_user->user_pass, 'The password must stay untouched.' );
 
-		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
 	}
 
 	/**
@@ -173,6 +173,34 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A user scrambled by 0.11.0, which left the website, biography and comments, is scrambled once more.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_scramble_again_a_user_scrambled_by_the_first_release(): void {
+		$user_id = $this->create_real_user();
+		wp_update_user(
+			[
+				'ID'          => $user_id,
+				'description' => 'Born in Lisbon, works at Company.',
+			]
+		);
+		update_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, 1 );
+
+		$this->run_scramble();
+
+		$this->assertSame( '', get_userdata( $user_id )->description );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+
+		$email = get_userdata( $user_id )->user_email;
+		$this->run_scramble();
+
+		$this->assertSame( $email, get_userdata( $user_id )->user_email, 'A user scrambled by this release is left alone.' );
+	}
+
+	/**
 	 * A user whose sessions or pending email change could not be removed is not marked as scrambled.
 	 *
 	 * @since 0.11.1
@@ -203,7 +231,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->run_scramble();
 
-		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
 		$this->assertSame( '', get_user_meta( $user_id, 'session_tokens', true ) );
 		$this->assertSame( '', get_user_meta( $user_id, '_new_email', true ) );
 	}
@@ -252,7 +280,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->run_scramble();
 
-		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
 		$this->assertSame( '', get_comment( $comment_id )->comment_author_IP );
 	}
 
@@ -307,7 +335,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$first_email = get_userdata( $user_id )->user_email;
 
 		$this->assertNotSame( 'Realfirst', $first_first, 'The first run must scramble the user.' );
-		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
 
 		$this->run_scramble();
 
@@ -437,7 +465,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		remove_filter( 'map_meta_cap', $deny_all_but_target, 10 );
 
-		$this->assertSame( '1', get_user_meta( $target_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The editable user behind a full page of denied users must be scrambled.' );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $target_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The editable user behind a full page of denied users must be scrambled.' );
 		$this->assertNotSame( 'Realfirst', get_user_meta( $target_id, 'first_name', true ) );
 		$this->assertSame( $denied_email, get_userdata( $denied_id )->user_email, 'Users the current account cannot edit must not change.' );
 	}
@@ -493,7 +521,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		remove_filter( 'map_meta_cap', $deny_all_but_target, 10 );
 
-		$this->assertSame( '1', get_user_meta( $target_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next run must resume past the scanned prefix.' );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $target_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next run must resume past the scanned prefix.' );
 	}
 
 	/**
@@ -587,7 +615,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$taken_email  = get_userdata( get_current_user_id() )->user_email;
 
 		// Leave the target as the only candidate, so attempts count one user.
-		update_user_meta( 1, Scramble_View::SCRAMBLED_FLAG, 1 );
+		update_user_meta( 1, Scramble_View::SCRAMBLED_FLAG, Scramble_View::SCRAMBLED_VERSION );
 
 		$attempts = 0;
 		$collide  = static function () use ( &$attempts, $taken_email ) {
@@ -609,7 +637,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->run_scramble();
 
-		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next run must scramble the user once the update works.' );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next run must scramble the user once the update works.' );
 	}
 
 	/**
@@ -753,7 +781,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 		$user_id = $this->create_real_user();
 
 		// Leave the target as the only candidate.
-		update_user_meta( 1, Scramble_View::SCRAMBLED_FLAG, 1 );
+		update_user_meta( 1, Scramble_View::SCRAMBLED_FLAG, Scramble_View::SCRAMBLED_VERSION );
 
 		$rename = static function () {
 			return 'Someone Else';
@@ -783,7 +811,7 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->run_scramble();
 
-		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next working run must scramble the user.' );
+		$this->assertSame( (string) Scramble_View::SCRAMBLED_VERSION, get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), 'The next working run must scramble the user.' );
 	}
 
 	/**
