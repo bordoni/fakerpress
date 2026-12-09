@@ -173,6 +173,45 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A user whose comments could not be changed is not marked as scrambled, so the next run tries again.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_leave_a_user_eligible_when_the_comments_could_not_be_changed(): void {
+		global $wpdb;
+
+		$user_id    = $this->create_real_user();
+		$comment_id = static::factory()->comment->create(
+			[
+				'user_id'           => $user_id,
+				'comment_author_IP' => '203.0.113.7',
+			]
+		);
+
+		// An empty query makes the write fail without touching the database.
+		$block = static function ( $query ) use ( $wpdb ) {
+			return str_starts_with( $query, "UPDATE `{$wpdb->comments}`" ) ? '' : $query;
+		};
+		add_filter( 'query', $block );
+
+		try {
+			$this->run_scramble();
+		} finally {
+			remove_filter( 'query', $block );
+		}
+
+		$this->assertSame( '', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+		$this->assertSame( '203.0.113.7', get_comment( $comment_id )->comment_author_IP );
+
+		$this->run_scramble();
+
+		$this->assertSame( '1', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
+		$this->assertSame( '', get_comment( $comment_id )->comment_author_IP );
+	}
+
+	/**
 	 * The admin running the action is never scrambled.
 	 *
 	 * @test

@@ -445,7 +445,10 @@ class Scramble_View extends Abstract_View {
 		\WP_Session_Tokens::get_instance( $user_id )->destroy_all();
 		delete_user_meta( $user_id, '_new_email' );
 
-		$this->scramble_comments( $user_id, $stored );
+		// A user whose comments could not be changed stays eligible, so the next run tries again.
+		if ( ! $this->scramble_comments( $user_id, $stored ) ) {
+			return 'failed';
+		}
 
 		if ( ! update_user_meta( $user_id, static::SCRAMBLED_FLAG, 1 ) ) {
 			return 'failed';
@@ -458,38 +461,59 @@ class Scramble_View extends Abstract_View {
 	 * Replace the name and email saved on a user's comments with the scrambled ones, and clear their website, IP address and browser.
 	 *
 	 * Comments keep a copy of those details from the day they were written. Only comments linked to the account
-	 * are changed: ones the same person wrote while logged out are not.
+	 * are changed: ones the same person wrote while logged out are not. On a network the account is shared, and
+	 * every site the user belongs to keeps its own comments.
 	 *
 	 * @since 0.11.1
 	 *
 	 * @param int      $user_id The scrambled user.
 	 * @param \WP_User $user    The user as stored after scrambling.
 	 *
-	 * @return void
+	 * @return bool False when the comments of a site could not be changed.
 	 */
-	protected function scramble_comments( int $user_id, \WP_User $user ): void {
+	protected function scramble_comments( int $user_id, \WP_User $user ): bool {
 		global $wpdb;
 
-		// Straight from the table: comment queries can be filtered, and would miss statuses and types.
-		$comment_ids = $wpdb->get_col( $wpdb->prepare( "SELECT comment_ID FROM {$wpdb->comments} WHERE user_id = %d", $user_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Every comment of the user, whatever its status or type.
+		// shortcut: on a network only the sites the user is a member of are covered, not comments left on other sites; walk every site if that is needed.
+		$site_ids = is_multisite() ? array_keys( get_blogs_of_user( $user_id ) ) : [ 0 ];
+		$changed  = true;
 
-		if ( ! $comment_ids ) {
-			return;
+		foreach ( $site_ids as $site_id ) {
+			if ( $site_id ) {
+				switch_to_blog( $site_id );
+			}
+
+			try {
+				// Straight from the table: comment queries can be filtered, and would miss statuses and types.
+				$comment_ids = $wpdb->get_col( $wpdb->prepare( "SELECT comment_ID FROM {$wpdb->comments} WHERE user_id = %d", $user_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Every comment of the user, whatever its status or type.
+
+				if ( ! $comment_ids ) {
+					continue;
+				}
+
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One write for all of the user's comments; wp_update_comment() refuses comments on deleted posts.
+				$updated = $wpdb->update(
+					$wpdb->comments,
+					[
+						'comment_author'       => $user->display_name,
+						'comment_author_email' => $user->user_email,
+						'comment_author_url'   => '',
+						'comment_author_IP'    => '',
+						'comment_agent'        => '',
+					],
+					[ 'user_id' => $user_id ]
+				);
+
+				clean_comment_cache( $comment_ids );
+
+				$changed = $changed && $updated !== false;
+			} finally {
+				if ( $site_id ) {
+					restore_current_blog();
+				}
+			}
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One write for all of the user's comments; wp_update_comment() refuses comments on deleted posts.
-		$wpdb->update(
-			$wpdb->comments,
-			[
-				'comment_author'       => $user->display_name,
-				'comment_author_email' => $user->user_email,
-				'comment_author_url'   => '',
-				'comment_author_IP'    => '',
-				'comment_agent'        => '',
-			],
-			[ 'user_id' => $user_id ]
-		);
-
-		clean_comment_cache( $comment_ids );
+		return $changed;
 	}
 }
