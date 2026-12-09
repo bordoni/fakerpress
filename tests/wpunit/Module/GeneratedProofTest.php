@@ -129,7 +129,7 @@ class GeneratedProofTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertNotFalse( get_userdata( $user_id ) );
 		}
 
-		$this->assertEquals( new Erase_Count( 0, 0, 0, 3 ), make( Settings_View::class )->erase()['users'], 'They are reported as kept, not as failures.' );
+		$this->assertEquals( new Erase_Count( 0, 0, 0, 3 ), make( Settings_View::class )->erase()['users'], 'They are reported as not confirmed, not as failures.' );
 	}
 
 	/**

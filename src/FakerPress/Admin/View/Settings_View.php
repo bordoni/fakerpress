@@ -282,7 +282,12 @@ class Settings_View extends Abstract_View {
 		if ( $slug === Term::get_slug() ) {
 			$term = get_term( $id );
 
-			return $term instanceof \WP_Term && ! Term::is_generated( $term );
+			return $term instanceof \WP_Term && ! Term::is_generated( $term, Term::fetch() );
+		}
+
+		// A module FakerPress does not know has no proof to check.
+		if ( ! in_array( $slug, [ Post::get_slug(), Attachment::get_slug() ], true ) ) {
+			return false;
 		}
 
 		$post = get_post( $id );

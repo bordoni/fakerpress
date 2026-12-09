@@ -72,16 +72,17 @@ class Term extends Abstract_Module {
 	 *
 	 * @since 0.11.1
 	 *
-	 * @param \WP_Term $term Term to check.
+	 * @param \WP_Term $term   Term to check.
+	 * @param array    $listed The listed term IDs grouped by taxonomy, as returned by `fetch()`.
 	 *
 	 * @return bool
 	 */
-	public static function is_generated( \WP_Term $term ): bool {
+	public static function is_generated( \WP_Term $term, array $listed ): bool {
 		if ( get_term_meta( $term->term_id, self::META_KEY_MODULE, true ) === static::get_slug() ) {
 			return true;
 		}
 
-		$listed = array_map( 'intval', (array) ( static::fetch()[ $term->taxonomy ] ?? [] ) );
+		$listed = array_map( 'intval', (array) ( $listed[ $term->taxonomy ] ?? [] ) );
 
 		// Terms generated before 0.11.1 have no term meta, but they are on the list and their name is Faker's Latin words.
 		return in_array( $term->term_id, $listed, true ) && Lorem_Text::matches_words( $term->name );
@@ -117,7 +118,7 @@ class Term extends Abstract_Module {
 
 				$object = get_term( (int) $term, $taxonomy );
 
-				if ( ! $object instanceof \WP_Term || ! static::is_generated( $object ) ) {
+				if ( ! $object instanceof \WP_Term || ! static::is_generated( $object, $flagged ) ) {
 					$deleted[ $taxonomy ][ $term ] = false;
 					continue;
 				}
