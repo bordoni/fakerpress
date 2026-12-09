@@ -179,8 +179,10 @@ class Attachment extends Abstract_Module {
 			return false;
 		}
 
-		// The upload's folder as the address has it or, for a site that has moved since, its year and month.
-		if ( $made_in !== $uploads . $folder && ! ( preg_match( '#/(\d{4}/\d{2}/)$#D', $made_in, $dated ) && $folder === $dated[1] ) ) {
+		// The upload's folder as the address has it. Only when the uploads folder has moved since, its year and month have to do.
+		$moved = ! str_starts_with( $made_in, $uploads ) && preg_match( '#/(\d{4}/\d{2}/)$#D', $made_in, $dated ) && $folder === $dated[1];
+
+		if ( $made_in !== $uploads . $folder && ! $moved ) {
 			return false;
 		}
 
