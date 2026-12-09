@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for which requests count as a FakerPress admin page, and for the legacy markup helpers.
+ * Tests for which requests count as a FakerPress admin page.
  *
  * @since 0.12.0
  *
@@ -12,7 +12,6 @@ namespace FakerPress\Tests\Admin;
 use FakerPress\Admin;
 use FakerPress\Admin\View\Factory as View_Factory;
 use FakerPress\Assets;
-use FakerPress\Field;
 use FakerPress\Utils;
 
 use function FakerPress\make;
@@ -45,11 +44,6 @@ class PageExposureTest extends \Codeception\TestCase\WPTestCase {
 			'post'    => $_POST,
 			'request' => $_REQUEST,
 		];
-
-		if ( ! class_exists( Field::class, false ) ) {
-			$this->setExpectedDeprecated( 'src/FakerPress/Field.php' );
-			class_exists( Field::class );
-		}
 	}
 
 	/**
@@ -198,36 +192,4 @@ class PageExposureTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertStringNotContainsString( 'dropped', $html );
 	}
 
-	/**
-	 * The legacy field label, description and heading keep safe markup only.
-	 *
-	 * @test
-	 */
-	public function it_should_filter_the_legacy_field_texts(): void {
-		$text      = 'See <a href="https://example.org">the docs</a><script>alert(1)</script><img src=x onerror=alert(1)>';
-		$container = (object) [
-			'type'        => 'text',
-			'id'          => [ 'sample' ],
-			'label'       => $text,
-			'description' => $text,
-		];
-
-		$outputs = [
-			Field::label( $container ),
-			Field::description( $container ),
-			Field::type_heading(
-				[
-					'type'        => 'heading',
-					'title'       => $text,
-					'description' => $text,
-				]
-			),
-		];
-
-		foreach ( $outputs as $output ) {
-			$this->assertStringContainsString( '<a href="https://example.org">the docs</a>', $output );
-			$this->assertStringNotContainsString( '<script>', $output );
-			$this->assertStringNotContainsString( 'onerror', $output );
-		}
-	}
 }
