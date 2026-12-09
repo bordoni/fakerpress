@@ -259,6 +259,12 @@ class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 		$_GET['view'] = 'posts';
 		$_REQUEST     = $_GET;
 
+		// The same call does load the bundle for a page this author can open, so the refusals above are not an empty check.
+		wp_scripts()->remove( 'fakerpress-admin-react' );
+		make( Assets::class )->register_react_assets();
+
+		$this->assertTrue( wp_script_is( 'fakerpress-admin-react', 'registered' ), 'The bundle loads for the posts page.' );
+
 		make( Post_View::class )->localize_page_config();
 
 		$this->assertStringContainsString( 'fakerpressPageConfig', (string) wp_scripts()->get_data( 'fakerpress-admin-react', 'data' ) );
