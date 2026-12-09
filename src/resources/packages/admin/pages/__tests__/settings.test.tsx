@@ -38,6 +38,40 @@ describe( 'SettingsPage', () => {
 		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeDisabled();
 	} );
 
+	it( 'posts the chosen capability with the settings request nonce', async () => {
+		// The select needs these, which jsdom does not have.
+		Element.prototype.hasPointerCapture = () => false;
+		Element.prototype.scrollIntoView = () => {};
+
+		let submitted: HTMLFormElement | null = null;
+		const submit = jest
+			.spyOn( HTMLFormElement.prototype, 'submit' )
+			.mockImplementation( function ( this: HTMLFormElement ) {
+				submitted = this;
+			} );
+
+		render( <SettingsPage /> );
+
+		await userEvent.click(
+			screen.getByRole( 'combobox', { name: /Who can generate/i } )
+		);
+		await userEvent.click(
+			screen.getByRole( 'option', { name: /manage_options/ } )
+		);
+		await userEvent.click( screen.getByRole( 'button', { name: 'Save' } ) );
+
+		const fields = Object.fromEntries(
+			new FormData( submitted as unknown as HTMLFormElement )
+		);
+		expect( fields ).toMatchObject( {
+			_wpnonce: 'settings-request-nonce',
+			'fakerpress[generate_capability]': 'manage_options',
+			'fakerpress[actions][save]': '1',
+		} );
+
+		submit.mockRestore();
+	} );
+
 	it( 'says when code on the site overrides the setting', () => {
 		(
 			window as any

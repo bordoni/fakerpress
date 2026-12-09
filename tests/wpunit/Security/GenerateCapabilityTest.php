@@ -51,6 +51,7 @@ class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 		$this->mock_image_requests();
 
 		$this->saved = [
+			'get'     => $_GET,
 			'post'    => $_POST,
 			'request' => $_REQUEST,
 			'method'  => $_SERVER['REQUEST_METHOD'] ?? null,
@@ -66,12 +67,13 @@ class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 	 * @since 0.11.1
 	 */
 	public function tear_down(): void {
+		$_GET     = $this->saved['get'];
 		$_POST    = $this->saved['post'];
 		$_REQUEST = $this->saved['request'];
 
-		if ( null === $this->saved['method'] ) {
-			unset( $_SERVER['REQUEST_METHOD'] );
-		} else {
+		unset( $_SERVER['REQUEST_METHOD'], $GLOBALS['menu'], $GLOBALS['submenu'] );
+
+		if ( null !== $this->saved['method'] ) {
 			$_SERVER['REQUEST_METHOD'] = $this->saved['method'];
 		}
 
@@ -178,7 +180,7 @@ class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertSame( 200, $this->generate_post_status(), $role );
 			$this->assertSame( 200, $this->dispatch_rest_request( 'POST', '/fakerpress/v1/attachments/generate', [ 'quantity' => 1 ] )->get_status(), $role );
 			$this->assertSame( 403, $this->dispatch_rest_request( 'POST', '/fakerpress/v1/users/generate', [ 'quantity' => 1 ] )->get_status(), 'Still needs create_users.' );
-			$this->assertTrue( $this->can_post_legacy_form(), $role );
+			$this->assertFalse( $this->can_post_legacy_form(), 'A posted form skips the checks the endpoint makes, so it stays for administrators.' );
 			$this->assertSame( 'edit_posts', make( Post_View::class )->get_menu_capability(), $role );
 			$this->assertSame( 'do_not_allow', make( User_View::class )->get_menu_capability(), $role );
 			$this->assertSame( 'edit_posts', make( Settings_View::class )->get_menu_capability(), 'The top menu the generators sit under.' );
@@ -201,6 +203,66 @@ class GenerateCapabilityTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( 200, $this->generate_post_status() );
 		$this->assertSame( 'manage_options', make( Settings_View::class )->get_menu_capability() );
+	}
+
+	/**
+	 * A user who generates gets the pages their role can use, with a 403 for the rest, and no Settings in the menu.
+	 *
+	 * @test
+	 */
+	public function it_should_only_open_the_pages_a_role_can_use(): void {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+		update_option( GENERATE_CAPABILITY_OPTION, 'publish_posts' );
+		$this->set_user_with_role( 'author' );
+
+		do_action( 'admin_menu' );
+
+		$this->assertSame( [ 'fakerpress&view=attachments', 'fakerpress&view=posts' ], array_values( array_column( $GLOBALS['submenu']['fakerpress'], 2 ) ) );
+
+		$page_data = new \ReflectionMethod( Post_View::class, 'get_page_data' );
+		$page_data->setAccessible( true );
+
+		$this->assertSame( [ 'post' ], array_column( $page_data->invoke( make( Post_View::class ) )['post_types'], 'name' ), 'Only what an author can publish.' );
+
+		foreach ( [ 'settings' => Settings_View::class, 'users' => User_View::class ] as $slug => $view ) {
+			$_GET     = [
+				'page' => 'fakerpress',
+				'view' => $slug,
+			];
+			$_REQUEST = $_GET;
+
+			wp_scripts()->remove( 'fakerpress-admin-react' );
+			wp_register_script( 'fakerpress-admin-react', 'https://example.org/admin.js', [], '1', true );
+			make( $view )->localize_page_config();
+
+			$this->assertFalse( wp_scripts()->get_data( 'fakerpress-admin-react', 'data' ), "No page data for {$slug}." );
+
+			foreach ( [ [ make( $view ), 'render_view' ], [ make( Admin\Menu::class ), 'correctly_set_current_screen' ] ] as $refuses ) {
+				try {
+					$refuses( null );
+					$this->fail( "The {$slug} page opened." );
+				} catch ( \WPDieException $refusal ) {
+					$this->assertStringContainsString( 'not allowed', $refusal->getMessage() );
+				}
+			}
+		}
+
+		$_GET['view'] = 'posts';
+		$_REQUEST     = $_GET;
+
+		make( Post_View::class )->localize_page_config();
+
+		$this->assertStringContainsString( 'fakerpressPageConfig', (string) wp_scripts()->get_data( 'fakerpress-admin-react', 'data' ) );
+
+		// An administrator keeps every page, Settings first.
+		unset( $GLOBALS['menu'], $GLOBALS['submenu'] );
+		$this->set_admin_user();
+
+		do_action( 'admin_menu' );
+
+		$this->assertSame( 'fakerpress', $GLOBALS['submenu']['fakerpress'][0][2] );
+		$this->assertContains( 'fakerpress&view=users', array_column( $GLOBALS['submenu']['fakerpress'], 2 ) );
 	}
 
 	/**

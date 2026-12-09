@@ -176,9 +176,9 @@ class Settings_View extends Abstract_View {
 	 *
 	 * @param mixed $capability The posted capability.
 	 *
-	 * @return mixed The admin message that was added.
+	 * @return object The admin message that was added.
 	 */
-	protected function save_generate_capability( mixed $capability ) {
+	protected function save_generate_capability( mixed $capability ): object {
 		if ( ! current_user_can( $this->get_capability_required() ) ) {
 			return Admin::add_message( __( 'You do not have the permissions to change this setting.', 'fakerpress' ), 'error' );
 		}

@@ -114,10 +114,34 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
+	 * Whether another attachment records the same file as this one.
+	 *
+	 * Each download gets a file of its own, so a file two attachments name was not made for both.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 *
+	 * @return bool
+	 */
+	protected static function shares_attached_file( int $attachment_id ): bool {
+		global $wpdb;
+
+		$file = get_post_meta( $attachment_id, '_wp_attached_file', true );
+
+		if ( ! is_string( $file ) || $file === '' ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Looks a file up by its record, once, right before an attachment is deleted.
+		return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_wp_attached_file' AND meta_value = %s AND post_id <> %d LIMIT 1", $file, $attachment_id ) );
+	}
+
+	/**
 	 * Drops the file records of a FakerPress attachment that does not own them, before WordPress deletes it.
 	 *
-	 * That is an attachment with the FakerPress flag whose file meta points outside the uploads folder, or an
-	 * attachment-type post made by the Posts generator, which never had a file. Deleting those would delete
+	 * That is an attachment with the FakerPress flag whose file meta points outside the uploads folder or at
+	 * a file another attachment records too, or an attachment-type post made by the Posts generator, which never had a file. Deleting those would delete
 	 * files they do not own; without the records only the attachment itself goes. When something else has
 	 * already stopped the deletion the attachment stays, and so do its records.
 	 *
@@ -136,7 +160,7 @@ class Attachment extends Abstract_Module {
 		$from_posts_generator = metadata_exists( 'post', $post->ID, Post::META_KEY_MODULE );
 		$flagged              = metadata_exists( 'post', $post->ID, static::get_flag() );
 
-		if ( $from_posts_generator || ( $flagged && ! static::has_contained_files( $post->ID ) ) ) {
+		if ( $from_posts_generator || ( $flagged && ( ! static::has_contained_files( $post->ID ) || static::shares_attached_file( $post->ID ) ) ) ) {
 			delete_post_meta( $post->ID, '_wp_attached_file' );
 			delete_post_meta( $post->ID, '_wp_attachment_metadata' );
 			delete_post_meta( $post->ID, '_wp_attachment_backup_sizes' );

@@ -112,6 +112,33 @@ function is_path_inside_uploads( mixed $path ): bool {
 }
 
 /**
+ * Lists the values an attachment record holds where WordPress reads a file name, at any depth.
+ *
+ * Those are the `file` of each size, of each backup size and of anything a plugin nests the same way,
+ * plus `thumb` and `original_image`. WordPress deletes the files they name with the attachment.
+ *
+ * @since 0.11.1
+ *
+ * @param mixed $record Attachment metadata or backup sizes.
+ *
+ * @return array The values, of any type.
+ */
+function get_attachment_record_file_names( mixed $record ): array {
+	$names = [];
+
+	foreach ( is_array( $record ) ? $record : [] as $key => $value ) {
+		if ( in_array( $key, [ 'file', 'thumb', 'original_image' ], true ) ) {
+			$names[] = $value;
+			continue;
+		}
+
+		$names = array_merge( $names, get_attachment_record_file_names( $value ) );
+	}
+
+	return $names;
+}
+
+/**
  * Explains why a value may not be saved under one of the keys that name an attachment's files.
  *
  * On any post the paths have to stay inside the uploads folder. On an attachment they also have to be
@@ -135,16 +162,13 @@ function get_attachment_file_meta_refusal( string $key, mixed $value, int $post_
 	}
 
 	if ( $key === '_wp_attachment_metadata' && is_array( $value ) ) {
+		// The main file is a path; every other file is a name next to it.
 		$paths = array_key_exists( 'file', $value ) ? [ $value['file'] ] : [];
-		$names = array_column( array_filter( (array) ( $value['sizes'] ?? [] ), 'is_array' ), 'file' );
-
-		if ( array_key_exists( 'original_image', $value ) ) {
-			$names[] = $value['original_image'];
-		}
+		$names = get_attachment_record_file_names( array_diff_key( $value, [ 'file' => true ] ) );
 	}
 
-	if ( $key === '_wp_attachment_backup_sizes' && is_array( $value ) ) {
-		$names = array_column( array_filter( $value, 'is_array' ), 'file' );
+	if ( $key === '_wp_attachment_backup_sizes' ) {
+		$names = get_attachment_record_file_names( $value );
 	}
 
 	foreach ( $paths as $path ) {
@@ -164,16 +188,15 @@ function get_attachment_file_meta_refusal( string $key, mixed $value, int $post_
 		return '';
 	}
 
-	$file      = get_post_meta( $post_id, '_wp_attached_file', true );
-	$metadata  = (array) get_post_meta( $post_id, '_wp_attachment_metadata', true );
-	$own_paths = [ '', $file, $metadata['file'] ?? '' ];
-	$own_names = array_merge(
-		[ '', is_string( $file ) ? wp_basename( $file ) : '', $metadata['original_image'] ?? '' ],
-		array_column( array_filter( (array) ( $metadata['sizes'] ?? [] ), 'is_array' ), 'file' ),
-		array_column( array_filter( (array) get_post_meta( $post_id, '_wp_attachment_backup_sizes', true ), 'is_array' ), 'file' )
+	$file     = get_post_meta( $post_id, '_wp_attached_file', true );
+	$metadata = get_post_meta( $post_id, '_wp_attachment_metadata', true );
+	$own      = array_merge(
+		[ '', $file, is_string( $file ) ? wp_basename( $file ) : '' ],
+		get_attachment_record_file_names( $metadata ),
+		get_attachment_record_file_names( get_post_meta( $post_id, '_wp_attachment_backup_sizes', true ) )
 	);
 
-	if ( array_diff( $paths, $own_paths ) || array_diff( $names, $own_names ) ) {
+	if ( array_diff( array_merge( $paths, $names ), array_filter( $own, 'is_string' ) ) ) {
 		return __( 'an attachment only keeps the records of its own files', 'fakerpress' );
 	}
 

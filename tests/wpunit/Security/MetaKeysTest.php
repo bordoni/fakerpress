@@ -267,6 +267,9 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 			'metadata size'            => [ '_wp_attachment_metadata', [ 'file' => '2026/12/a.jpg', 'sizes' => [ 'thumbnail' => [ 'file' => '../../outside.jpg' ] ] ] ],
 			'metadata size in a folder' => [ '_wp_attachment_metadata', [ 'sizes' => [ 'thumbnail' => [ 'file' => 'other/a.jpg' ] ] ] ],
 			'metadata original image'  => [ '_wp_attachment_metadata', [ 'file' => '2026/12/a.jpg', 'original_image' => '../outside.jpg' ] ],
+			'metadata thumb'           => [ '_wp_attachment_metadata', [ 'thumb' => './../outside.jpg' ] ],
+			'metadata nested file'     => [ '_wp_attachment_metadata', [ 'sizes' => [ 'thumbnail' => [ 'sources' => [ 'image/webp' => [ 'file' => '../outside.webp' ] ] ] ] ] ],
+			'backup size, not a list'  => [ '_wp_attachment_backup_sizes', [ 'file' => '../outside.jpg' ] ],
 			'backup size'              => [ '_wp_attachment_backup_sizes', [ 'full-orig' => [ 'file' => '../../outside.jpg' ] ] ],
 		];
 	}
@@ -377,6 +380,8 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 			$this->raw_rule( '_wp_attached_file', $other ),
 			$this->raw_rule( '_wp_attachment_metadata', [ 'file' => $other, 'sizes' => [] ] ),
 			$this->raw_rule( '_wp_attachment_metadata', [ 'sizes' => [ 'thumbnail' => [ 'file' => basename( $other ) ] ] ] ),
+			$this->raw_rule( '_wp_attachment_metadata', [ 'thumb' => basename( $other ) ] ),
+			$this->raw_rule( '_wp_attachment_metadata', [ 'original_image' => basename( $other ) ] ),
 			$this->raw_rule( '_wp_attachment_backup_sizes', [ 'full-orig' => [ 'file' => basename( $other ) ] ] ),
 		];
 		$data  = $this->generate( 'attachments', $rules );
@@ -384,6 +389,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$own   = get_post_meta( $id, '_wp_attached_file', true );
 
 		$this->assertSame( [ '_wp_attached_file', '_wp_attachment_metadata', '_wp_attachment_backup_sizes' ], array_column( $data['meta_skipped'], 'key' ) );
+		$this->assertSame( 4, $data['meta_skipped'][1]['count'], 'Every metadata rule.' );
 		$this->assertNotSame( $other, $own );
 
 		// Its own records can be written again, with other details around them.
@@ -406,6 +412,34 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertFileExists( $upload['file'] );
 
 		unlink( $upload['file'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Test fixture.
+	}
+
+	/**
+	 * A generated attachment that already names another attachment's file, from an older release, leaves that file alone.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_a_file_another_attachment_records(): void {
+		$this->set_admin_user();
+
+		$upload   = wp_upload_bits( 'fp-shared.png', null, 'image' );
+		$other_id = static::factory()->attachment->create_object( [ 'file' => $upload['file'], 'post_mime_type' => 'image/png' ] );
+		$id       = $this->generate( 'attachments', [] )['ids'][0];
+		$own_file = get_attached_file( $id );
+
+		// Written the way releases without the value check allowed.
+		update_post_meta( $id, '_wp_attached_file', get_post_meta( $other_id, '_wp_attached_file', true ) );
+
+		wp_delete_attachment( $id, true );
+
+		$this->assertNull( get_post( $id ) );
+		$this->assertFileExists( $upload['file'] );
+
+		wp_delete_attachment( $other_id, true );
+
+		$this->assertFileDoesNotExist( $upload['file'], 'Its real owner still deletes it.' );
+
+		@unlink( $own_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink -- Test fixture.
 	}
 
 	/**
@@ -561,6 +595,34 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$data = $this->generate( 'posts', [ $rule ] );
 
 		$this->assertSame( 'kept', get_post_meta( $data['ids'][0], 'fp_heavy', true ) );
+	}
+
+	/**
+	 * A rule that does not fit the `meta` schema is a 400 that names the parameter, and nothing is generated.
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_rules_that_do_not_fit_the_schema(): void {
+		$this->set_admin_user();
+
+		$before = wp_count_posts()->publish;
+		$rules  = [
+			'negative weight' => [ 'weight' => -5 ] + $this->raw_rule( 'fp_plain' ),
+			'name too long'   => $this->raw_rule( str_repeat( 'a', 256 ) ),
+			'name not text'   => [ 'name' => [ 'fp_plain' ] ] + $this->raw_rule( 'fp_plain' ),
+			'unknown type'    => [ 'type' => 'raw; drop' ] + $this->raw_rule( 'fp_plain' ),
+			'rule not a rule' => 'fp_plain',
+		];
+
+		foreach ( $rules as $case => $rule ) {
+			$response = $this->dispatch_rest_request( 'POST', '/fakerpress/v1/posts/generate', [ 'quantity' => 1, 'meta' => [ $rule ] ] );
+			$data     = $response->get_data();
+
+			$this->assertSame( 400, $response->get_status(), $case );
+			$this->assertArrayHasKey( 'meta', $data['data']['params'], $case );
+		}
+
+		$this->assertSame( $before, wp_count_posts()->publish );
 	}
 
 	/**

@@ -57,6 +57,13 @@ class Post_View extends Abstract_View {
 	protected function get_page_data(): array {
 		// Only the post types the generator creates, so the picker never offers one the request would be refused for.
 		$post_types = array_intersect_key( get_post_types( [ 'public' => true ], 'objects' ), array_flip( Post::get_allowed_post_types() ) );
+		$post_types = array_filter(
+			$post_types,
+			static function ( $post_type ) {
+				// The endpoint asks for the same two capabilities.
+				return current_user_can( $post_type->cap->create_posts ) && current_user_can( $post_type->cap->publish_posts );
+			}
+		);
 		$taxonomies = get_taxonomies( [ 'public' => true ], 'objects' );
 
 		// Pre-fill a default taxonomy rule mirroring the stable generator

@@ -162,6 +162,31 @@ describe( 'GenerateButton', () => {
 		);
 	} );
 
+	it( 'says which meta was not saved when every item was generated', () => {
+		render(
+			<GenerateButton
+				{ ...defaultProps }
+				module="post"
+				results={ {
+					...results,
+					metaSkipped: [
+						{
+							key: '_wp_attached_file',
+							message: 'its file path leaves the uploads folder',
+							count: 2,
+						},
+					],
+				} }
+			/>
+		);
+
+		const status = screen.getByRole( 'status' );
+		expect( status ).toHaveAttribute( 'data-status', 'partial' );
+		expect( status ).toHaveTextContent(
+			'The meta "_wp_attached_file" was not saved: its file path leaves the uploads folder'
+		);
+	} );
+
 	it( 'uses the singular noun for one item', () => {
 		render(
 			<GenerateButton

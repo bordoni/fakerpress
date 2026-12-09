@@ -233,6 +233,11 @@ class Menu {
 			return;
 		}
 
+		// Refused before the page starts, so the answer is a 403 and not a page WordPress cannot load.
+		if ( $view instanceof View\Abstract_View && ! $view->current_user_can_access() ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'fakerpress' ), 403 );
+		}
+
 		if ( ! $view->has_menu() ) {
 			return;
 		}

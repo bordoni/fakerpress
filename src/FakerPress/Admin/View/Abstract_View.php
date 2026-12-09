@@ -150,7 +150,24 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 * @return bool
 	 */
 	public function current_user_can_access(): bool {
-		return current_user_can( $this->get_capability_required() ) && $this->current_user_can_generate();
+		if ( ! current_user_can( $this->get_capability_required() ) ) {
+			return false;
+		}
+
+		foreach ( make( REST_Controller::class )->get_endpoints() as $endpoint ) {
+			if ( $endpoint->get_base_route() !== '/' . static::get_slug() ) {
+				continue;
+			}
+
+			$permission = $endpoint->get_permission_required();
+			if ( $permission !== null && ! current_user_can( $permission ) ) {
+				return false;
+			}
+		}
+
+		$module = make( Module_Factory::class )->get( static::get_slug() );
+
+		return ! $module || current_user_can( $module::get_permission_required() );
 	}
 
 	/**
@@ -298,32 +315,22 @@ abstract class Abstract_View extends Template implements Interface_View {
 	}
 
 	/**
-	 * Whether the current user may generate this view's items.
+	 * Whether the current user may post this view's form.
 	 *
-	 * Mirrors the REST generate endpoint: the endpoint's capability and the module's both apply.
-	 * Views with no matching endpoint or module are not limited here.
+	 * For a generator that is more than opening the page: only the REST endpoints check what a request asks
+	 * for (post types, authors, parents) against the user, so a posted generate form stays for administrators.
 	 *
 	 * @since 0.11.0
-	 * @since 0.11.1 A posted generate form also needs the capability get_generate_capability() returns.
+	 * @since 0.11.1 A posted generate form is for administrators (`manage_options`) who can open the view.
 	 *
 	 * @return bool
 	 */
 	protected function current_user_can_generate(): bool {
-		foreach ( make( REST_Controller::class )->get_endpoints() as $endpoint ) {
-			if ( $endpoint->get_base_route() !== '/' . static::get_slug() ) {
-				continue;
-			}
-
-			$permission = $endpoint->get_permission_required();
-			if ( $permission !== null && ! current_user_can( $permission ) ) {
-				return false;
-			}
+		if ( ! make( Module_Factory::class )->get( static::get_slug() ) ) {
+			return true;
 		}
 
-		$module = make( Module_Factory::class )->get( static::get_slug() );
-
-		// Only the REST endpoints check what a request asks for (post types, authors, parents) against the user.
-		return ! $module || ( current_user_can( get_generate_capability() ) && current_user_can( $module::get_permission_required() ) );
+		return current_user_can( 'manage_options' ) && $this->current_user_can_access();
 	}
 
 	/**
