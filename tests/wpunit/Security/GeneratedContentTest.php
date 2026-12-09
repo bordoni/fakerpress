@@ -189,8 +189,9 @@ class GeneratedContentTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertSame( 'post_tag', get_term( $id )->taxonomy );
 		}
 
+		// With none named: the allowed ones with an admin UI, so no post formats.
 		foreach ( $this->generate( 'terms', [ 'quantity' => 15 ] ) as $id ) {
-			$this->assertContains( get_term( $id )->taxonomy, Term::get_allowed_taxonomies() );
+			$this->assertContains( get_term( $id )->taxonomy, [ 'category', 'post_tag' ] );
 		}
 
 		// Once the user can manage it, the taxonomy is offered and used.

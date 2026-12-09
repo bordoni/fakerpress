@@ -197,9 +197,11 @@ class Term extends Abstract_Module {
 
 		$name_size = get( $request, 'size' );
 
-		// With no taxonomy asked for, any allowed one; a name that is not allowed never widens the choice.
+		// With no taxonomy asked for, the allowed ones with an admin UI; a name that is not allowed never widens the choice.
 		$requested  = array_filter( array_map( 'trim', explode( ',', (string) get( $request, 'taxonomies', '' ) ) ), static fn( $taxonomy ) => $taxonomy !== '' );
-		$taxonomies = $requested ? array_intersect( static::get_allowed_taxonomies(), $requested ) : static::get_allowed_taxonomies();
+		$taxonomies = $requested
+			? array_intersect( static::get_allowed_taxonomies(), $requested )
+			: array_filter( static::get_allowed_taxonomies(), static fn( $taxonomy ) => get_taxonomy( $taxonomy )->show_ui );
 
 		if ( ! $taxonomies ) {
 			return new WP_Error( 'fakerpress_no_taxonomy', __( 'None of these taxonomies is public and open for your user to manage its terms.', 'fakerpress' ) );

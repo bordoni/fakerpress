@@ -50,7 +50,7 @@ class Utils {
 
 			// Anything outside an attribute name could start another attribute.
 			$attr = preg_replace( '/[^a-zA-Z0-9_:.-]/', '', (string) $key );
-			if ( '' === $attr ) {
+			if ( $attr === '' ) {
 				continue;
 			}
 
