@@ -354,7 +354,7 @@ class WP_Meta extends Base {
 	/**
 	 * Generates a string that matches a regular expression.
 	 *
-	 * @since 0.11.1 Quantifiers repeat at most Limits::QUANTIFIER times. A template over Limits::TEMPLATE_LENGTH characters, or
+	 * @since 0.11.1 Quantifiers repeat at most Limits::QUANTIFIER times, Limits::GROUP_QUANTIFIER on a group. A template over Limits::TEMPLATE_LENGTH characters, or
 	 *               with an opening brace that is not a `{n}` or `{n,m}` quantifier, gives no value.
 	 *
 	 * @param string $template Regular expression, e.g. `[A-Z0-9._%+-]+@[A-Z0-9.-]`.
@@ -371,11 +371,11 @@ class WP_Meta extends Base {
 
 		// Faker builds the whole list of repetition counts in memory before it picks one, so `{1,999999999}` would run out of it.
 		$template = preg_replace_callback(
-			'/\{(\d+)(?:,(\d+))?\}/',
+			'/(\)?)\{(\d+)(?:,(\d+))?\}/',
 			static function ( array $bounds ): string {
-				unset( $bounds[0] );
+				$max = $bounds[1] === ')' ? Limits::GROUP_QUANTIFIER : Limits::QUANTIFIER;
 
-				return '{' . implode( ',', array_map( static fn( string $bound ): int => min( (int) $bound, Limits::QUANTIFIER ), $bounds ) ) . '}';
+				return $bounds[1] . '{' . implode( ',', array_map( static fn( string $bound ): int => min( (int) $bound, $max ), array_slice( $bounds, 2 ) ) ) . '}';
 			},
 			$template
 		);

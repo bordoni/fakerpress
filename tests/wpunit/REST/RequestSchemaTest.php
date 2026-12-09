@@ -968,13 +968,33 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Modules and the meta type their items keep rules under, as [ module, meta type ].
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public function meta_modules_provider(): array {
+		return [
+			'posts'    => [ 'posts', 'post' ],
+			'users'    => [ 'users', 'user' ],
+			'terms'    => [ 'terms', 'term' ],
+			'comments' => [ 'comments', 'comment' ],
+		];
+	}
+
+	/**
 	 * A module called without the REST schema applies the first Limits::META_RULES rules and no more.
 	 *
 	 * @since 0.11.1
 	 *
 	 * @test
+	 * @dataProvider meta_modules_provider
+	 *
+	 * @param string $module    The module to generate with.
+	 * @param string $meta_type The meta type of its items.
 	 */
-	public function it_should_apply_no_more_meta_rules_than_the_limit_when_called_directly(): void {
+	public function it_should_apply_no_more_meta_rules_than_the_limit_when_called_directly( string $module, string $meta_type ): void {
 		$rules = [];
 		for ( $i = 1; $i <= Limits::META_RULES + 10; $i++ ) {
 			$rules[] = [
@@ -984,7 +1004,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 			];
 		}
 
-		$ids = make( Factory::class )->get( 'terms' )->parse_request(
+		$ids = make( Factory::class )->get( $module )->parse_request(
 			1,
 			[
 				'taxonomies' => 'post_tag',
@@ -992,7 +1012,7 @@ class RequestSchemaTest extends \Codeception\TestCase\WPTestCase {
 			]
 		);
 
-		$keys = array_keys( get_term_meta( $ids[0] ) );
+		$keys = array_keys( get_metadata( $meta_type, $ids[0] ) );
 
 		$this->assertContains( 'limit_rule_' . Limits::META_RULES, $keys );
 		$this->assertNotContains( 'limit_rule_' . ( Limits::META_RULES + 1 ), $keys );

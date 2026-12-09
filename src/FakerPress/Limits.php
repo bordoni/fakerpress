@@ -52,6 +52,15 @@ final class Limits {
 	public const QUANTIFIER = 100;
 
 	/**
+	 * Repetitions a quantifier on a group may ask for, as in `(ab){1,10}`: a group can hold quantifiers of its own.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @var int
+	 */
+	public const GROUP_QUANTIFIER = 10;
+
+	/**
 	 * Images one request may download, see the `fakerpress.module.attachment.download_budget` filter.
 	 *
 	 * @since 0.11.1

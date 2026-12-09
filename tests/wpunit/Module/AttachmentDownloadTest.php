@@ -51,6 +51,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function tear_down(): void {
 		make( Attachment::class )->reset_downloads();
+		$this->remove_added_uploads();
 		parent::tear_down();
 	}
 

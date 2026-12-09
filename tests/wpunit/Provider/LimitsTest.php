@@ -252,6 +252,8 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( str_repeat( 'a', Limits::QUANTIFIER ), $faker->meta_type_regexify( '[a]{999999999}', 100 ) );
 		$this->assertMatchesRegularExpression( '/^a{1,' . Limits::QUANTIFIER . '}$/', $faker->meta_type_regexify( '[a]{1,999999999}', 100 ) );
 		$this->assertMatchesRegularExpression( '/^b{' . Limits::QUANTIFIER . '}$/', $faker->meta_type_regexify( 'b{99999999999999999999999999}', 100 ) );
+		$this->assertSame( str_repeat( 'ab', Limits::GROUP_QUANTIFIER ), $faker->meta_type_regexify( '(ab){999}', 100 ) );
+		$this->assertSame( str_repeat( 'c', 3 * Limits::GROUP_QUANTIFIER ), $faker->meta_type_regexify( '(c{3}){999}', 100 ) );
 	}
 
 	/**
