@@ -266,7 +266,10 @@ function get_user_access_meta_refusal( string $key, mixed $value, int $user_id )
 	// A role has the levels up to its own as `level_N` capabilities.
 	$granted = array_merge( ...array_values( array_map( static fn( $role ) => array_filter( (array) ( $role['capabilities'] ?? [] ) ), $roles ) ) );
 
-	return (float) $value > 0 && empty( $granted[ 'level_' . (int) $value ] ) ? __( 'it gives a user level you cannot give', 'fakerpress' ) : '';
+	$level = filter_var( $value, FILTER_VALIDATE_INT );
+
+	// A number that is not a whole level counts as one nobody can give.
+	return (float) $value > 0 && ( $level === false || empty( $granted[ 'level_' . $level ] ) ) ? __( 'it gives a user level you cannot give', 'fakerpress' ) : '';
 }
 
 /**

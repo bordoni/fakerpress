@@ -148,29 +148,39 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
-	 * Whether the other files an attachment records are named after its main file.
+	 * Whether the files an attachment records are the ones its own upload made.
 	 *
-	 * WordPress names every size, backup and original after the uploaded file, and deletes each one it
-	 * finds recorded. A name that starts differently is some other file in the same folder.
+	 * The file records are meta, which older releases let a generator rule write. The attachment's `guid`
+	 * is not: it is set once, to the address of the uploaded file. So the main file has to be that file,
+	 * and every other file has to carry a name WordPress derives from it: scaled, rotated or edited
+	 * versions, sizes and document previews. Any other name is some other file in the same folder.
 	 *
 	 * @since 0.11.1
 	 *
-	 * @param int $attachment_id Attachment ID.
+	 * @param \WP_Post $attachment Attachment.
 	 *
 	 * @return bool
 	 */
-	protected static function has_own_file_names( int $attachment_id ): bool {
-		$metadata = get_post_meta( $attachment_id, '_wp_attachment_metadata', true );
+	protected static function has_own_file_names( \WP_Post $attachment ): bool {
+		$derived = '(?:-(?:scaled|rotated|pdf|e\d+|\d+x\d+))*';
+		$file    = _wp_relative_upload_path( (string) get_post_meta( $attachment->ID, '_wp_attached_file', true ) );
+		$stem    = (string) preg_replace( "/{$derived}$/D", '', pathinfo( $file, PATHINFO_FILENAME ) );
+		$upload  = rawurldecode( (string) wp_parse_url( $attachment->guid, PHP_URL_PATH ) );
+		$upload  = dirname( $upload ) . '/' . preg_replace( "/{$derived}$/D", '', pathinfo( $upload, PATHINFO_FILENAME ) );
+		$folder  = dirname( $file ) === '.' ? '' : dirname( $file ) . '/';
+
+		if ( $stem === '' || ! str_ends_with( $upload, '/' . $folder . $stem ) ) {
+			return false;
+		}
+
+		$metadata = get_post_meta( $attachment->ID, '_wp_attachment_metadata', true );
 		$names    = array_merge(
 			get_attachment_record_file_names( is_array( $metadata ) ? array_diff_key( $metadata, [ 'file' => true ] ) : [] ),
-			get_attachment_record_file_names( get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true ) )
+			get_attachment_record_file_names( get_post_meta( $attachment->ID, '_wp_attachment_backup_sizes', true ) )
 		);
 
-		// The main file of a large or rotated image carries a suffix its original does not.
-		$stem = (string) preg_replace( '/-(scaled|rotated)$/D', '', pathinfo( (string) get_post_meta( $attachment_id, '_wp_attached_file', true ), PATHINFO_FILENAME ) );
-
 		foreach ( $names as $name ) {
-			if ( $name !== '' && ( ! is_string( $name ) || $stem === '' || ! str_starts_with( $name, $stem ) ) ) {
+			if ( $name !== '' && ( ! is_string( $name ) || ! preg_match( '/^' . preg_quote( $stem, '/' ) . $derived . '\.\w+$/D', $name ) ) ) {
 				return false;
 			}
 		}
@@ -182,7 +192,7 @@ class Attachment extends Abstract_Module {
 	 * Drops the file records of a FakerPress attachment that does not own them, before WordPress deletes it.
 	 *
 	 * That is an attachment with the FakerPress flag whose file meta points outside the uploads folder, at a
-	 * file another attachment records too or at files not named after its own, or an attachment-type post made
+	 * file another attachment records too or at files its own upload did not make, or an attachment-type post made
 	 * by the Posts generator, which never had a file. Deleting those would delete
 	 * files they do not own; without the records only the attachment itself goes. When something else has
 	 * already stopped the deletion the attachment stays, and so do its records.
@@ -202,7 +212,7 @@ class Attachment extends Abstract_Module {
 		$from_posts_generator = metadata_exists( 'post', $post->ID, Post::META_KEY_MODULE );
 		$flagged              = metadata_exists( 'post', $post->ID, static::get_flag() );
 
-		if ( $from_posts_generator || ( $flagged && ( ! static::has_contained_files( $post->ID ) || static::shares_attached_file( $post->ID ) || ! static::has_own_file_names( $post->ID ) ) ) ) {
+		if ( $from_posts_generator || ( $flagged && ( ! static::has_contained_files( $post->ID ) || static::shares_attached_file( $post->ID ) || ! static::has_own_file_names( $post ) ) ) ) {
 			delete_post_meta( $post->ID, '_wp_attached_file' );
 			delete_post_meta( $post->ID, '_wp_attachment_metadata' );
 			delete_post_meta( $post->ID, '_wp_attachment_backup_sizes' );

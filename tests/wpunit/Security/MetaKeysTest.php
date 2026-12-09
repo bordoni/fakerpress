@@ -459,24 +459,61 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertNull( get_post( $id ) );
 		$this->assertFileExists( $upload['file'] );
 
-		// Its own main file, with a size and a backup that name the other upload in the same folder.
-		$id       = $this->generate( 'attachments', [] )['ids'][0];
-		$main     = get_attached_file( $id );
-		$metadata = [ 'sizes' => [ 'thumbnail' => [ 'file' => basename( $upload['file'] ) ] ] ] + (array) get_post_meta( $id, '_wp_attachment_metadata', true );
-		update_post_meta( $id, '_wp_attachment_metadata', $metadata );
+		// Other files in the folder, recorded as its size, backup or original, next to a main file that is its own or made up.
+		$folder  = dirname( _wp_relative_upload_path( $upload['file'] ) );
+		$records = static function ( int $id ) use ( $upload, $folder ): array {
+			$stem     = pathinfo( get_attached_file( $id ), PATHINFO_FILENAME );
+			$copy     = wp_upload_bits( "{$stem}-1.png", null, 'image' )['file'];
+			$metadata = (array) get_post_meta( $id, '_wp_attachment_metadata', true );
+			$other    = basename( $upload['file'] );
 
-		wp_delete_attachment( $id, true );
+			return [
+				'size'                       => [ $copy, [ '_wp_attachment_metadata' => [ 'sizes' => [ 'thumbnail' => [ 'file' => $other ] ] ] + $metadata ] ],
+				'backup'                     => [ $copy, [ '_wp_attachment_backup_sizes' => [ 'full-orig' => [ 'file' => $other ] ] ] ],
+				'second upload of its name'  => [ $copy, [ '_wp_attachment_metadata' => [ 'original_image' => basename( $copy ) ] + $metadata ] ],
+				'made-up main file'          => [ $copy, [ '_wp_attached_file' => "{$folder}/f.png", '_wp_attachment_metadata' => [ 'sizes' => [ 'thumbnail' => [ 'file' => $other ] ] ] ] ],
+				'main file one folder up'    => [ $copy, [ '_wp_attached_file' => 'f.png', '_wp_attachment_metadata' => [ 'sizes' => [ 'thumbnail' => [ 'file' => "{$folder}/{$other}" ] ] ] ] ],
+				'main file named like a size' => [ $copy, [ '_wp_attached_file' => "{$folder}/fp-shared-scaled.png", '_wp_attachment_metadata' => [ 'original_image' => $other ] ] ],
+			];
+		};
 
-		$this->assertFileExists( $upload['file'] );
+		foreach ( array_keys( $records( $id ) ) as $case ) {
+			$leftover           = $this->generate( 'attachments', [] )['ids'][0];
+			$main               = get_attached_file( $leftover );
+			[ $copy, $written ] = $records( $leftover )[ $case ];
 
-		$id = $this->generate( 'attachments', [] )['ids'][0];
-		update_post_meta( $id, '_wp_attachment_backup_sizes', [ 'full-orig' => [ 'file' => basename( $upload['file'] ) ] ] );
+			foreach ( $written as $key => $value ) {
+				update_post_meta( $leftover, $key, wp_slash( $value ) );
+			}
 
-		wp_delete_attachment( $id, true );
+			wp_delete_attachment( $leftover, true );
 
-		$this->assertFileExists( $upload['file'] );
+			$this->assertNull( get_post( $leftover ), $case );
+			$this->assertFileExists( $upload['file'], $case );
+			$this->assertFileExists( $copy, $case );
 
-		@unlink( $main ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink -- Test fixture.
+			@unlink( $main ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink -- Test fixture.
+			@unlink( $copy ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink -- Test fixture.
+		}
+
+		// An image edited in the media library keeps its history: the files WordPress named after the upload all go with it.
+		$edited = $this->generate( 'attachments', [] )['ids'][0];
+		$main   = get_attached_file( $edited );
+		$stem   = pathinfo( $main, PATHINFO_FILENAME );
+		$now    = dirname( $main ) . "/{$stem}-e1765238400000.gif";
+		$thumb  = dirname( $main ) . "/{$stem}-e1765238400000-150x150.gif";
+
+		copy( $main, $now );
+		copy( $main, $thumb );
+		update_post_meta( $edited, '_wp_attached_file', _wp_relative_upload_path( $now ) );
+		update_post_meta( $edited, '_wp_attachment_metadata', [ 'file' => _wp_relative_upload_path( $now ), 'sizes' => [ 'thumbnail' => [ 'file' => basename( $thumb ) ] ] ] );
+		update_post_meta( $edited, '_wp_attachment_backup_sizes', [ 'full-orig' => [ 'file' => basename( $main ) ] ] );
+
+		wp_delete_attachment( $edited, true );
+
+		$this->assertFileDoesNotExist( $now );
+		$this->assertFileDoesNotExist( $thumb );
+		$this->assertFileDoesNotExist( $main );
 
 		// The same file under its full path, as older WordPress releases recorded it.
 		$id = $this->generate( 'attachments', [] )['ids'][0];
@@ -556,6 +593,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 			$this->raw_rule( strtoupper( $roles_key ), [ 'administrator' => true ] ),
 			$this->raw_rule( $roles_key, [ 'subscriber' => true, 'manage_options' => true ] ),
 			$this->raw_rule( $level_key, 10 ),
+			$this->raw_rule( $level_key, 0.5 ),
 			$this->raw_rule( 'fp_plain', 'kept' ),
 		];
 		$data  = $this->generate( 'users', $rules, [ 'roles' => 'subscriber' ] );
@@ -563,6 +601,8 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( [ $roles_key, strtoupper( $roles_key ), $level_key ], array_column( $data['meta_skipped'], 'key' ) );
 		$this->assertSame( 2, $data['meta_skipped'][0]['count'] );
+		$this->assertSame( 2, $data['meta_skipped'][2]['count'], 'Every level that is not one of an editable role.' );
+		$this->assertFalse( make( Meta::class )->object( $user->ID, 'user' )->with( 'raw', $level_key, [ 100, 1e64 ] )->generate()->save(), 'Too large to be a level.' );
 		$this->assertSame( [ 'subscriber' ], $user->roles );
 		$this->assertFalse( $user->has_cap( 'manage_options' ) );
 		$this->assertSame( 'kept', get_user_meta( $user->ID, 'fp_plain', true ) );
