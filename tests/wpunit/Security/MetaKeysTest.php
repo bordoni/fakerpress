@@ -476,9 +476,15 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 				'main file named like a size' => [ $copy, [ '_wp_attached_file' => "{$folder}/fp-shared-scaled.png", '_wp_attachment_metadata' => [ 'original_image' => $other ] ] ],
 				'its name, one folder up'    => [ wp_get_upload_dir()['basedir'] . "/{$stem}.gif", [ '_wp_attached_file' => "{$stem}.gif" ] ],
 				'backups in another folder'  => [ wp_get_upload_dir()['basedir'] . "/{$stem}.gif", [ '_wp_attachment_metadata' => [ 'file' => "{$stem}.gif" ], '_wp_attachment_backup_sizes' => [ 'full-orig' => [ 'file' => "{$stem}.gif" ] ] ] ],
+				'backups, file "0"'          => [ wp_get_upload_dir()['basedir'] . "/{$stem}.gif", [ '_wp_attachment_metadata' => [ 'file' => '0' ], '_wp_attachment_backup_sizes' => [ 'full-orig' => [ 'file' => "{$stem}.gif" ] ] ] ],
+				'backups, file 0'            => [ wp_get_upload_dir()['basedir'] . "/{$stem}.gif", [ '_wp_attachment_metadata' => [ 'file' => 0 ], '_wp_attachment_backup_sizes' => [ 'full-orig' => [ 'file' => "{$stem}.gif" ] ] ] ],
+				'backups, empty file'        => [ wp_get_upload_dir()['basedir'] . "/{$stem}.gif", [ '_wp_attachment_metadata' => [ 'file' => '' ], '_wp_attachment_backup_sizes' => [ 'full-orig' => [ 'file' => "{$stem}.gif" ] ] ] ],
+				'backups, no file'           => [ wp_get_upload_dir()['basedir'] . "/{$stem}.gif", [ '_wp_attachment_metadata' => [ 'width' => 1 ], '_wp_attachment_backup_sizes' => [ 'full-orig' => [ 'file' => "{$stem}.gif" ] ] ] ],
+				'backups, no metadata'       => [ wp_get_upload_dir()['basedir'] . "/{$stem}.gif", [ '_wp_attachment_metadata' => 'none', '_wp_attachment_backup_sizes' => [ 'full-orig' => [ 'file' => "{$stem}.gif" ] ] ] ],
+				'main file named as a format' => [ $copy, [ '_wp_attached_file' => "{$folder}/{$stem}-png.gif" ] ],
 			];
 		};
-		$cases   = [ 'size', 'backup', 'second upload of its name', 'made-up main file', 'main file one folder up', 'main file named like a size', 'its name, one folder up', 'backups in another folder' ];
+		$cases   = [ 'size', 'backup', 'second upload of its name', 'made-up main file', 'main file one folder up', 'main file named like a size', 'its name, one folder up', 'backups in another folder', 'backups, file "0"', 'backups, file 0', 'backups, empty file', 'backups, no file', 'backups, no metadata', 'main file named as a format' ];
 
 		foreach ( $cases as $case ) {
 			$leftover           = $this->generate( 'attachments', [] )['ids'][0];
@@ -534,6 +540,75 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertFileDoesNotExist( $upload['file'], 'Its real owner still deletes it.' );
 
 		@unlink( $own_file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink -- Test fixture.
+	}
+
+	/**
+	 * A site that keeps its uploads in one folder, or in dated folders of its own, still deletes a generated attachment's files.
+	 *
+	 * @test
+	 * @dataProvider upload_folders
+	 *
+	 * @param bool   $dated  Whether uploads go in year and month folders.
+	 * @param string $subdir Folder the site adds below the uploads folder.
+	 */
+	public function it_should_delete_its_own_files_wherever_the_site_keeps_uploads( bool $dated, string $subdir ): void {
+		update_option( 'uploads_use_yearmonth_folders', (int) $dated );
+
+		$move = static function ( array $uploads ) use ( $subdir ): array {
+			$uploads['subdir'] = $subdir . $uploads['subdir'];
+			$uploads['path']   = $uploads['basedir'] . $uploads['subdir'];
+			$uploads['url']    = $uploads['baseurl'] . $uploads['subdir'];
+
+			return $uploads;
+		};
+		add_filter( 'upload_dir', $move );
+
+		$this->set_admin_user();
+
+		$id   = $this->generate( 'attachments', [] )['ids'][0];
+		$file = get_attached_file( $id );
+
+		$this->assertStringContainsString( wp_get_upload_dir()['basedir'] . $subdir . '/', $file );
+
+		wp_delete_attachment( $id, true );
+
+		$this->assertFileDoesNotExist( $file );
+
+		// The same name one folder up is another file.
+		$id     = $this->generate( 'attachments', [] )['ids'][0];
+		$file   = get_attached_file( $id );
+		$above  = dirname( $file, 2 ) . '/' . basename( $file );
+		$record = _wp_relative_upload_path( $above );
+
+		if ( $record === $above ) {
+			wp_delete_attachment( $id, true );
+
+			return;
+		}
+
+		copy( $file, $above );
+		update_post_meta( $id, '_wp_attached_file', $record );
+
+		wp_delete_attachment( $id, true );
+
+		$this->assertFileExists( $above );
+
+		unlink( $above ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Test fixture.
+		unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Test fixture.
+	}
+
+	/**
+	 * Ways a site lays out its uploads folder.
+	 *
+	 * @return array<string,array{bool,string}>
+	 */
+	public function upload_folders(): array {
+		return [
+			'one folder'            => [ false, '' ],
+			'a folder of its own'   => [ false, '/fp-custom' ],
+			'dated, in its own'     => [ true, '/fp-custom' ],
+			'dated twice'           => [ true, '/2020/01' ],
+		];
 	}
 
 	/**
