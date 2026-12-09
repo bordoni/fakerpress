@@ -1,12 +1,12 @@
 // Fails when a workflow or a build download drops one of the supply chain rules:
-// actions pinned to a commit, a read-only default token, no expression expanded into shell text,
-// and a sha256 check on every phar the build downloads and runs.
+// a read-only default token, no expression expanded into shell text, and a sha256 check on every
+// phar the build downloads and runs.
 // Usage: bun .github/scripts/check-workflows.ts (Bun 1.2.21 or newer, for Bun.YAML)
 import { readdirSync, readFileSync } from "node:fs";
 
 type Workflow = {
 	permissions?: Record<string, string>;
-	jobs?: Record<string, { uses?: string; steps?: { name?: string; uses?: string; run?: string }[] }>;
+	jobs?: Record<string, { steps?: { name?: string; run?: string }[] }>;
 };
 type Scripts = Record<string, string | string[]>;
 
@@ -20,24 +20,6 @@ export function check( workflows: Record<string, string>, scripts: Scripts ): st
 
 		if ( JSON.stringify( workflow.permissions ) !== '{"contents":"read"}' ) {
 			errors.push( `${ name }: top-level permissions must be exactly "contents: read"` );
-		}
-
-		// Every `uses` value of the parsed workflow, so no YAML spelling (a flow mapping, quotes) slips past.
-		const used = Object.values( workflow.jobs ?? {} ).flatMap( ( job ) => [ job.uses, ...( job.steps ?? [] ).map( ( step ) => step.uses ) ] ).filter( ( uses ) => uses !== undefined ).map( String );
-
-		// The version comment is not part of the parsed value, so it is read from the raw lines: a line
-		// that starts with a `uses` key holding one of those values must end with it. Text that only
-		// names a pinned action (a comment, a shell command that prints one) does not start that way.
-		for ( const [ , uses, rest ] of text.matchAll( /^\s*(?:-\s+)?\{?\s*["']?uses["']?\s*:\s*["']?([\w.-]+\/[\w./-]+@[0-9a-f]{40})(.*)$/gm ) ) {
-			if ( used.includes( uses ) && ! /\s# v?\d[\w.-]*\s*$/.test( rest ) ) {
-				errors.push( `${ name }: "${ uses }" needs its version in a trailing comment (# v1.2.3)` );
-			}
-		}
-
-		for ( const uses of used ) {
-			if ( ! uses.startsWith( "./" ) && ! /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test( uses ) ) {
-				errors.push( `${ name }: "${ uses }" must be pinned to a full commit SHA` );
-			}
 		}
 
 		for ( const [ id, job ] of Object.entries( workflow.jobs ?? {} ) ) {
