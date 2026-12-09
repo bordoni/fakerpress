@@ -444,7 +444,7 @@ class Attachment extends Abstract_Module {
 	 *
 	 * @return int|WP_Error Attachment ID or WP_Error.
 	 */
-	protected function sideload( string $temporary_file, int $post_parent_id ) {
+	protected function sideload( string $temporary_file, int $post_parent_id ): int|WP_Error {
 		// WordPress applies the network's upload limits to uploads from the admin screens only.
 		if ( is_multisite() && ! get_site_option( 'upload_space_check_disabled' ) ) {
 			$size = (int) filesize( $temporary_file );

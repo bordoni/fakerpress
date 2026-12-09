@@ -63,7 +63,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @return int|WP_Error The attachment ID or the error.
 	 */
-	private function download( Attachment $module ) {
+	private function download( Attachment $module ): int|WP_Error {
 		$method = new \ReflectionMethod( $module, 'handle_download' );
 		$method->setAccessible( true );
 
@@ -77,7 +77,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @param string|WP_Error $body File contents to serve, or the error every request fails with.
 	 */
-	private function serve( $body ): void {
+	private function serve( string|WP_Error $body ): void {
 		add_filter(
 			'pre_http_request',
 			function ( $preempt, array $args ) use ( $body ) {

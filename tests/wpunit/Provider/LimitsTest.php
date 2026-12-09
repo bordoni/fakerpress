@@ -19,6 +19,7 @@ use FakerPress\Provider\WP_Meta;
 use FakerPress\Provider\WP_Post;
 use FakerPress\Provider\WP_Term;
 use FakerPress\Provider\WP_User;
+use FakerPress\Utils;
 use FakerPress\ThirdParty\Faker\Factory;
 use FakerPress\ThirdParty\Faker\Generator;
 
@@ -86,6 +87,30 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertCount( Limits::SIZE, explode( "\r\n\r\n", $faker->post_content( false, $args ) ) );
 		$this->assertCount( Limits::SIZE, explode( "\r\n\r\n", $faker->description( false, $args ) ) );
 		$this->assertCount( Limits::SIZE, explode( "\r\n\r\n", $faker->comment_content( false, $args ) ) );
+	}
+
+	/**
+	 * A negative size is read as its absolute value, and capped like any other.
+	 *
+	 * @test
+	 */
+	public function it_should_cap_a_negative_size(): void {
+		$faker = $this->make_generator( HTML::class, WP_Post::class, WP_Term::class );
+
+		$this->assertCount( Limits::SIZE, explode( "\r\n\r\n", $faker->post_content( false, [ 'qty' => [ -self::HUGE, -self::HUGE ] ] ) ) );
+		$this->assertCount( Limits::SIZE, explode( "\r\n\r\n", $faker->post_content( false, [ 'qty' => -self::HUGE ] ) ) );
+		$this->assertCount(
+			Limits::SIZE,
+			$faker->html_elements(
+				[
+					'qty'      => -self::HUGE,
+					'elements' => [ 'p' ],
+				]
+			)
+		);
+		$this->assertLessThanOrEqual( Limits::SIZE * 1.5, $this->count_words( $faker->name( -self::HUGE ) ) );
+		$this->assertSame( 3, ( new Utils() )->get_qty_from_range( -3, Limits::SIZE ) );
+		$this->assertSame( 5, ( new Utils() )->get_qty_from_range( [ -10 ], 5 ) );
 	}
 
 	/**
@@ -227,6 +252,39 @@ class LimitsTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( str_repeat( 'a', Limits::QUANTIFIER ), $faker->meta_type_regexify( '[a]{999999999}', 100 ) );
 		$this->assertMatchesRegularExpression( '/^a{1,' . Limits::QUANTIFIER . '}$/', $faker->meta_type_regexify( '[a]{1,999999999}', 100 ) );
 		$this->assertMatchesRegularExpression( '/^b{' . Limits::QUANTIFIER . '}$/', $faker->meta_type_regexify( 'b{99999999999999999999999999}', 100 ) );
+	}
+
+	/**
+	 * Templates whose braces would only become a quantifier while the template is expanded.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function stray_brace_templates_provider(): array {
+		return [
+			'emptied character class' => [ 'a{1,[9]{0}999999999}' ],
+			'emptied group'           => [ 'a{1,(x){0}999999999}' ],
+			'emptied lower bound'     => [ 'a{1[9]{0},999999999}' ],
+			'optional character'      => [ 'a{1,9x?99999999}' ],
+			'escaped braces'          => [ 'a\{1,999999999\}' ],
+			'open ended'              => [ 'a{5,}' ],
+			'unclosed'                => [ 'a{5' ],
+		];
+	}
+
+	/**
+	 * A template with an opening brace that is not a whole quantifier gives no value.
+	 *
+	 * @test
+	 * @dataProvider stray_brace_templates_provider
+	 *
+	 * @param string $template The template.
+	 */
+	public function it_should_give_no_value_for_a_template_with_a_stray_brace( string $template ): void {
+		$faker = $this->make_generator( WP_Meta::class );
+
+		$this->assertNull( $faker->meta_type_regexify( $template, 100 ) );
 	}
 
 	/**
