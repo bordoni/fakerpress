@@ -119,6 +119,8 @@ class HTML extends Base {
 	 * Headings never follow each other or close the content, lists are not repeated within two
 	 * elements, and a `<!--more-->` tag is added once around the middle when `elements` allows it.
 	 *
+	 * @since 0.11.1 Only uses the element names listed in `HTML::$sets`, and returns an empty list when none is left.
+	 *
 	 * @param array $args {
 	 *     Optional. Generation arguments.
 	 *
@@ -144,6 +146,13 @@ class HTML extends Base {
 
 		$args                   = (object) wp_parse_args( $args, $defaults );
 		$args->did_more_element = false;
+
+		// Element names are printed as tags, so only the ones this provider knows are used.
+		$args->elements = array_intersect( array_map( 'strtolower', array_map( 'trim', array_filter( (array) $args->elements, 'is_string' ) ) ), array_merge( ...array_values( self::$sets ) ) );
+
+		if ( ! $args->elements ) {
+			return [];
+		}
 
 		// Randomize the quantity based on range.
 		$args->qty = make( Utils::class )->get_qty_from_range( $args->qty, Limits::SIZE );

@@ -191,11 +191,22 @@ class Comment extends Abstract_Module {
 	 *
 	 * @since 0.11.0 Returns a WP_Error instead of false when the insert failed.
 	 * @since 0.11.1 The error no longer carries the database's own message, which is logged when `WP_DEBUG` is on.
+	 * @since 0.11.1 Filters the comment the way WordPress filters one the user writes.
 	 *
 	 * @return int|WP_Error The new comment ID, or the error when the insert failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
 		global $wpdb;
+
+		// wp_insert_comment() saves what it is given: these are the filters wp_new_comment() runs first. Both work on slashed data.
+		$data += [
+			'comment_author'       => '',
+			'comment_content'      => '',
+			'comment_author_IP'    => '',
+			'comment_author_url'   => '',
+			'comment_author_email' => '',
+		];
+		$data  = wp_filter_comment( wp_slash( $data ) );
 
 		// wpdb can fail an insert without flushing, so an older query's error would otherwise be reported.
 		$wpdb->flush();
@@ -219,6 +230,24 @@ class Comment extends Abstract_Module {
 	}
 
 	/**
+	 * Gets the post types whose posts may get generated comments: the public ones that support comments.
+	 *
+	 * Attachments are left out: the generator comments on published posts, and an attachment is never published.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return string[] Post type names.
+	 */
+	public static function get_allowed_post_types(): array {
+		return array_values(
+			array_filter(
+				Post::get_allowed_post_types(),
+				static fn( $post_type ) => post_type_supports( $post_type, 'comments' )
+			)
+		);
+	}
+
+	/**
 	 * Parse the request data and generate the comments.
 	 *
 	 * @since 0.6.4
@@ -229,8 +258,9 @@ class Comment extends Abstract_Module {
 	 * @param array $request The request data.
 	 *
 	 * @since 0.11.0 Comments that fail to save are left out and their errors kept, see `get_errors()`.
+	 * @since 0.11.1 Only comments on the post types from get_allowed_post_types().
 	 *
-	 * @return array|WP_Error IDs of the created comments, or a WP_Error when the quantity is below one.
+	 * @return array|WP_Error IDs of the created comments, or a WP_Error when the quantity is below one or no post type is allowed.
 	 */
 	public function parse_request( int $qty, array $request = [] ) {
 		$this->errors = [];
@@ -245,7 +275,14 @@ class Comment extends Abstract_Module {
 		$comment_content_use_html  = is_truthy( get( $request, 'use_html', 'off' ) );
 		$comment_content_html_tags = array_map( 'trim', explode( ',', get( $request, 'html_tags', '' ) ) );
 		$comment_type              = array_map( 'trim', explode( ',', get( $request, 'type', '' ) ) );
-		$post_types                = array_map( 'trim', explode( ',', get( $request, 'post_types', '' ) ) );
+
+		// With no post type asked for, any allowed one; a name that is not allowed never widens the choice.
+		$requested_post_types = array_filter( array_map( 'trim', explode( ',', (string) get( $request, 'post_types', '' ) ) ), static fn( $post_type ) => $post_type !== '' );
+		$post_types           = $requested_post_types ? array_intersect( static::get_allowed_post_types(), $requested_post_types ) : static::get_allowed_post_types();
+
+		if ( ! $post_types ) {
+			return new WP_Error( 'fakerpress_no_post_type', __( 'None of these post types is public and takes comments.', 'fakerpress' ) );
+		}
 
 		$min_date = get( $request, [ 'interval_date', 'min' ] );
 		$max_date = get( $request, [ 'interval_date', 'max' ] );

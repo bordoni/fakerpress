@@ -49,8 +49,8 @@ class Comment_View extends Abstract_View {
 	 * @inheritDoc
 	 */
 	protected function get_page_data(): array {
-		$post_types = get_post_types( [ 'public' => true ], 'objects' );
-		unset( $post_types['attachment'] );
+		// The same post types the generator accepts.
+		$post_types = array_map( 'get_post_type_object', Comment::get_allowed_post_types() );
 
 		return [
 			'post_types'    => array_map(

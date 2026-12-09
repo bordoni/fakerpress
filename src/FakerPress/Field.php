@@ -596,7 +596,7 @@ class Field {
 		$html[] = '<' . ( $is_td ? 'td' : 'th' ) . ' scope="row" colspan="1">';
 
 		if ( isset( $container->label ) && false !== $container->label ) {
-			$html[] = '<label class="' . Utils::abbr( 'field-label' ) . '" for="' . self::id( $container->id ) . '">' . $container->label . '</label>';
+			$html[] = '<label class="' . Utils::abbr( 'field-label' ) . '" for="' . esc_attr( self::id( $container->id ) ) . '">' . wp_kses_post( $container->label ) . '</label>';
 		}
 
 		$html[] = '</' . ( $is_td ? 'td' : 'th' ) . '>';
@@ -648,7 +648,7 @@ class Field {
 	 */
 	public static function description( $container, $output = 'string', $html = [] ) {
 		if ( ! empty( $container->description ) ) {
-			$html[] = '<p class="' . Utils::abbr( 'field-description' ) . '">' . $container->description . '</p>';
+			$html[] = '<p class="' . Utils::abbr( 'field-description' ) . '">' . wp_kses_post( $container->description ) . '</p>';
 
 		}
 
@@ -965,10 +965,10 @@ class Field {
 			return false;
 		}
 
-		$content[] = '<h3>' . $field->title . '</h3>';
+		$content[] = '<h3>' . wp_kses_post( $field->title ) . '</h3>';
 
 		if ( ! empty( $field->description ) ) {
-			$content[] = '<div class="' . Utils::abbr( 'field-description' ) . '">' . $field->description . '</div>';
+			$content[] = '<div class="' . Utils::abbr( 'field-description' ) . '">' . wp_kses_post( $field->description ) . '</div>';
 		}
 
 		if ( $container instanceof self ) {

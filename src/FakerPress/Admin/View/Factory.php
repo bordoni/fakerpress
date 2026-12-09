@@ -9,7 +9,7 @@ namespace FakerPress\Admin\View;
 
 use FakerPress\Plugin;
 use FakerPress\Contracts\Service_Provider;
-use function FakerPress\get_request_var;
+use function FakerPress\get_query_string_var;
 use function FakerPress\singleton;
 use function FakerPress\make;
 
@@ -85,11 +85,12 @@ class Factory extends Service_Provider {
 	 * Fetches the current FakerPress view.
 	 *
 	 * @since 0.6.4
+	 * @since 0.11.1 Only reads `page` from the query string.
 	 *
 	 * @return Abstract_View|null
 	 */
 	public function get_current_view() {
-		$page = get_request_var( 'page' );
+		$page = get_query_string_var( 'page' );
 		if ( Plugin::$slug !== $page ) {
 			return null;
 		}
