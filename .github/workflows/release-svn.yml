@@ -4,18 +4,9 @@ name: Release to WordPress.org SVN
 # It takes an existing tag in the WordPress.org SVN repository, creates a new tag,
 # and applies changes from a provided ZIP file to that new tag.
 
+# Only callable from another workflow (release-on-tag.yml): the artifact it publishes has to be
+# built in the same run, so a run started by hand here would have nothing to download.
 on:
-  workflow_dispatch:
-    inputs:
-      source_tag:
-        description: 'The existing SVN tag to copy from (e.g., 1.0.0)'
-        required: true
-      destination_tag:
-        description: 'The new SVN tag to create (e.g., 1.0.1)'
-        required: true
-      artifact_name:
-        description: 'Name of the artifact containing the ZIP file'
-        required: true
   workflow_call:
     inputs:
       source_tag:
@@ -46,9 +37,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PLUGIN_SLUG: fakerpress
-      SOURCE_TAG: ${{ github.event.inputs.source_tag || inputs.source_tag }}
-      DESTINATION_TAG: ${{ github.event.inputs.destination_tag || inputs.destination_tag }}
-      ARTIFACT_NAME: ${{ github.event.inputs.artifact_name || inputs.artifact_name }}
+      SOURCE_TAG: ${{ inputs.source_tag }}
+      DESTINATION_TAG: ${{ inputs.destination_tag }}
+      ARTIFACT_NAME: ${{ inputs.artifact_name }}
     
     steps:
       - name: Validate Inputs

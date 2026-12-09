@@ -201,4 +201,6 @@ jobs:
 
       - name: Check workflow supply chain rules
         if: ${{ !cancelled() }}
-        run: bun .github/scripts/check-workflows.ts
+        run: |
+          bun test ./.github/scripts/check-workflows.test.ts
+          bun .github/scripts/check-workflows.ts

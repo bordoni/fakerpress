@@ -37,7 +37,8 @@
       "/node_modules/",
       "/build/",
       "/vendor/",
-      "/dev/"
+      "/dev/",
+      "/.github/"
     ]
   },
   "main": "Gruntfile.js",

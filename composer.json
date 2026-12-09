@@ -81,7 +81,7 @@
   "scripts": {
     "strauss-install": [
       "test -f ./bin/strauss.phar || curl -o bin/strauss.phar -L -C - https://github.com/BrianHenryIE/strauss/releases/download/0.26.5/strauss.phar",
-      "@php -r \"hash_file( 'sha256', 'bin/strauss.phar' ) === 'f3a48382fabdd8918bf7414bd3c48d294aeb5143d7344ec6cb600079376e8899' || ( fwrite( STDERR, 'bin/strauss.phar does not match its pinned sha256. Delete it and run again.' . PHP_EOL ) && exit( 1 ) );\" --"
+      "@php -r \"if ( hash_file( 'sha256', 'bin/strauss.phar' ) !== 'f3a48382fabdd8918bf7414bd3c48d294aeb5143d7344ec6cb600079376e8899' ) { fwrite( STDERR, 'bin/strauss.phar does not match its pinned sha256. Delete it and run again.' . PHP_EOL ); exit( 1 ); }\" --"
     ],
     "clean-faker-lang": [
       "[ -d './vendor/fakerphp/faker/src/Faker/Provider' ] && echo 'Removing folders:' && find ./vendor/fakerphp/faker/src/Faker/Provider -mindepth 1 -maxdepth 1 -type d ! -name 'en_US' ! -name 'fr_FR' ! -name 'de_DE' ! -name 'es_ES' ! -name 'pt_BR' ! -name 'it_IT' ! -name 'nl_NL' ! -name 'ja_JP' ! -name 'zh_CN' ! -name 'ru_RU' -print -exec rm -r {} + || true"
@@ -99,7 +99,7 @@
     ],
     "pup": [
       "test -f ./bin/pup.phar || curl -o bin/pup.phar -L -C - https://github.com/stellarwp/pup/releases/download/1.3.8/pup.phar",
-      "@php -r \"hash_file( 'sha256', 'bin/pup.phar' ) === 'c41fa813934fdb96ac5fb05cfc06f807f3bb92d9acb226ebd29f2f18407d1c97' || ( fwrite( STDERR, 'bin/pup.phar does not match its pinned sha256. Delete it and run again.' . PHP_EOL ) && exit( 1 ) );\" --",
+      "@php -r \"if ( hash_file( 'sha256', 'bin/pup.phar' ) !== 'c41fa813934fdb96ac5fb05cfc06f807f3bb92d9acb226ebd29f2f18407d1c97' ) { fwrite( STDERR, 'bin/pup.phar does not match its pinned sha256. Delete it and run again.' . PHP_EOL ); exit( 1 ); }\" --",
       "@php bin/pup.phar"
     ],
     "wp-cli": [
