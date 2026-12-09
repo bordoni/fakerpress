@@ -236,15 +236,17 @@ class WP_Meta extends Base {
 	 *
 	 * Attachment queries without a `post_status` look at every status, since attachments are `inherit`.
 	 *
-	 * The query runs as written, private posts and meta conditions included, and its result is shown to
-	 * whoever generates. So it only runs for users with the capability get_generate_capability() returns.
+	 * The query runs as written, with any post type, status and meta condition, and its result is shown to
+	 * whoever generates. So it only runs for users with the capability get_generate_capability() returns,
+	 * and only picks among the posts that user can read: a query cannot tell them which private posts or
+	 * other people's drafts match.
 	 *
-	 * @since 0.12.0 Returns null for users without the generate capability.
+	 * @since 0.12.0 Returns null for users without the generate capability, and only picks posts the user can read.
 	 *
 	 * @param array|string $query  WP_Query arguments, as an array or a query string.
 	 * @param int          $weight Percentage of calls that return a value.
 	 *
-	 * @return int|null The post ID, or null when nothing matched or the user may not run the query.
+	 * @return int|null The post ID, or null when nothing the user can read matched or the user may not run the query.
 	 */
 	public function meta_type_wp_query( $query, $weight = 50 ) {
 		if ( ! current_user_can( get_generate_capability() ) ) {
@@ -259,13 +261,26 @@ class WP_Meta extends Base {
 			$args['post_status'] = 'any';
 		}
 
+		// Has the query leave out private posts the user cannot read, so they do not fill the page of results.
+		$args['perm'] ??= 'readable';
+
 		$query = new \WP_Query( $args );
 
-		if ( ! $query->have_posts() ) {
+		// Drafts and pending posts are not covered by `perm`: WordPress reads those as whoever can edit them.
+		$readable = array_values(
+			array_filter(
+				(array) $query->posts,
+				static function ( $post_id ) {
+					return current_user_can( 'read_post', $post_id );
+				}
+			)
+		);
+
+		if ( ! $readable ) {
 			return null;
 		}
 
-		return $this->generator->optional( $weight / 100, null )->randomElement( (array) $query->posts );
+		return $this->generator->optional( $weight / 100, null )->randomElement( $readable );
 	}
 
 	/**
