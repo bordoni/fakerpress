@@ -11,12 +11,17 @@ use FakerPress\Admin;
 use FakerPress\Admin\Erase_Count;
 use FakerPress\Module\Attachment;
 use FakerPress\Module\Comment;
+use FakerPress\Admin\View\Factory as View_Factory;
 use FakerPress\Module\Factory;
 use FakerPress\Module\Post;
 use FakerPress\Module\Term;
 use FakerPress\Module\User;
 use FakerPress\Plugin;
+use function FakerPress\get_generate_capability;
 use function FakerPress\get_request_var;
+use function FakerPress\is_role_capability;
+use function FakerPress\make;
+use const FakerPress\GENERATE_CAPABILITY_OPTION;
 
 /**
  * Admin view for the settings page.
@@ -96,6 +101,30 @@ class Settings_View extends Abstract_View {
 	}
 
 	/**
+	 * Gets the capability for the FakerPress top menu, which every FakerPress page sits under.
+	 *
+	 * Administrators always reach it, whatever the generate capability is. Other users need the generate
+	 * capability and at least one page in the menu they can open; the Settings page itself stays for administrators.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return string
+	 */
+	public function get_menu_capability(): string {
+		if ( current_user_can( $this->get_capability_required() ) ) {
+			return $this->get_capability_required();
+		}
+
+		foreach ( make( View_Factory::class )->get_all() as $view ) {
+			if ( $view !== $this && $view instanceof Abstract_View && $view->has_menu() && $view->current_user_can_access() ) {
+				return get_generate_capability();
+			}
+		}
+
+		return 'do_not_allow';
+	}
+
+	/**
 	 * @inheritDoc
 	 */
 	public function get_menu_priority(): int {
@@ -104,11 +133,63 @@ class Settings_View extends Abstract_View {
 
 	/**
 	 * @inheritDoc
+	 *
+	 * @since 0.11.1 Adds the generate capability setting and the capabilities it offers.
 	 */
 	protected function get_page_data(): array {
-		return [
-			'erase_phrase' => 'Let it Go!',
+		$saved   = get_option( GENERATE_CAPABILITY_OPTION );
+		$saved   = is_role_capability( $saved ) ? $saved : 'manage_options';
+		$options = [
+			'manage_options'    => __( 'Administrators', 'fakerpress' ),
+			'edit_others_posts' => __( 'Editors and Administrators', 'fakerpress' ),
+			'publish_posts'     => __( 'Authors, Editors and Administrators', 'fakerpress' ),
+			'edit_posts'        => __( 'Contributors, Authors, Editors and Administrators', 'fakerpress' ),
 		];
+
+		// A capability saved by other means still shows as the current choice.
+		$options += [ $saved => __( 'Custom capability', 'fakerpress' ) ];
+
+		return [
+			'erase_phrase'                  => 'Let it Go!',
+			'generate_capability'           => $saved,
+			'generate_capability_effective' => get_generate_capability(),
+			'generate_capabilities'         => array_map(
+				static function ( $capability, $roles ) {
+					return [
+						'value' => $capability,
+						'label' => $roles,
+					];
+				},
+				array_keys( $options ),
+				$options
+			),
+		];
+	}
+
+	/**
+	 * Saves the capability required to generate.
+	 *
+	 * Only administrators change it, and only to a capability one of the site's roles has: anything else
+	 * would lock every user out of the generators.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param mixed $capability The posted capability.
+	 *
+	 * @return mixed The admin message that was added.
+	 */
+	protected function save_generate_capability( mixed $capability ) {
+		if ( ! current_user_can( $this->get_capability_required() ) ) {
+			return Admin::add_message( __( 'You do not have the permissions to change this setting.', 'fakerpress' ), 'error' );
+		}
+
+		if ( ! is_role_capability( $capability ) ) {
+			return Admin::add_message( __( 'That is not a capability any role on this site has, so the setting was not changed.', 'fakerpress' ), 'error' );
+		}
+
+		update_option( GENERATE_CAPABILITY_OPTION, $capability );
+
+		return Admin::add_message( __( 'Settings saved.', 'fakerpress' ), 'success' );
 	}
 
 	/**
@@ -118,6 +199,10 @@ class Settings_View extends Abstract_View {
 		// The Abstract just checks for a nonce actually super handy.
 		if ( ! parent::parse_request() ) {
 			return null;
+		}
+
+		if ( is_string( get_request_var( [ 'fakerpress', 'actions', 'save' ] ) ) ) {
+			return $this->save_generate_capability( get_request_var( [ 'fakerpress', 'generate_capability' ] ) );
 		}
 
 		// After this point we are safe to say that we have a good POST request.

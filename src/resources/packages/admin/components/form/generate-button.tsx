@@ -84,7 +84,10 @@ export function GenerateButton( {
 		isGenerating
 			? 'generating'
 			: ( error && 'error' ) ||
-			  ( results && ( results.failed > 0 ? 'partial' : 'success' ) ) ||
+			  ( results &&
+					( results.failed > 0 || results.metaSkipped.length > 0
+						? 'partial'
+						: 'success' ) ) ||
 			  null;
 	const done = status === 'success' || status === 'partial';
 
@@ -233,18 +236,30 @@ export function GenerateButton( {
 									{ status === 'partial' ? (
 										<span className="fp:text-amber-900/80">
 											{ ' · ' }
-											{ sprintf(
-												/* translators: 1: Number of items that failed, 2: Error message of the first one. */
-												_n(
-													'%1$d failed: %2$s',
-													'%1$d failed, first error: %2$s',
-													results.failed,
-													'fakerpress'
-												),
-												results.failed,
-												results.errors[ 0 ]?.message ??
-													''
-											) }
+											{ results.failed > 0
+												? sprintf(
+														/* translators: 1: Number of items that failed, 2: Error message of the first one. */
+														_n(
+															'%1$d failed: %2$s',
+															'%1$d failed, first error: %2$s',
+															results.failed,
+															'fakerpress'
+														),
+														results.failed,
+														results.errors[ 0 ]
+															?.message ?? ''
+												  )
+												: sprintf(
+														/* translators: 1: Meta key, 2: Reason its value was not saved. */
+														__(
+															'The meta "%1$s" was not saved: %2$s',
+															'fakerpress'
+														),
+														results.metaSkipped[ 0 ]
+															?.key ?? '',
+														results.metaSkipped[ 0 ]
+															?.message ?? ''
+												  ) }
 										</span>
 									) : (
 										<span className="fp:hidden fp:text-emerald-900/70 fp:sm:inline">

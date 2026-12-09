@@ -8,6 +8,7 @@ const results: GenerateResult = {
 	generated: 2,
 	failed: 0,
 	errors: [],
+	metaSkipped: [],
 	ids: [ 11, 12 ],
 	links: [],
 	time: 1.234,

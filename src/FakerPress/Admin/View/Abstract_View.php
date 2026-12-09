@@ -14,6 +14,7 @@ use FakerPress\REST\Controller as REST_Controller;
 use FakerPress\Template;
 use FakerPress\Utils;
 use function FakerPress\get_available_locales;
+use function FakerPress\get_generate_capability;
 use function FakerPress\get_request_var;
 use function FakerPress\is_post_request;
 use function FakerPress\make;
@@ -81,7 +82,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 			static::get_menu_slug(),
 			$this->get_title(),
 			$this->get_label(),
-			$this->get_capability_required(),
+			$this->get_menu_capability(),
 			$this->get_menu_priority(),
 			[ $this, 'render_view' ],
 			$this->get_menu_parent()
@@ -124,7 +125,32 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 * @inheritDoc
 	 */
 	public function get_capability_required(): string {
-		return 'publish_posts';
+		return get_generate_capability();
+	}
+
+	/**
+	 * Gets the capability WordPress checks for this view's menu item.
+	 *
+	 * A menu item takes one capability and a generator needs two, the generate capability and its module's
+	 * own, so a user missing either gets the capability WordPress grants to nobody.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return string
+	 */
+	public function get_menu_capability(): string {
+		return $this->current_user_can_access() ? $this->get_capability_required() : 'do_not_allow';
+	}
+
+	/**
+	 * Whether the current user may open this view: its capability and, for a generator, what generating needs.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @return bool
+	 */
+	public function current_user_can_access(): bool {
+		return current_user_can( $this->get_capability_required() ) && $this->current_user_can_generate();
 	}
 
 	/**
@@ -153,6 +179,11 @@ abstract class Abstract_View extends Template implements Interface_View {
 			if ( $view && $view::get_slug() !== static::get_slug() ) {
 				return $view->render_view();
 			}
+		}
+
+		// The top menu opens for everyone who can generate, so each view checks its own access.
+		if ( ! $this->current_user_can_access() ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'fakerpress' ), 403 );
 		}
 
 		return $this->render( static::get_slug(), $this->get_rendering_arguments() );
@@ -187,7 +218,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 * @return void
 	 */
 	public function localize_page_config(): void {
-		if ( ! $this->is_current_view() ) {
+		if ( ! $this->is_current_view() || ! $this->current_user_can_access() ) {
 			return;
 		}
 
@@ -273,7 +304,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 	 * Views with no matching endpoint or module are not limited here.
 	 *
 	 * @since 0.11.0
-	 * @since 0.11.1 A posted generate form is for administrators (`manage_options`).
+	 * @since 0.11.1 A posted generate form also needs the capability get_generate_capability() returns.
 	 *
 	 * @return bool
 	 */
@@ -292,7 +323,7 @@ abstract class Abstract_View extends Template implements Interface_View {
 		$module = make( Module_Factory::class )->get( static::get_slug() );
 
 		// Only the REST endpoints check what a request asks for (post types, authors, parents) against the user.
-		return ! $module || ( current_user_can( 'manage_options' ) && current_user_can( $module::get_permission_required() ) );
+		return ! $module || ( current_user_can( get_generate_capability() ) && current_user_can( $module::get_permission_required() ) );
 	}
 
 	/**

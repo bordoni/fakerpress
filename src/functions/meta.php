@@ -7,26 +7,40 @@
 
 namespace FakerPress;
 
+use FakerPress\Exceptions\Meta_Value_Refused;
+
 /**
- * Whether a generator meta rule may write a meta key.
+ * Reduces a meta key to the plain form database collations compare it by.
  *
- * The one gate every module and REST endpoint shares, in three steps:
+ * Collations treat letter case, accents, full-width characters and trailing spaces as equal, so
+ * `_WP_ATTACHED_FILE` or a full-width spelling can land on the `_wp_attached_file` row. The result is only
+ * used to decide whether a value check in guard_meta_value() applies; the key itself is saved as written.
  *
- * 1. Keys must be plain printable ASCII without surrounding spaces or backslashes. Database collations
- *    treat letter case, accents, full-width characters, control characters and trailing spaces as equal,
- *    and WordPress strips backslashes from a key when it saves, so any other key could land on a key
- *    refused below.
- * 2. Keys WordPress manages itself are refused for everyone and no filter brings them back:
- *    `_wp_*` (attachment files and metadata, page templates, trash and old slug records), the edit
- *    lock, the ping queues and the embed cache (`_oembed_*`, printed as HTML). On users also roles,
- *    levels, sessions, application passwords, pending email changes, the profile fields
- *    `wp_insert_user()` sanitizes and saves, and the account settings WordPress keeps. Their own APIs
- *    write them.
- * 3. Protected keys (`is_protected_meta()`, by default any key starting with an underscore) belong to
- *    WordPress and plugins. `_thumbnail_id` on posts is allowed, as anyone who can edit a post can set
- *    its featured image. Any other is allowed for administrators (`manage_options`; on a network only
- *    network administrators, `manage_network_options`), who generate plugin data such as `_price`,
- *    and for users WordPress itself lets write that key on that object.
+ * @since 0.11.1
+ *
+ * @param string $key Meta key.
+ *
+ * @return string Lowercase printable ASCII.
+ */
+function normalize_meta_key( string $key ): string {
+	$full_width = [ "\xE3\x80\x80" => ' ' ];
+
+	// U+FF01 to U+FF5E are the full-width forms of the printable ASCII characters, in the same order.
+	for ( $i = 1; $i <= 94; $i++ ) {
+		$full_width[ "\xEF" . chr( 0xBC + ( $i >> 6 ) ) . chr( 0x80 + ( $i & 0x3F ) ) ] = chr( 0x20 + $i );
+	}
+
+	$key = remove_accents( strtr( $key, $full_width ) );
+
+	// What is left outside printable ASCII (control and zero-width characters, combining marks) weighs nothing in most collations.
+	return strtolower( trim( (string) preg_replace( '/[^\x20-\x7E]/', '', $key ) ) );
+}
+
+/**
+ * Lists the plain forms of every key a meta write would land on.
+ *
+ * That is the key itself and, for a key with characters normalize_meta_key() may not know, the keys the
+ * object already has that the database compares as equal: `update_metadata()` updates those rows.
  *
  * @since 0.11.1
  *
@@ -34,49 +48,260 @@ namespace FakerPress;
  * @param string $object_type Meta object type: post, user, term or comment.
  * @param int    $object_id   ID of the object the meta is for, 0 when it does not exist yet.
  *
+ * @return string[] Normalized keys.
+ */
+function get_meta_key_targets( string $key, string $object_type, int $object_id ): array {
+	global $wpdb;
+
+	$stored = [];
+	$table  = _get_meta_table( $object_type );
+
+	if ( $table && $object_id > 0 && preg_match( '/[^\x20-\x7E]/', $key ) ) {
+		$column = sanitize_key( $object_type . '_id' );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Asks the database which stored keys it treats as this key; table and column names come from WordPress.
+		$stored = (array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT meta_key FROM {$table} WHERE {$column} = %d AND meta_key = %s", $object_id, $key ) );
+	}
+
+	return array_unique( array_map( __NAMESPACE__ . '\normalize_meta_key', array_merge( [ $key ], $stored ) ) );
+}
+
+/**
+ * Whether a file path recorded on an attachment stays inside the uploads folder.
+ *
+ * WordPress reads these paths as relative to the uploads folder and deletes the files they name with the
+ * attachment. Absolute paths, `..`, stream wrappers and folders that are links to somewhere else are out.
+ *
+ * @since 0.11.1
+ *
+ * @param mixed $path Path relative to the uploads folder.
+ *
  * @return bool
  */
-function is_meta_key_allowed( string $key, string $object_type = 'post', int $object_id = 0 ): bool {
-	if ( strlen( $key ) > 255 || str_contains( $key, '\\' ) || ! preg_match( '/^[\x21-\x7E]([\x20-\x7E]*[\x21-\x7E])?$/D', $key ) ) {
+function is_path_inside_uploads( mixed $path ): bool {
+	if ( ! is_string( $path ) ) {
 		return false;
 	}
 
-	$lowercase = strtolower( $key );
+	// No file recorded.
+	if ( $path === '' ) {
+		return true;
+	}
 
-	if ( preg_match( '/^_wp_|^_oembed_|^_(edit_lock|edit_last|encloseme|pingme|trackbackme)$/D', $lowercase ) ) {
+	$path = wp_normalize_path( $path );
+
+	if ( preg_match( '#[\x00-\x1F:]|^/|(^|/)\.\.(/|$)#', $path ) ) {
 		return false;
 	}
 
-	// Every site of a network keeps its roles in `{prefix}capabilities`, so any key ending like one is refused.
-	if ( $object_type === 'user' && preg_match( '/(capabilities|user_level|user-settings|user-settings-time|persisted_preferences)$|^(session_tokens|_application_passwords|_new_email)$/D', $lowercase ) ) {
-		return false;
+	$uploads = realpath( wp_get_upload_dir()['basedir'] );
+
+	// No uploads folder yet, so no folder inside it can be a link.
+	if ( $uploads === false ) {
+		return true;
 	}
 
-	$user_keys = [ 'nickname', 'first_name', 'last_name', 'description', 'rich_editing', 'syntax_highlighting', 'comment_shortcuts', 'admin_color', 'use_ssl', 'show_admin_bar_front', 'locale', 'primary_blog', 'source_domain', 'default_password_nag', 'dismissed_wp_pointers' ];
+	$folder = dirname( path_join( $uploads, $path ) );
 
-	if ( $object_type === 'user' && in_array( $lowercase, $user_keys, true ) ) {
-		return false;
+	// The deepest folder that exists decides where the path really leads.
+	while ( ! file_exists( $folder ) && dirname( $folder ) !== $folder ) {
+		$folder = dirname( $folder );
 	}
 
-	$allowed = true;
+	return str_starts_with( trailingslashit( wp_normalize_path( (string) realpath( $folder ) ) ), trailingslashit( wp_normalize_path( $uploads ) ) );
+}
 
-	if ( is_protected_meta( $key, $object_type ) ) {
-		$allowed = ( $object_type === 'post' && $key === '_thumbnail_id' )
-			|| current_user_can( is_multisite() ? 'manage_network_options' : 'manage_options' )
-			|| ( $object_id > 0 && current_user_can( "edit_{$object_type}_meta", $object_id, $key ) );
+/**
+ * Explains why a value may not be saved under one of the keys that name an attachment's files.
+ *
+ * On any post the paths have to stay inside the uploads folder. On an attachment they also have to be
+ * the ones it already has: WordPress deletes every file an attachment names, and a file inside the uploads
+ * folder can be someone else's upload.
+ *
+ * @since 0.11.1
+ *
+ * @param string $key     Normalized meta key.
+ * @param mixed  $value   Value about to be saved.
+ * @param int    $post_id ID of the post the meta is for.
+ *
+ * @return string The reason, empty when the value is fine or the key is not one of them.
+ */
+function get_attachment_file_meta_refusal( string $key, mixed $value, int $post_id = 0 ): string {
+	$paths = [];
+	$names = [];
+
+	if ( $key === '_wp_attached_file' ) {
+		$paths[] = $value;
+	}
+
+	if ( $key === '_wp_attachment_metadata' && is_array( $value ) ) {
+		$paths = array_key_exists( 'file', $value ) ? [ $value['file'] ] : [];
+		$names = array_column( array_filter( (array) ( $value['sizes'] ?? [] ), 'is_array' ), 'file' );
+
+		if ( array_key_exists( 'original_image', $value ) ) {
+			$names[] = $value['original_image'];
+		}
+	}
+
+	if ( $key === '_wp_attachment_backup_sizes' && is_array( $value ) ) {
+		$names = array_column( array_filter( $value, 'is_array' ), 'file' );
+	}
+
+	foreach ( $paths as $path ) {
+		if ( ! is_path_inside_uploads( $path ) ) {
+			return __( 'its file path leaves the uploads folder', 'fakerpress' );
+		}
+	}
+
+	// The other sizes are file names WordPress looks for next to the main file.
+	foreach ( $names as $name ) {
+		if ( ! is_string( $name ) || $name !== wp_basename( wp_normalize_path( $name ) ) || ! is_path_inside_uploads( $name ) ) {
+			return __( 'one of its file names is a path', 'fakerpress' );
+		}
+	}
+
+	if ( ( ! $paths && ! $names ) || get_post_type( $post_id ) !== 'attachment' ) {
+		return '';
+	}
+
+	$file      = get_post_meta( $post_id, '_wp_attached_file', true );
+	$metadata  = (array) get_post_meta( $post_id, '_wp_attachment_metadata', true );
+	$own_paths = [ '', $file, $metadata['file'] ?? '' ];
+	$own_names = array_merge(
+		[ '', is_string( $file ) ? wp_basename( $file ) : '', $metadata['original_image'] ?? '' ],
+		array_column( array_filter( (array) ( $metadata['sizes'] ?? [] ), 'is_array' ), 'file' ),
+		array_column( array_filter( (array) get_post_meta( $post_id, '_wp_attachment_backup_sizes', true ), 'is_array' ), 'file' )
+	);
+
+	if ( array_diff( $paths, $own_paths ) || array_diff( $names, $own_names ) ) {
+		return __( 'an attachment only keeps the records of its own files', 'fakerpress' );
+	}
+
+	return '';
+}
+
+/**
+ * Explains why a value may not be saved under one of the user meta keys that grant access.
+ *
+ * Roles follow the rule of the generator's own `roles` field: only roles the current user may give.
+ * Sessions and application passwords need the capability WordPress asks for to manage them for that user.
+ *
+ * @since 0.11.1
+ *
+ * @param string $key     Normalized meta key.
+ * @param mixed  $value   Value about to be saved.
+ * @param int    $user_id ID of the user the meta is for.
+ *
+ * @return string The reason, empty when the value is fine or the key is not one of them.
+ */
+function get_user_access_meta_refusal( string $key, mixed $value, int $user_id ): string {
+	global $wpdb;
+
+	if ( in_array( $key, [ 'session_tokens', '_application_passwords' ], true ) ) {
+		return current_user_can( 'edit_user', $user_id ) ? '' : __( 'you cannot manage the sessions and application passwords of this user', 'fakerpress' );
+	}
+
+	if ( ! preg_match( '/^(.*)(capabilities|user_level)$/D', $key, $matches ) ) {
+		return '';
+	}
+
+	// Only an array gives roles and only a number gives a level; WordPress ignores any other value here.
+	if ( $matches[2] === 'capabilities' ? ! is_array( $value ) : ! is_numeric( $value ) ) {
+		return '';
+	}
+
+	// Each site of a network keeps its roles under its own prefix.
+	if ( is_multisite() && $matches[1] !== strtolower( $wpdb->get_blog_prefix() ) ) {
+		return current_user_can( 'manage_network_users' ) ? '' : __( 'it sets roles on another site of the network', 'fakerpress' );
+	}
+
+	if ( ! function_exists( 'get_editable_roles' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+	}
+
+	$roles = get_editable_roles();
+
+	if ( $matches[2] === 'capabilities' ) {
+		return array_diff_key( $value, $roles ) ? __( 'it gives a role or capability you cannot give', 'fakerpress' ) : '';
+	}
+
+	// A role has the levels up to its own as `level_N` capabilities.
+	$granted = array_merge( ...array_values( array_map( static fn( $role ) => array_filter( (array) ( $role['capabilities'] ?? [] ) ), $roles ) ) );
+
+	return (int) $value > 0 && empty( $granted[ 'level_' . (int) $value ] ) ? __( 'it gives a user level you cannot give', 'fakerpress' ) : '';
+}
+
+/**
+ * Checks a meta value right before a generator saves it, and returns the value to save.
+ *
+ * Every key may be written. Three kinds of keys get their value checked, whatever spelling the database
+ * would match to them (see get_meta_key_targets()):
+ *
+ * 1. Attachment files on posts (`_wp_attached_file`, `_wp_attachment_metadata`,
+ *    `_wp_attachment_backup_sizes`): every path has to stay inside the uploads folder, and on an
+ *    attachment it has to be one of the files that attachment already has.
+ * 2. Access on users (`{prefix}capabilities`, `{prefix}user_level`, `session_tokens`,
+ *    `_application_passwords`): only what the current user could give through WordPress itself.
+ * 3. HTML (`_oembed_*` on posts, `description`, `first_name`, `last_name` and `nickname` on users, and
+ *    any key filled by the `html` meta type): users without `unfiltered_html` get `wp_kses_post()`.
+ *
+ * @since 0.11.1
+ *
+ * @param string $key         Meta key.
+ * @param mixed  $value       Generated value.
+ * @param string $object_type Meta object type: post, user, term or comment.
+ * @param int    $object_id   ID of the object the meta is for.
+ * @param string $meta_type   Meta type that generated the value.
+ *
+ * @throws Meta_Value_Refused When the value may not be saved; the message says why.
+ *
+ * @return mixed The value to save.
+ */
+function guard_meta_value( string $key, mixed $value, string $object_type = 'post', int $object_id = 0, string $meta_type = '' ): mixed {
+	$targets = get_meta_key_targets( $key, $object_type, $object_id );
+	$reason  = '';
+
+	foreach ( $targets as $target ) {
+		if ( $reason === '' && $object_type === 'post' ) {
+			$reason = get_attachment_file_meta_refusal( $target, $value, $object_id );
+		}
+
+		if ( $reason === '' && $object_type === 'user' ) {
+			$reason = get_user_access_meta_refusal( $target, $value, $object_id );
+		}
 	}
 
 	/**
-	 * Filters whether a generator meta rule may write a meta key.
+	 * Filters whether a generator may save a value under a meta key.
 	 *
-	 * Runs only for keys that passed the character rules and are not managed by WordPress itself.
+	 * Every key is allowed unless one of the value checks of guard_meta_value() refused the value. Returning
+	 * false refuses more. Returning true for a refused value saves it as generated: a file an attachment
+	 * names, anywhere on the server, gets deleted with that attachment, and a role, session or application password gives
+	 * the generated user access the current user could not give. Only do that for users you trust with both.
 	 *
 	 * @since 0.11.1
 	 *
-	 * @param bool   $allowed     Whether the key may be written.
+	 * @param bool   $allowed     Whether the value may be saved, false when a value check refused it.
 	 * @param string $key         Meta key.
 	 * @param string $object_type Meta object type: post, user, term or comment.
-	 * @param int    $object_id   ID of the object the meta is for, 0 when it does not exist yet.
+	 * @param int    $object_id   ID of the object the meta is for.
+	 * @param mixed  $value       Value about to be saved.
 	 */
-	return (bool) apply_filters( 'fakerpress.module.meta.is_key_allowed', $allowed, $key, $object_type, $object_id );
+	if ( ! apply_filters( 'fakerpress.module.meta.is_key_allowed', $reason === '', $key, $object_type, $object_id, $value ) ) {
+		throw new Meta_Value_Refused( $reason !== '' ? $reason : __( 'a filter on this site refuses it', 'fakerpress' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Escaped where it is printed.
+	}
+
+	$html_keys = $object_type === 'user' ? '/^(description|first_name|last_name|nickname)$/D' : '/^_oembed_/';
+	$is_html   = $meta_type === 'html' || ( in_array( $object_type, [ 'post', 'user' ], true ) && preg_grep( $html_keys, $targets ) );
+
+	if ( ! $is_html || current_user_can( 'unfiltered_html' ) ) {
+		return $value;
+	}
+
+	return map_deep(
+		$value,
+		static function ( $item ) {
+			return is_string( $item ) ? wp_kses_post( $item ) : $item;
+		}
+	);
 }

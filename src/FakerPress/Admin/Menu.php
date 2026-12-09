@@ -203,6 +203,14 @@ class Menu {
 			$this->update( $menu->slug, $update );
 		}
 
+		// The first submenu item WordPress creates is the Settings page, which a user who only generates cannot open.
+		$settings = make( View_Factory::class )->get( View\Settings_View::get_slug() );
+		if ( $settings && ! current_user_can( $settings->get_capability_required() ) ) {
+			remove_submenu_page( Plugin::$slug, Plugin::$slug );
+
+			return;
+		}
+
 		// Change the Default Submenu for FakerPress menus.
 		if ( ! empty( $GLOBALS['submenu'][ Plugin::$slug ] ) ) {
 			$GLOBALS['submenu'][ Plugin::$slug ][0][0] = esc_attr__( 'Settings', 'fakerpress' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Relabels the auto-created first submenu item, which WordPress only exposes through this global.

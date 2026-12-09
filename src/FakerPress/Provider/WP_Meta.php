@@ -12,6 +12,7 @@ use FakerPress\ThirdParty\Faker\Provider\Base;
 use FakerPress\ThirdParty\Faker\Provider\en_US\Address as English_Address;
 use FakerPress;
 use FakerPress\Utils;
+use function FakerPress\get_generate_capability;
 use function FakerPress\make;
 
 /**
@@ -233,9 +234,9 @@ class WP_Meta extends Base {
 	 * Attachment queries without a `post_status` look at every status, since attachments are `inherit`.
 	 *
 	 * The query runs as written, private posts and meta conditions included, and its result is shown to
-	 * whoever generates. So it only runs for administrators (`manage_options`), who can read all of that.
+	 * whoever generates. So it only runs for users with the capability get_generate_capability() returns.
 	 *
-	 * @since 0.11.1 Returns null for users without `manage_options`.
+	 * @since 0.11.1 Returns null for users without the generate capability.
 	 *
 	 * @param array|string $query  WP_Query arguments, as an array or a query string.
 	 * @param int          $weight Percentage of calls that return a value.
@@ -243,7 +244,7 @@ class WP_Meta extends Base {
 	 * @return int|null The post ID, or null when nothing matched or the user may not run the query.
 	 */
 	public function meta_type_wp_query( $query, $weight = 50 ) {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( get_generate_capability() ) ) {
 			return null;
 		}
 
@@ -664,20 +665,15 @@ class WP_Meta extends Base {
 	/**
 	 * Returns a fixed value, or the default for the calls the weight leaves out.
 	 *
-	 * Only plain values are returned: text, numbers and booleans. Structured data in a meta value is for the
-	 * code that owns the key to build, so an array or an object counts as no value.
-	 *
-	 * @since 0.11.1 Arrays and objects are no longer returned.
+	 * The value is returned as given, arrays included, so a rule can fill structured meta.
 	 *
 	 * @param int   $weight  Percentage of calls that return `$value`.
 	 * @param mixed $value   Value to return.
 	 * @param mixed $default Value returned otherwise.
 	 *
-	 * @return string|int|float|bool|null `$value` or `$default`.
+	 * @return mixed `$value` or `$default`.
 	 */
 	public function meta_type_raw( $weight = 100, $value = null, $default = null ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.defaultFound -- Public API, renaming the parameter breaks callers that pass it as a named argument.
-		$picked = (int) $weight >= $this->generator->numberBetween( 0, 100 ) ? $value : $default;
-
-		return is_scalar( $picked ) ? $picked : null;
+		return (int) $weight >= $this->generator->numberBetween( 0, 100 ) ? $value : $default;
 	}
 }

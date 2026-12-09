@@ -14,8 +14,40 @@ describe( 'SettingsPage', () => {
 			ajaxNonces: {},
 			data: {
 				erase_phrase: 'Let it Go!',
+				generate_capability: 'publish_posts',
+				generate_capability_effective: 'publish_posts',
+				generate_capabilities: [
+					{ value: 'manage_options', label: 'Administrators' },
+					{
+						value: 'publish_posts',
+						label: 'Authors, Editors and Administrators',
+					},
+				],
 			},
 		};
+	} );
+
+	it( 'shows the saved generate capability, with nothing to save yet', () => {
+		render( <SettingsPage /> );
+
+		expect(
+			screen.getByRole( 'combobox', { name: /Who can generate/i } )
+		).toHaveTextContent(
+			'Authors, Editors and Administrators (publish_posts)'
+		);
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeDisabled();
+	} );
+
+	it( 'says when code on the site overrides the setting', () => {
+		(
+			window as any
+		 ).fakerpressPageConfig.data.generate_capability_effective =
+			'manage_options';
+		render( <SettingsPage /> );
+
+		expect(
+			screen.getByText( /currently requires the "manage_options"/ )
+		).toBeInTheDocument();
 	} );
 
 	it( 'renders erase phrase input', () => {
