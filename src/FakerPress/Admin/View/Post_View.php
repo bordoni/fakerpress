@@ -88,7 +88,7 @@ class Post_View extends Abstract_View {
 		$default_taxonomy = apply_filters( 'fakerpress.posts.default_taxonomy', $default_taxonomy );
 
 		return [
-			'post_types'       => array_map(
+			'post_types'          => array_map(
 				static function ( $pt ) {
 					$default_meta = post_type_supports( $pt->name, 'thumbnail' )
 						? [
@@ -122,7 +122,7 @@ class Post_View extends Abstract_View {
 				},
 				$post_types
 			),
-			'taxonomies'       => array_map(
+			'taxonomies'          => array_map(
 				static function ( $tax ) {
 					return [
 						'name'  => $tax->name,
@@ -131,9 +131,9 @@ class Post_View extends Abstract_View {
 				},
 				$taxonomies 
 			),
-			'comment_statuses' => [ 'open', 'closed' ],
-			'html_tags'        => [ 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'div', 'p', 'blockquote', 'a', 'img' ],
-			'image_providers'  => [
+			'comment_statuses'    => [ 'open', 'closed' ],
+			'html_tags'           => [ 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'div', 'p', 'blockquote', 'a', 'img' ],
+			'image_providers'     => [
 				[
 					'value' => Placeholder::ID,
 					'label' => 'Placehold.co',
@@ -143,8 +143,29 @@ class Post_View extends Abstract_View {
 					'label' => 'Lorem Picsum',
 				],
 			],
-			'default_taxonomy' => $default_taxonomy,
+			'default_taxonomy'    => $default_taxonomy,
+			'has_openai_key'      => $this->has_openai_key(),
+			// The key is site-wide: only users who can manage the site may spend it.
+			'can_use_openai'      => current_user_can( 'manage_options' ) && $this->has_openai_key(),
+			// Settings has the same capability requirement, otherwise users get a link they cannot open.
+			'can_manage_openai'   => current_user_can( 'manage_options' ),
+			'openai_settings_url' => Plugin::admin_url( [ 'view' => Settings_View::get_slug() ] ),
 		];
+	}
+
+	/**
+	 * Whether the site has an OpenAI API key saved.
+	 *
+	 * Only this boolean reaches the browser, never the key.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return bool
+	 */
+	private function has_openai_key(): bool {
+		$api_key = Plugin::get( [ 'openai', 'api_key' ], '' );
+
+		return is_string( $api_key ) && '' !== trim( $api_key );
 	}
 
 	/**
@@ -161,6 +182,26 @@ class Post_View extends Abstract_View {
 	}
 
 	/**
+	 * Reads the module request from the form, dropping the settings the current user may not use.
+	 *
+	 * The AI switch spends the site's key, so the deprecated form only offers it to users who can
+	 * manage the site, matching the REST endpoint.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return array The request the Post module reads.
+	 */
+	protected function get_module_request(): array {
+		$request = (array) get_request_var( Plugin::$slug, [] );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			unset( $request['use_ai'] );
+		}
+
+		return $request;
+	}
+
+	/**
 	 * @inheritDoc
 	 * @deprecated 0.11.0 Use the REST API endpoint /fakerpress/v1/posts/generate instead.
 	 */
@@ -173,7 +214,7 @@ class Post_View extends Abstract_View {
 		_deprecated_function( __METHOD__, '0.11.0', 'the REST API endpoint /fakerpress/v1/posts/generate' );
 
 		// After this point we are safe to say that we have a good POST request.
-		$results = make( Post::class )->parse_request( $this->get_request_qty(), get_request_var( Plugin::$slug, [] ) );
+		$results = make( Post::class )->parse_request( $this->get_request_qty(), $this->get_module_request() );
 
 		if ( is_wp_error( $results ) ) {
 			return Admin::add_message( $results->get_error_message(), 'error' );

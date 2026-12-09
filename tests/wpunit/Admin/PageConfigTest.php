@@ -83,6 +83,23 @@ class PageConfigTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify that the posts page data exposes the OpenAI flags, not the key.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_include_openai_flags_in_posts_page_data(): void {
+		$view = make( Post_View::class );
+		$data = $this->invoke_get_page_data( $view );
+
+		$this->assertFalse( $data['has_openai_key'] );
+		$this->assertFalse( $data['can_use_openai'] );
+		$this->assertFalse( $data['can_manage_openai'] );
+		$this->assertStringContainsString( 'view=settings', $data['openai_settings_url'] );
+	}
+
+	/**
 	 * Verify that Settings_View page data includes erase_phrase.
 	 *
 	 * @test

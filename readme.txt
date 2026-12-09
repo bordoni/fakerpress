@@ -151,7 +151,7 @@ FakerPress pulls from a handful of sources, primarily leveraging data from the P
 
 = Does FakerPress use AI to generate faked data? =
 
-No, though there are plans to add as an optional feature in the future.
+By default, no: every generator uses the Faker library. The Posts page has an optional **Use AI** switch that writes each post title and body with the OpenAI API instead. It needs your own OpenAI API key, saved under FakerPress > Settings, and OpenAI bills your account for every post. The key stays on your site and is never sent back to the browser. Everything else still uses Faker, and the switch is off unless you turn it on.
 
 = How can I remove FakerPress-generated content? =
 
@@ -175,6 +175,7 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 * Feature - A Locale field on every generation form and a `locale` REST parameter generate names, addresses, companies and phone numbers in one of ten languages. Props @faisalahammad [[#232](https://github.com/bordoni/fakerpress/pull/232)]
 * Feature - New FakerPress > Scramble page replaces the names, emails and author slugs of existing users with realistic fake ones, so a copy of a site can be demoed without exposing them. Logins, passwords, the account running it and users FakerPress generated are left alone, and no email goes to the old addresses. Props @faisalahammad [[#231](https://github.com/bordoni/fakerpress/pull/231)]
+* Feature - The Posts generator can write titles and content with the OpenAI API when you add a key on the Settings page and turn on Use AI. One API call per post, billed to your OpenAI account, with a cap of 20 per batch. The key is stored on your site and never sent to the browser, and any post OpenAI does not answer falls back to lorem text. [[#169](https://github.com/bordoni/fakerpress/issues/169)]
 * Security - The legacy generate forms require the same capabilities as the REST API, such as `create_users` to generate users. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - A FakerPress admin URL with an unknown view shows a 404 page instead of a critical error. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - Generated comment author emails and URLs keep their last character. [[#275](https://github.com/bordoni/fakerpress/pull/275)]

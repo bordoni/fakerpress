@@ -101,4 +101,44 @@ class WP_PostTest extends \Codeception\TestCase\WPTestCase {
 			}
 		}
 	}
+
+	/**
+	 * The title written by the AI source wins over lorem text.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_use_the_ai_title_when_one_is_given(): void {
+		$faker = $this->make_generator();
+
+		$this->assertSame( 'From OpenAI', $faker->post_title( 5, [ 'ai' => [ 'title' => 'From OpenAI' ] ] ) );
+	}
+
+	/**
+	 * The body written by the AI source wins over lorem text.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_use_the_ai_content_when_one_is_given(): void {
+		$faker = $this->make_generator();
+
+		$this->assertSame( 'AI body.', $faker->post_content( false, [ 'ai' => [ 'content' => 'AI body.' ] ] ) );
+	}
+
+	/**
+	 * An empty AI value falls back to lorem instead of saving an empty title.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_fall_back_to_lorem_for_empty_ai_values(): void {
+		$faker = $this->make_generator();
+
+		$this->assertNotSame( '', $faker->post_title( 5, [ 'ai' => [ 'title' => '' ] ] ) );
+		$this->assertNotSame( '', $faker->post_content( false, [ 'ai' => [ 'content' => '' ] ] ) );
+	}
 }

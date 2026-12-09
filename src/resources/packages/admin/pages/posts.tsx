@@ -23,6 +23,8 @@ import { GenerateButton } from '../components/form/generate-button';
 import { LocaleField } from '../components/form/locale-field';
 import { Switch } from '../components/ui/switch';
 import { Label } from '../components/ui/label';
+import { Input } from '../components/ui/input';
+import { Textarea } from '../components/ui/textarea';
 import type { MetaRule, TaxonomyRule } from '../lib/types';
 
 interface PostsFormData {
@@ -33,6 +35,9 @@ interface PostsFormData {
 	parents: number[];
 	comment_status: string[];
 	authors: number[];
+	use_ai: boolean;
+	ai_prompt: string;
+	ai_model: string;
 	use_html: boolean;
 	content_size: { min: number | undefined; max: number | undefined };
 	html_tags: string[];
@@ -74,8 +79,66 @@ function mergeDefaultMeta(
 	return additions.length > 0 ? [ ...current, ...additions ] : current;
 }
 
+/**
+ * Explain why the AI switch is unavailable, and link to Settings when the user can open it.
+ *
+ * @param props             Hint data.
+ * @param props.hasKey      Whether the site has an API key saved.
+ * @param props.canManage   Whether the current user can manage the site.
+ * @param props.settingsUrl URL of the Settings page.
+ */
+function OpenAiHint( props: {
+	hasKey: boolean;
+	canManage: boolean;
+	settingsUrl: string;
+} ) {
+	const { hasKey, canManage, settingsUrl } = props;
+	if ( hasKey ) {
+		return (
+			<p className="fp:text-sm fp:text-muted-foreground">
+				{ __(
+					'Only users who can manage the site can generate posts with AI.',
+					'fakerpress'
+				) }
+			</p>
+		);
+	}
+
+	if ( ! canManage ) {
+		return (
+			<p className="fp:text-sm fp:text-muted-foreground">
+				{ __(
+					'Ask a site administrator to configure OpenAI in Settings.',
+					'fakerpress'
+				) }
+			</p>
+		);
+	}
+
+	return (
+		<p className="fp:text-sm fp:text-muted-foreground">
+			{ __(
+				'Add an OpenAI API key in Settings to generate posts with AI.',
+				'fakerpress'
+			) }{ ' ' }
+			{ settingsUrl && (
+				<a
+					href={ settingsUrl }
+					className="fp:text-primary fp:underline"
+				>
+					{ __( 'Open Settings', 'fakerpress' ) }
+				</a>
+			) }
+		</p>
+	);
+}
+
 export default function PostsPage() {
 	const { data, ajaxNonces } = usePageConfig();
+	const hasOpenAiKey = Boolean( data.has_openai_key );
+	const canUseOpenAi = Boolean( data.can_use_openai );
+	const canManageOpenAi = Boolean( data.can_manage_openai );
+	const openAiSettingsUrl = ( data.openai_settings_url as string ) || '';
 	const {
 		generate,
 		isGenerating,
@@ -203,6 +266,9 @@ export default function PostsPage() {
 				parents: [],
 				comment_status: [ 'open' ],
 				authors: [],
+				use_ai: false,
+				ai_prompt: '',
+				ai_model: 'gpt-4o-mini',
 				use_html: true,
 				content_size: { min: 1, max: 5 },
 				html_tags: defaultHtmlTags,
@@ -214,6 +280,7 @@ export default function PostsPage() {
 		} );
 
 	const useHtml = watch( 'use_html' );
+	const useAi = watch( 'use_ai' );
 	const selectedPostTypes = watch( 'post_type' );
 
 	// Append a post type's default meta rules when it is newly selected.
@@ -405,6 +472,104 @@ export default function PostsPage() {
 				/>
 
 				<Controller
+					name="use_ai"
+					control={ control }
+					render={ ( { field } ) => (
+						<FormField
+							label={ __( 'Use AI', 'fakerpress' ) }
+							description={ __(
+								'Write each post title and body with the OpenAI API. This is slower and billed per post, and posts beyond the per-batch limit fall back to lorem text.',
+								'fakerpress'
+							) }
+						>
+							{ canUseOpenAi ? (
+								<div className="fp:flex fp:items-center fp:gap-2">
+									<Switch
+										id="use_ai"
+										checked={ field.value }
+										onCheckedChange={ field.onChange }
+									/>
+									<Label
+										htmlFor="use_ai"
+										className="fp:text-sm"
+									>
+										{ __(
+											'Generate titles and content with OpenAI',
+											'fakerpress'
+										) }
+									</Label>
+								</div>
+							) : (
+								<OpenAiHint
+									hasKey={ hasOpenAiKey }
+									canManage={ canManageOpenAi }
+									settingsUrl={ openAiSettingsUrl }
+								/>
+							) }
+						</FormField>
+					) }
+				/>
+
+				{ useAi && canUseOpenAi && (
+					<>
+						<Controller
+							name="ai_prompt"
+							control={ control }
+							render={ ( { field } ) => (
+								<FormField
+									label={ __( 'AI Prompt', 'fakerpress' ) }
+									htmlFor="ai_prompt"
+									description={ __(
+										'Topic or instructions for the posts. Leave empty to let the model pick a topic.',
+										'fakerpress'
+									) }
+								>
+									<Textarea
+										id="ai_prompt"
+										rows={ 3 }
+										maxLength={ 500 }
+										value={ field.value }
+										onChange={ field.onChange }
+										placeholder={ __(
+											'Write about keeping a small garden on a balcony.',
+											'fakerpress'
+										) }
+									/>
+								</FormField>
+							) }
+						/>
+
+						<Controller
+							name="ai_model"
+							control={ control }
+							render={ ( { field } ) => (
+								<FormField
+									label={ __( 'AI Model', 'fakerpress' ) }
+									htmlFor="ai_model"
+									description={ __(
+										'OpenAI model name. gpt-4o-mini keeps the cost down.',
+										'fakerpress'
+									) }
+								>
+									<Input
+										id="ai_model"
+										value={ field.value }
+										onChange={ field.onChange }
+										maxLength={ 64 }
+										pattern="[A-Za-z0-9._:-]{1,64}"
+										title={ __(
+											'Letters, numbers, dots, underscores, colons and dashes only.',
+											'fakerpress'
+										) }
+										placeholder="gpt-4o-mini"
+									/>
+								</FormField>
+							) }
+						/>
+					</>
+				) }
+
+				<Controller
 					name="use_html"
 					control={ control }
 					render={ ( { field } ) => (
@@ -461,7 +626,7 @@ export default function PostsPage() {
 					) }
 				/>
 
-				{ useHtml && (
+				{ useHtml && ! ( useAi && canUseOpenAi ) && (
 					<Controller
 						name="html_tags"
 						control={ control }
@@ -488,7 +653,7 @@ export default function PostsPage() {
 					/>
 				) }
 
-				{ useHtml && (
+				{ useHtml && ! ( useAi && canUseOpenAi ) && (
 					<Controller
 						name="image_providers"
 						control={ control }

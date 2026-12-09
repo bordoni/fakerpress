@@ -34,13 +34,19 @@ class WP_Post extends Base {
 	];
 
 	/**
-	 * Generates a title: a random sentence without its final full stop.
+	 * Generates a title: the title from the AI source when there is one, otherwise a random sentence
+	 * without its final full stop.
 	 *
-	 * @param int $qty_words Approximate number of words.
+	 * @param int   $qty_words Approximate number of words.
+	 * @param array $args      Optional `ai` entry with a `title` written by the OpenAI source.
 	 *
 	 * @return string The title.
 	 */
-	public function post_title( $qty_words = 5 ) {
+	public function post_title( $qty_words = 5, $args = [] ) {
+		if ( ! empty( $args['ai']['title'] ) ) {
+			return (string) $args['ai']['title'];
+		}
+
 		$title = $this->generator->sentence( $qty_words );
 		$title = substr( $title, 0, strlen( $title ) - 1 );
 
@@ -134,10 +140,10 @@ class WP_Post extends Base {
 	}
 
 	/**
-	 * Generates the post content.
+	 * Generates the post content: the body from the AI source when there is one, otherwise lorem text.
 	 *
 	 * @param bool  $html Whether to build HTML elements (true) or plain paragraphs.
-	 * @param array $args Arguments for HTML::html_elements(); `qty` (default [ 5, 15 ]) also sets the paragraph count for plain text.
+	 * @param array $args Arguments for HTML::html_elements(); `qty` (default [ 5, 15 ]) also sets the paragraph count for plain text. An optional `ai` entry carries a `content` body written by the OpenAI source.
 	 *
 	 * @return string The content.
 	 */
@@ -146,6 +152,10 @@ class WP_Post extends Base {
 			'qty' => [ 5, 15 ],
 		];
 		$args     = wp_parse_args( $args, $defaults );
+
+		if ( ! empty( $args['ai']['content'] ) ) {
+			return (string) $args['ai']['content'];
+		}
 
 		if ( true === $html ) {
 			$content = implode( "\n", $this->generator->html_elements( $args ) );

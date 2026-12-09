@@ -14,11 +14,13 @@ use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Traits\Handles_Batching;
 use FakerPress\Module\Factory;
 use FakerPress\Admin\View\Factory as View_Factory;
+use FakerPress\Utils\Openai;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
 
 use function FakerPress\make;
+use function FakerPress\is_truthy;
 
 /**
  * Class Posts
@@ -128,6 +130,15 @@ class Posts extends Abstract_Endpoint {
 					$permission_required
 				),
 				'insufficient_permissions',
+				403
+			);
+		}
+
+		// The key is stored site-wide, so only users who can manage the site may spend it.
+		if ( is_truthy( $params['use_ai'] ?? false ) && ! current_user_can( 'manage_options' ) ) {
+			return $this->error_response(
+				__( 'Your user needs the "manage_options" permission to generate posts with AI.', 'fakerpress' ),
+				'openai_insufficient_permissions',
 				403
 			);
 		}
@@ -280,6 +291,27 @@ class Posts extends Abstract_Endpoint {
 				'meta'           => [
 					'description' => __( 'Meta data to assign to generated posts.', 'fakerpress' ),
 					'type'        => 'object',
+				],
+			],
+			[
+				'use_ai'    => [
+					'description' => __( 'Write post titles and content with the OpenAI API. Requires an API key on the FakerPress Settings page and the manage_options capability.', 'fakerpress' ),
+					'type'        => 'boolean',
+					'default'     => false,
+				],
+				'ai_prompt' => [
+					'description'       => __( 'Topic or instructions for the generated posts. Leave empty to let the model pick a topic.', 'fakerpress' ),
+					'type'              => 'string',
+					'default'           => '',
+					'maxLength'         => 500,
+					'sanitize_callback' => 'sanitize_textarea_field',
+				],
+				'ai_model'  => [
+					'description'       => __( 'OpenAI model name, for example gpt-4o-mini.', 'fakerpress' ),
+					'type'              => 'string',
+					'default'           => Openai::DEFAULT_MODEL,
+					'pattern'           => sprintf( '^[A-Za-z0-9._:-]{1,%d}$', Openai::MAX_MODEL_LENGTH ),
+					'sanitize_callback' => 'sanitize_text_field',
 				],
 			],
 			$this->get_batching_args(),
