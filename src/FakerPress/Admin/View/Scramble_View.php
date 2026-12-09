@@ -24,6 +24,7 @@ defined( 'ABSPATH' ) || exit;
  * data, so a cloned site can be demoed without exposing real customer info.
  *
  * @since 0.11.0
+ * @since 0.11.1 Also clears the website, bio, sessions and pending email change, and scrambles the user's comments.
  *
  * @package FakerPress\Admin\View
  */
@@ -363,9 +364,10 @@ class Scramble_View extends Abstract_View {
 	}
 
 	/**
-	 * Replace one user's names, email and author slug with fake ones.
+	 * Replace one user's names, email and author slug with fake ones, and clear the other personal fields WordPress keeps.
 	 *
 	 * @since 0.11.0
+	 * @since 0.11.1 Clears the website, bio, sessions and pending email change, and scrambles the user's comments.
 	 *
 	 * @param int       $user_id The user to scramble.
 	 * @param Generator $faker   The Faker generator to draw names and emails from.
@@ -394,6 +396,8 @@ class Scramble_View extends Abstract_View {
 			'display_name'  => "$first $last",
 			'nickname'      => $login,
 			'user_nicename' => $nicename,
+			'user_url'      => '',
+			'description'   => '',
 			// user_login is left intact on purpose: changing it breaks logins
 			// and display_name is what shows publicly anyway.
 		];
@@ -428,6 +432,8 @@ class Scramble_View extends Abstract_View {
 			|| $stored->first_name !== $first
 			|| $stored->last_name !== $last
 			|| $stored->nickname !== $login
+			|| $stored->user_url !== ''
+			|| $stored->description !== ''
 			|| $stored->user_nicename === ''
 			|| $stored->user_nicename === $previous_slug
 			|| ! str_starts_with( $stored->user_nicename, $nicename )
@@ -435,10 +441,55 @@ class Scramble_View extends Abstract_View {
 			return 'failed';
 		}
 
+		// Sessions keep the IP address and browser of each login, and a pending email change keeps the address asked for.
+		\WP_Session_Tokens::get_instance( $user_id )->destroy_all();
+		delete_user_meta( $user_id, '_new_email' );
+
+		$this->scramble_comments( $user_id, $stored );
+
 		if ( ! update_user_meta( $user_id, static::SCRAMBLED_FLAG, 1 ) ) {
 			return 'failed';
 		}
 
 		return 'scrambled';
+	}
+
+	/**
+	 * Replace the name and email saved on a user's comments with the scrambled ones, and clear their website, IP address and browser.
+	 *
+	 * Comments keep a copy of those details from the day they were written. Only comments linked to the account
+	 * are changed: ones the same person wrote while logged out are not.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @param int      $user_id The scrambled user.
+	 * @param \WP_User $user    The user as stored after scrambling.
+	 *
+	 * @return void
+	 */
+	protected function scramble_comments( int $user_id, \WP_User $user ): void {
+		global $wpdb;
+
+		// Straight from the table: comment queries can be filtered, and would miss statuses and types.
+		$comment_ids = $wpdb->get_col( $wpdb->prepare( "SELECT comment_ID FROM {$wpdb->comments} WHERE user_id = %d", $user_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Every comment of the user, whatever its status or type.
+
+		if ( ! $comment_ids ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One write for all of the user's comments; wp_update_comment() refuses comments on deleted posts.
+		$wpdb->update(
+			$wpdb->comments,
+			[
+				'comment_author'       => $user->display_name,
+				'comment_author_email' => $user->user_email,
+				'comment_author_url'   => '',
+				'comment_author_IP'    => '',
+				'comment_agent'        => '',
+			],
+			[ 'user_id' => $user_id ]
+		);
+
+		clean_comment_cache( $comment_ids );
 	}
 }

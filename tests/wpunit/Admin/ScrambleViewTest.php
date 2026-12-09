@@ -114,6 +114,65 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * The other personal fields WordPress keeps about a user are cleared, and the user's comments are scrambled.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_clear_the_other_personal_fields_and_scramble_the_users_comments(): void {
+		$user_id = $this->create_real_user();
+		wp_update_user(
+			[
+				'ID'          => $user_id,
+				'user_url'    => 'https://real-person.test',
+				'description' => 'Born in Lisbon, works at Company.',
+			]
+		);
+		\WP_Session_Tokens::get_instance( $user_id )->create( time() + DAY_IN_SECONDS );
+		update_user_meta( $user_id, '_new_email', [ 'newemail' => 'new.real@company.test' ] );
+
+		$comment = [
+			'comment_author'       => 'Realfirst Reallast',
+			'comment_author_email' => 'real.person@example.org',
+			'comment_author_url'   => 'https://real-person.test',
+			'comment_author_IP'    => '203.0.113.7',
+			'comment_agent'        => 'RealBrowser/1.0',
+		];
+		$own     = static::factory()->comment->create( $comment + [ 'user_id' => $user_id ] );
+		$spam    = static::factory()->comment->create(
+			$comment + [
+				'user_id'          => $user_id,
+				'comment_approved' => 'spam',
+			]
+		);
+		$visitor = static::factory()->comment->create( $comment );
+
+		$this->assertNotEmpty( get_user_meta( $user_id, 'session_tokens', true ) );
+
+		$this->run_scramble();
+
+		$user = get_userdata( $user_id );
+
+		$this->assertSame( '', $user->user_url );
+		$this->assertSame( '', $user->description );
+		$this->assertSame( '', get_user_meta( $user_id, 'session_tokens', true ) );
+		$this->assertSame( '', get_user_meta( $user_id, '_new_email', true ) );
+
+		foreach ( [ $own, $spam ] as $comment_id ) {
+			$stored = get_comment( $comment_id );
+
+			$this->assertSame( $user->display_name, $stored->comment_author );
+			$this->assertSame( $user->user_email, $stored->comment_author_email );
+			$this->assertSame( '', $stored->comment_author_url );
+			$this->assertSame( '', $stored->comment_author_IP );
+			$this->assertSame( '', $stored->comment_agent );
+		}
+
+		$this->assertSame( '203.0.113.7', get_comment( $visitor )->comment_author_IP, 'Comments not linked to the account are left alone.' );
+	}
+
+	/**
 	 * The admin running the action is never scrambled.
 	 *
 	 * @test
