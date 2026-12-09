@@ -136,7 +136,7 @@ export default function SettingsPage() {
 								effectiveCapability
 						  )
 						: __(
-								'Users need this capability to open the generators and use the REST API, on top of what each generator asks for. Whoever can generate can write any meta on what they generate and look up any post with the wp_query meta type, so only pick roles you trust.',
+								'Users need this capability to open the generators and use the REST API, on top of what each generator asks for. Whoever can generate can write any meta on what they generate and look up the posts they can read with the wp_query meta type, so only pick roles you trust.',
 								'fakerpress'
 						  )
 				}

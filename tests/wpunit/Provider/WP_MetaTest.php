@@ -186,8 +186,33 @@ class WP_MetaTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertContains( $faker->meta_type_wp_query( 'post_status=any&s=Quarterplan', 100 ), [ $published, $own_draft, $own_post ] );
 		}
 
+		// Published is not enough for a revision or for a post type without public pages: those take the right to edit.
+		register_post_type( 'fp_internal', [ 'public' => false ] );
+
+		$revision = _wp_put_post_revision( $published );
+		$internal = static::factory()->post->create(
+			[
+				'post_author' => $admin_id,
+				'post_type'   => 'fp_internal',
+				'post_status' => 'publish',
+				'post_title'  => 'Quarterplan internal',
+			]
+		);
+		$by_id    = static function ( int $post_id ): string {
+			return 'p=' . $post_id . '&post_type=' . get_post_type( $post_id ) . '&post_status=any,inherit';
+		};
+
+		$this->assertNull( $faker->meta_type_wp_query( $by_id( $revision ), 100 ), 'revision' );
+		$this->assertNull( $faker->meta_type_wp_query( $by_id( $internal ), 100 ), 'internal post type' );
+		$this->assertNull( $faker->meta_type_wp_query( 'post_type=revision&post_status=inherit&s=Quarterplan', 100 ), 'revision by search' );
+
 		// An administrator picks every one of them, as before.
 		wp_set_current_user( $admin_id );
+
+		$this->assertSame( $revision, $faker->meta_type_wp_query( $by_id( $revision ), 100 ), 'revision' );
+		$this->assertSame( $internal, $faker->meta_type_wp_query( $by_id( $internal ), 100 ), 'internal post type' );
+
+		unregister_post_type( 'fp_internal' );
 
 		foreach ( [ $private, $draft, $pending, $published, $own_draft, $own_post ] as $post_id ) {
 			$this->assertSame( $post_id, $faker->meta_type_wp_query( $by_status( $post_id ), 100 ), get_the_title( $post_id ) );

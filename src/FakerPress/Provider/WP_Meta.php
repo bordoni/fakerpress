@@ -238,8 +238,8 @@ class WP_Meta extends Base {
 	 *
 	 * The query runs as written, with any post type, status and meta condition, and its result is shown to
 	 * whoever generates. So it only runs for users with the capability get_generate_capability() returns,
-	 * and only picks among the posts that user can read: a query cannot tell them which private posts or
-	 * other people's drafts match.
+	 * and only picks among the posts that user can read: a query cannot tell them which private posts,
+	 * other people's drafts, revisions or entries of post types without public pages match.
 	 *
 	 * @since 0.12.0 Returns null for users without the generate capability, and only picks posts the user can read.
 	 *
@@ -271,7 +271,14 @@ class WP_Meta extends Base {
 			array_filter(
 				(array) $query->posts,
 				static function ( $post_id ) {
-					return current_user_can( 'read_post', $post_id );
+					if ( ! current_user_can( 'read_post', $post_id ) ) {
+						return false;
+					}
+
+					// WordPress counts anything published as readable. A revision, or an entry of a post type with no public pages, is only read by whoever can edit it.
+					$post_type = get_post_type_object( (string) get_post_type( $post_id ) );
+
+					return ( $post_type && $post_type->public ) || current_user_can( 'edit_post', $post_id );
 				}
 			)
 		);
