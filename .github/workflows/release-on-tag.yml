@@ -13,6 +13,10 @@ on:
         required: true
         type: string
 
+# Read-only by default; a job that writes asks for it.
+permissions:
+  contents: read
+
 jobs:
   # Job to determine the previous tag
   find-previous-tag:
@@ -23,15 +27,17 @@ jobs:
       previous_tag: ${{ steps.get_previous_tag.outputs.previous_tag }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0 # Need full history for tags
+          persist-credentials: false
       
       - name: Get previous tag
         id: get_previous_tag
+        env:
+          # Current tag (either from actual tag or from input)
+          CURRENT_TAG: ${{ github.event.inputs.destination_tag || github.ref_name }}
         run: |
-          # Get current tag (either from actual tag or from input)
-          CURRENT_TAG="${{ github.event.inputs.destination_tag || github.ref_name }}"
           echo "Current tag: $CURRENT_TAG"
           
           # Get all tags sorted by version
@@ -61,7 +67,7 @@ jobs:
           fi
           
           # Set output
-          echo "previous_tag=$PREVIOUS_TAG" >> $GITHUB_OUTPUT
+          echo "previous_tag=$PREVIOUS_TAG" >> "$GITHUB_OUTPUT"
 
   # First job - build the ZIP file using the existing zip.yml workflow
   build:
@@ -80,7 +86,9 @@ jobs:
       source_tag: ${{ needs.find-previous-tag.outputs.previous_tag }}
       destination_tag: ${{ github.event.inputs.destination_tag || github.ref_name }}
       artifact_name: ${{ needs.build.outputs.zip_name }}
-    secrets: inherit
+    secrets:
+      SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+      SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
 
   # Last job - point trunk's Stable tag at the new tag, which is what makes WordPress.org offer it
   stable-tag:

@@ -22,18 +22,26 @@ on:
         description: "The name of the generated ZIP file"
         value: ${{ jobs.generate-zip.outputs.zip_name }}
 
+# Read-only by default; a job that writes asks for it.
+permissions:
+  contents: read
+
 jobs:
   generate-zip:
     runs-on: ubuntu-latest
     outputs:
       zip_name: ${{ env.ZIP_NAME }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ github.event_name == 'workflow_call' && inputs.ref || github.ref }}
+          # github.event_name is the caller's event in a called workflow, never 'workflow_call'.
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          no-cache: true
 
       - name: install pup
         run: composer -- pup
@@ -54,7 +62,7 @@ jobs:
 
       - name: debug version (production)
         if: ${{ inputs.production }}
-        run: echo "Production VERSION=${{ env.VERSION }}"
+        run: echo "Production VERSION=$VERSION"
 
       - name: get dev version
         if: ${{ !inputs.production }}
@@ -62,16 +70,16 @@ jobs:
 
       - name: debug version (dev)
         if: ${{ !inputs.production }}
-        run: echo "Development VERSION=${{ env.VERSION }}"
+        run: echo "Development VERSION=$VERSION"
 
       - name: get zip name
-        run: echo "ZIP_NAME=$(composer -- pup zip-name ${{ env.VERSION }})" >> $GITHUB_ENV
+        run: echo "ZIP_NAME=$(composer -- pup zip-name "$VERSION")" >> "$GITHUB_ENV"
 
       - name: debug zip name
-        run: echo "ZIP_NAME=${{ env.ZIP_NAME }}"
+        run: echo "ZIP_NAME=$ZIP_NAME"
 
       - name: pup package
-        run: composer -- pup package ${{ env.VERSION }}
+        run: composer -- pup package "$VERSION"
 
       - name: Debug directory structure after packaging
         run: |
@@ -87,7 +95,7 @@ jobs:
           ls -la
 
       - name: Upload plugin artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           include-hidden-files: true
           name: ${{ env.ZIP_NAME }}

@@ -13,12 +13,9 @@ on:
       destination_tag:
         description: 'The new SVN tag to create (e.g., 1.0.1)'
         required: true
-      zip_url:
-        description: 'Public URL to download the ZIP file with changes'
-        required: false
       artifact_name:
         description: 'Name of the artifact containing the ZIP file'
-        required: false
+        required: true
   workflow_call:
     inputs:
       source_tag:
@@ -29,59 +26,66 @@ on:
         description: 'The new SVN tag to create (e.g., 1.0.1)'
         required: true
         type: string
-      zip_url:
-        description: 'Public URL to download the ZIP file with changes'
-        required: false
-        type: string
       artifact_name:
         description: 'Name of the artifact containing the ZIP file'
-        required: false
+        required: true
         type: string
     secrets:
       SVN_USERNAME:
         required: true
       SVN_PASSWORD:
         required: true
-        
+
+# Read-only by default; this workflow writes to SVN, not to GitHub.
+permissions:
+  contents: read
+
 jobs:
   tag-and-release:
     name: Tag and Release
     runs-on: ubuntu-latest
     env:
       PLUGIN_SLUG: fakerpress
+      SOURCE_TAG: ${{ github.event.inputs.source_tag || inputs.source_tag }}
+      DESTINATION_TAG: ${{ github.event.inputs.destination_tag || inputs.destination_tag }}
+      ARTIFACT_NAME: ${{ github.event.inputs.artifact_name || inputs.artifact_name }}
     
     steps:
       - name: Validate Inputs
         run: |
-          # First check if both artifact_name and zip_url are empty
-          if [[ -z "${{ github.event.inputs.artifact_name || inputs.artifact_name }}" && -z "${{ github.event.inputs.zip_url || inputs.zip_url }}" ]]; then
-            echo "Error: Either artifact_name or zip_url must be provided"
+          if [[ -z "$ARTIFACT_NAME" ]]; then
+            echo "::error::artifact_name must be provided"
             exit 1
           fi
-          
+
+          # A tag becomes an SVN path and URL: one plain path segment only.
+          for tag in "$SOURCE_TAG" "$DESTINATION_TAG"; do
+            if [[ ! "$tag" =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]]; then
+              echo "::error::Invalid tag: '$tag'"
+              exit 1
+            fi
+          done
+
           # Write to GitHub step summary
           echo "## Input Validation Completed :white_check_mark:" >> $GITHUB_STEP_SUMMARY
           echo "| Parameter | Value |" >> $GITHUB_STEP_SUMMARY
           echo "| --- | --- |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Plugin** | ${{ env.PLUGIN_SLUG }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Source Tag** | ${{ github.event.inputs.source_tag || inputs.source_tag }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Destination Tag** | ${{ github.event.inputs.destination_tag || inputs.destination_tag }} |" >> $GITHUB_STEP_SUMMARY
-          if [[ -n "${{ github.event.inputs.artifact_name || inputs.artifact_name }}" ]]; then
-            echo "| **Source** | Artifact: ${{ github.event.inputs.artifact_name || inputs.artifact_name }} |" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "| **Source** | URL: ${{ github.event.inputs.zip_url || inputs.zip_url }} |" >> $GITHUB_STEP_SUMMARY
-          fi
+          echo "| **Plugin** | $PLUGIN_SLUG |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Source Tag** | $SOURCE_TAG |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Destination Tag** | $DESTINATION_TAG |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Source** | Artifact: $ARTIFACT_NAME |" >> $GITHUB_STEP_SUMMARY
       
       - name: Setup SVN
         run: |
           sudo apt-get update && sudo apt-get install -y subversion rsync tree
           
-          # Create a script file for SVN authentication instead of using a function
+          # Create a script file for SVN authentication instead of using a function.
+          # Single quotes on purpose: the credentials are read from the environment when it runs.
           echo '#!/bin/bash
-          svn "$@" --non-interactive --username "${{ secrets.SVN_USERNAME }}" --password "${{ secrets.SVN_PASSWORD }}"
+          svn "$@" --non-interactive --username "$SVN_USERNAME" --password "$SVN_PASSWORD"
           ' > /tmp/svn-auth.sh
           chmod +x /tmp/svn-auth.sh
-          echo "SVN_AUTH=/tmp/svn-auth.sh" >> $GITHUB_ENV
+          echo "SVN_AUTH=/tmp/svn-auth.sh" >> "$GITHUB_ENV"
           
           # Write to GitHub step summary
           echo "## SVN Setup Completed :white_check_mark:" >> $GITHUB_STEP_SUMMARY
@@ -94,7 +98,8 @@ jobs:
           # Create a unique identifier
           ID=$(date +%Y-%m-%d-%H-%M-%S)-$(echo $RANDOM | md5sum | head -c 12)
           TEMP_DIR="/tmp/svn-tag-$ID"
-          echo "temp_dir=$TEMP_DIR" >> $GITHUB_OUTPUT
+          echo "temp_dir=$TEMP_DIR" >> "$GITHUB_OUTPUT"
+          echo "TEMP_DIR=$TEMP_DIR" >> "$GITHUB_ENV"
           
           # Create all required directories
           mkdir -p "$TEMP_DIR/svn-repo" "$TEMP_DIR/plugin-zip" "$TEMP_DIR/plugin-extract"
@@ -106,47 +111,17 @@ jobs:
           echo "- ZIP extraction directory: \`$TEMP_DIR/plugin-extract\`" >> $GITHUB_STEP_SUMMARY
       
       - name: Download Artifact
-        if: ${{ github.event.inputs.artifact_name != '' || inputs.artifact_name != '' }}
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ github.event.inputs.artifact_name || inputs.artifact_name }}
+          name: ${{ env.ARTIFACT_NAME }}
           path: ${{ steps.create_dirs.outputs.temp_dir }}/artifact
       
-      - name: Download ZIP
-        if: ${{ github.event.inputs.artifact_name == '' && inputs.artifact_name == '' }}
-        id: download_zip
-        run: |
-          TEMP_DIR="${{ steps.create_dirs.outputs.temp_dir }}"
-          ZIP_URL="${{ github.event.inputs.zip_url || inputs.zip_url }}"
-          ZIP_FILE="$TEMP_DIR/plugin.zip"
-          
-          echo "Downloading ZIP file from $ZIP_URL"
-          curl -L -o "$ZIP_FILE" "$ZIP_URL"
-          
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "Error: Failed to download ZIP file"
-            exit 1
-          fi
-          
-          echo "zip_file=$ZIP_FILE" >> $GITHUB_OUTPUT
-
-          # Write to GitHub step summary
-          echo "## ZIP File Downloaded :arrow_down:" >> $GITHUB_STEP_SUMMARY
-          echo "- Source URL: \`$ZIP_URL\`" >> $GITHUB_STEP_SUMMARY
-          echo "- Downloaded to: \`$ZIP_FILE\`" >> $GITHUB_STEP_SUMMARY
-           
       - name: Print the contents of the artifact folder
         id: process_artifact
         run: |
-          TEMP_DIR="${{ steps.create_dirs.outputs.temp_dir }}"
-          
           # Write to GitHub step summary
           echo "## Plugin Downloaded :package:" >> $GITHUB_STEP_SUMMARY
-          if [ -n "${{ github.event.inputs.artifact_name || inputs.artifact_name }}" ]; then
-            echo "- Artifact: \`${{ github.event.inputs.artifact_name || inputs.artifact_name }}\`" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "- ZIP URL: \`${{ github.event.inputs.zip_url || inputs.zip_url }}\`" >> $GITHUB_STEP_SUMMARY
-          fi
+          echo "- Artifact: \`$ARTIFACT_NAME\`" >> $GITHUB_STEP_SUMMARY
           echo "<details>" >> $GITHUB_STEP_SUMMARY
           echo "<summary>Files in artifact folder</summary>" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
@@ -157,11 +132,10 @@ jobs:
 
       - name: Checkout SVN Repository
         id: svn_checkout
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
         run: |
-          TEMP_DIR="${{ steps.create_dirs.outputs.temp_dir }}"
-          PLUGIN_SLUG="${{ env.PLUGIN_SLUG }}"
-          SOURCE_TAG="${{ github.event.inputs.source_tag || inputs.source_tag }}"
-          DESTINATION_TAG="${{ github.event.inputs.destination_tag || inputs.destination_tag }}"
           SVN_URL="https://plugins.svn.wordpress.org/$PLUGIN_SLUG"
           SVN_REPO="$TEMP_DIR/svn-repo"
           
@@ -182,15 +156,15 @@ jobs:
           # Check if destination tag already exists
           if "$SVN_AUTH" info "$SVN_URL/tags/$DESTINATION_TAG" > /dev/null 2>&1; then
             echo "Warning: Destination tag '$DESTINATION_TAG' already exists in the SVN repository"
-            echo "existing_tag=true" >> $GITHUB_OUTPUT
+            echo "EXISTING_TAG=true" >> "$GITHUB_ENV"
             TAG_STATUS="exists (will be replaced)"
           else
-            echo "existing_tag=false" >> $GITHUB_OUTPUT
+            echo "EXISTING_TAG=false" >> "$GITHUB_ENV"
             TAG_STATUS="does not exist (will be created)"
           fi
           
           echo "SVN repository checkout completed"
-          echo "svn_repo=$SVN_REPO" >> $GITHUB_OUTPUT
+          echo "SVN_REPO=$SVN_REPO" >> "$GITHUB_ENV"
           
           # Write to GitHub step summary
           echo "## SVN Repository Checkout Completed :white_check_mark:" >> $GITHUB_STEP_SUMMARY
@@ -201,14 +175,11 @@ jobs:
           echo "| **Destination Tag** | \`$DESTINATION_TAG\` ($TAG_STATUS) |" >> $GITHUB_STEP_SUMMARY
       
       - name: Create New SVN Tag
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
         run: |
-          TEMP_DIR="${{ steps.create_dirs.outputs.temp_dir }}"
-          PLUGIN_SLUG="${{ env.PLUGIN_SLUG }}"
-          SOURCE_TAG="${{ github.event.inputs.source_tag || inputs.source_tag }}"
-          DESTINATION_TAG="${{ github.event.inputs.destination_tag || inputs.destination_tag }}"
           SVN_URL="https://plugins.svn.wordpress.org/$PLUGIN_SLUG"
-          SVN_REPO="${{ steps.svn_checkout.outputs.svn_repo }}"
-          EXISTING_TAG="${{ steps.svn_checkout.outputs.existing_tag }}"
           
           if [ "$EXISTING_TAG" == "true" ]; then
             echo "Destination tag already exists, removing it first"
@@ -234,13 +205,10 @@ jobs:
           echo "| **Path** | \`$SVN_URL/tags/$DESTINATION_TAG\` |" >> $GITHUB_STEP_SUMMARY
       
       - name: Apply Changes from ZIP to SVN
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
         run: |
-          TEMP_DIR="${{ steps.create_dirs.outputs.temp_dir }}"
-          PLUGIN_SLUG="${{ env.PLUGIN_SLUG }}"
-          SOURCE_TAG="${{ github.event.inputs.source_tag || inputs.source_tag }}"
-          DESTINATION_TAG="${{ github.event.inputs.destination_tag || inputs.destination_tag }}"
-          SVN_REPO="${{ steps.svn_checkout.outputs.svn_repo }}"
-          
           SOURCE_PATH="$SVN_REPO/tags/$SOURCE_TAG"
           DESTINATION_PATH="$SVN_REPO/tags/$DESTINATION_TAG"
           EXTRACTED_PLUGIN="$TEMP_DIR/artifact"
@@ -318,16 +286,14 @@ jobs:
           echo "| **Files Deleted** | $DELETED_COUNT |" >> $GITHUB_STEP_SUMMARY
           
           # Save for later steps
-          echo "added_count=$ADDED_COUNT" >> $GITHUB_ENV
-          echo "deleted_count=$DELETED_COUNT" >> $GITHUB_ENV
+          echo "added_count=$ADDED_COUNT" >> "$GITHUB_ENV"
+          echo "deleted_count=$DELETED_COUNT" >> "$GITHUB_ENV"
       
       - name: Commit Changes to SVN
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
         run: |
-          PLUGIN_SLUG="${{ env.PLUGIN_SLUG }}"
-          SOURCE_TAG="${{ github.event.inputs.source_tag || inputs.source_tag }}"
-          DESTINATION_TAG="${{ github.event.inputs.destination_tag || inputs.destination_tag }}"
-          SVN_REPO="${{ steps.svn_checkout.outputs.svn_repo }}"
-          
           cd "$SVN_REPO"
           
           # Get current SVN status
@@ -349,15 +315,13 @@ jobs:
           echo "| Detail | Value |" >> $GITHUB_STEP_SUMMARY
           echo "| --- | --- |" >> $GITHUB_STEP_SUMMARY
           echo "| **Status** | $COMMIT_STATUS |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Files Added** | ${{ env.added_count }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Files Deleted** | ${{ env.deleted_count }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Files Added** | $added_count |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Files Deleted** | $deleted_count |" >> $GITHUB_STEP_SUMMARY
           echo "| **Commit Message** | Applying modifications to $DESTINATION_TAG (copied from $SOURCE_TAG) |" >> $GITHUB_STEP_SUMMARY
       
       - name: Cleanup
         if: always()
         run: |
-          TEMP_DIR="${{ steps.create_dirs.outputs.temp_dir }}"
-          
           if [ -d "$TEMP_DIR" ]; then
             echo "Cleaning up temporary directory"
             rm -rf "$TEMP_DIR"
@@ -369,9 +333,6 @@ jobs:
       
       - name: Verify Release
         run: |
-          PLUGIN_SLUG="${{ env.PLUGIN_SLUG }}"
-          DESTINATION_TAG="${{ github.event.inputs.destination_tag || inputs.destination_tag }}"
-          
           # Output to console
           echo "Plugin release to WordPress.org completed successfully!"
           echo "Plugin: $PLUGIN_SLUG"
