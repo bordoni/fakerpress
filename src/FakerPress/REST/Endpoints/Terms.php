@@ -258,7 +258,7 @@ class Terms extends Abstract_Endpoint {
 
 		// Only the taxonomies the module accepts: the others are left out, and with none named the module picks.
 		$warnings             = new Warnings();
-		$requested_taxonomies = array_filter( array_map( 'trim', explode( ',', (string) ( $params['taxonomies'] ?? '' ) ) ), static fn( $taxonomy ) => $taxonomy !== '' );
+		$requested_taxonomies = array_filter( explode( ',', (string) ( $params['taxonomies'] ?? '' ) ), static fn( $taxonomy ) => $taxonomy !== '' );
 		$taxonomies           = $this->keep_usable( 'taxonomies', $requested_taxonomies, [ $this, 'get_taxonomy_refusal' ], $warnings );
 
 		if ( $requested_taxonomies && ! $taxonomies ) {

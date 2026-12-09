@@ -305,13 +305,41 @@ class WarningsTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Attachments: an author named in both author fields is left out once.
+	 *
+	 * @since 0.11.1
+	 *
+	 * @test
+	 */
+	public function it_should_warn_once_about_an_author_named_twice(): void {
+		$admin_id = get_current_user_id();
+		$this->set_author_who_can_generate();
+
+		$body = $this->request(
+			'attachments',
+			[
+				'author'     => (string) $admin_id,
+				'author_ids' => [ $admin_id ],
+			]
+		);
+
+		$this->assert_warnings( [ [ 'fakerpress_author_not_allowed', 'author', $admin_id ] ], $body['data']['warnings'] );
+	}
+
+	/**
 	 * Attachments: several usable parents are all picked from, as before.
+	 *
+	 * @since 0.11.1
 	 *
 	 * @test
 	 */
 	public function it_should_pick_among_every_usable_attachment_parent(): void {
 		$parents = static::factory()->post->create_many( 2 );
-		$body    = $this->request(
+
+		// A fixed seed, so the picks are the same on every run.
+		mt_srand( 20261209 );
+
+		$body = $this->request(
 			'attachments',
 			[
 				'post_parent' => $parents,
@@ -338,6 +366,9 @@ class WarningsTest extends \Codeception\TestCase\WPTestCase {
 		foreach ( $body['data']['ids'] as $id ) {
 			$this->assertSame( 'post_tag', get_term( $id )->taxonomy );
 		}
+
+		// Spaces around a name are not part of it.
+		$this->assertSame( [], $this->request( 'terms', [ 'taxonomies' => ' post_tag , category ' ] )['data']['warnings'] );
 
 		$this->assert_warnings(
 			[
