@@ -190,6 +190,14 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 				'Dolorum quia nulla consequatur unde est quae',
 				'<p>A id dolor qui et. Aut ex <a title="Et." href="http://kuhic.biz/ea-vitae-nostrum-voluptatum">voluptatem.</a> et ex ab quas eius.</p>',
 			],
+			'links, attributes sorted'  => [
+				'Dolorum quia nulla consequatur unde est quae',
+				'<p>A id dolor qui et. Aut ex <a href="http://kuhic.biz/ea-vitae-nostrum-voluptatum" title="Et.">voluptatem.</a> et ex ab quas eius.</p>',
+			],
+			'images, attributes sorted' => [
+				'Occaecati labore sed mollitia eum odit impedit',
+				'<img alt="Deleniti voluptatibus natus" class="alignleft" src="http://repro.test/wp-content/uploads/2026/12/87137838-f7f9-363d-8305-9de89b133c58.jpg">' . "\n<p>Quia et dolor.</p>",
+			],
 			'images'     => [
 				'Occaecati labore sed mollitia eum odit impedit',
 				'<img class="alignleft" alt="Deleniti voluptatibus natus" src="http://repro.test/wp-content/uploads/2026/12/87137838-f7f9-363d-8305-9de89b133c58.jpg">' . "\n<img class=\"alignright\">\n<p>Quia et dolor.</p>",
@@ -238,6 +246,13 @@ class StrayFlagTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertFalse( Lorem_Text::matches_body( '<a title="Et." href="https://example.com/>We open on Monday.</a><b id=">Quia et</b>' ) );
 		$this->assertTrue( Lorem_Text::matches_body( 'Quia et <img src="' . $image . '">' ) );
 		$this->assertFalse( Lorem_Text::matches_body( 'Quia et <img src="><p>We open on Monday.</p>' . $image . '">' ) );
+
+		// Whatever the order, a link needs both of its attributes and no tag takes one it never had.
+		$this->assertTrue( Lorem_Text::matches_body( '<a href="https://example.com/" title="Et.">Quia et</a>' ) );
+		$this->assertFalse( Lorem_Text::matches_body( '<a href="https://example.com/">Quia et</a>' ) );
+		$this->assertFalse( Lorem_Text::matches_body( '<a href="https://example.com/" rel="nofollow" title="Et.">Quia et</a>' ) );
+		$this->assertFalse( Lorem_Text::matches_body( 'Quia et <img alt="Our team" src="' . $image . '">' ) );
+		$this->assertFalse( Lorem_Text::matches_body( 'Quia et <img src="' . $image . '" width="300">' ) );
 	}
 
 	/**

@@ -39,8 +39,8 @@ final class Lorem_Text extends Lorem {
 	/**
 	 * Whether a whole post body could have come from `WP_Post::post_content()`, markup included.
 	 *
-	 * Only tags written exactly as `HTML::element()` writes them count, so an image, embed or block someone added
-	 * makes the body theirs. A body without any text does not match either: it shows nothing either way.
+	 * Only tags with the attributes `HTML::element()` writes count, in any order, so an image, embed or block
+	 * someone added makes the body theirs. A body without any text does not match either: it shows nothing either way.
 	 *
 	 * @since 0.11.0
 	 *
@@ -53,8 +53,9 @@ final class Lorem_Text extends Lorem {
 		$uuid  = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'; // Every image FakerPress downloads is named with one.
 		$tags  = [
 			'#<(?:' . $names . ')>|</(?:' . $names . '|a)>#',
-			'#<a title="([^">]*)" href="[^">]*">#',
-			'#<img(?: class="align(?:center|left|right)")?(?: alt="([^">]*)")?(?: src="[^">]*/' . $uuid . '(?:-scaled)?\.[a-z]+")?>#',
+			// The attributes match in any order: WordPress 7.2 sorts them by name when it saves.
+			'#<a(?=[^>]* title="([^">]*)")(?=[^>]* href=")(?: (?:title|href)="[^">]*"){2}>#',
+			'#<img(?=(?:[^>]* alt="([^">]*)")?)(?: (?:class="align(?:center|left|right)"|alt="[^">]*"|src="[^">]*/' . $uuid . '(?:-scaled)?\.[a-z]+")){0,3}>#',
 		];
 
 		// Link titles and alt texts are generated too, so they stay in the text. Any other markup fails the word check.
