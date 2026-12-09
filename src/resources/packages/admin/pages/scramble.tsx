@@ -93,7 +93,7 @@ export default function ScramblePage() {
 						</li>
 						<li>
 							{ __(
-								'Not changed: comments written while logged out or by visitors, and data other plugins keep about a user, such as billing details.',
+								'Not changed: comments written while logged out or by visitors, comments on sites of a network the user does not belong to, and data other plugins keep about a user, such as billing details.',
 								'fakerpress'
 							) }
 						</li>

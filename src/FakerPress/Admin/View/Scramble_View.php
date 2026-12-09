@@ -469,7 +469,7 @@ class Scramble_View extends Abstract_View {
 	 * @param int      $user_id The scrambled user.
 	 * @param \WP_User $user    The user as stored after scrambling.
 	 *
-	 * @return bool False when the comments of a site could not be changed.
+	 * @return bool False when the comments of a site could not be read or changed.
 	 */
 	protected function scramble_comments( int $user_id, \WP_User $user ): bool {
 		global $wpdb;
@@ -486,6 +486,12 @@ class Scramble_View extends Abstract_View {
 			try {
 				// Straight from the table: comment queries can be filtered, and would miss statuses and types.
 				$comment_ids = $wpdb->get_col( $wpdb->prepare( "SELECT comment_ID FROM {$wpdb->comments} WHERE user_id = %d", $user_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Every comment of the user, whatever its status or type.
+
+				// A failed read looks like a user without comments, so tell them apart.
+				if ( $wpdb->last_error ) {
+					$changed = false;
+					continue;
+				}
 
 				if ( ! $comment_ids ) {
 					continue;

@@ -190,20 +190,29 @@ class ScrambleViewTest extends \Codeception\TestCase\WPTestCase {
 			]
 		);
 
-		// An empty query makes the write fail without touching the database.
-		$block = static function ( $query ) use ( $wpdb ) {
-			return str_starts_with( $query, "UPDATE `{$wpdb->comments}`" ) ? '' : $query;
-		};
-		add_filter( 'query', $block );
+		// A failed write, then a failed read: neither may count as done.
+		$breaks = [
+			"UPDATE `{$wpdb->comments}`"                  => '',
+			"SELECT comment_ID FROM {$wpdb->comments} WHERE" => 'SELECT comment_ID FROM',
+		];
 
-		try {
-			$this->run_scramble();
-		} finally {
-			remove_filter( 'query', $block );
+		foreach ( $breaks as $start => $broken ) {
+			$block = static function ( $query ) use ( $start, $broken ) {
+				return str_starts_with( $query, $start ) ? $broken : $query;
+			};
+			add_filter( 'query', $block );
+			$suppressed = $wpdb->suppress_errors( true );
+
+			try {
+				$this->run_scramble();
+			} finally {
+				$wpdb->suppress_errors( $suppressed );
+				remove_filter( 'query', $block );
+			}
+
+			$this->assertSame( '', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ), $start );
+			$this->assertSame( '203.0.113.7', get_comment( $comment_id )->comment_author_IP, $start );
 		}
-
-		$this->assertSame( '', get_user_meta( $user_id, Scramble_View::SCRAMBLED_FLAG, true ) );
-		$this->assertSame( '203.0.113.7', get_comment( $comment_id )->comment_author_IP );
 
 		$this->run_scramble();
 
