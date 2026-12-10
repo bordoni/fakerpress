@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ main ]
 
+# Read-only by default; a job that writes asks for it.
+permissions:
+  contents: read
+
 jobs:
   phpcs:
     name: PHP Code Standards
@@ -13,6 +17,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -41,6 +47,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -88,6 +96,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -160,6 +170,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -186,3 +198,9 @@ jobs:
       - name: Lint CSS
         if: ${{ !cancelled() }}
         run: bun run lint:css
+
+      - name: Check workflow supply chain rules
+        if: ${{ !cancelled() }}
+        run: |
+          bun test ./.github/scripts/check-workflows.test.ts
+          bun .github/scripts/check-workflows.ts
