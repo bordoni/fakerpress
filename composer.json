@@ -33,7 +33,6 @@
   },
   "require-dev": {
     "automattic/vipwpcs": "^3.0",
-    "brianhenryie/strauss": "^0.26",
     "codeception/module-asserts": "^3.0",
     "codeception/module-cli": "^2.0",
     "codeception/module-db": "^3.0",
@@ -74,7 +73,6 @@
     },
     "allow-plugins": {
       "composer/installers": true,
-      "brianhenryie/strauss": true,
       "dealerdirect/phpcodesniffer-composer-installer": true
     }
   },
