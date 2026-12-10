@@ -210,6 +210,7 @@ class AdminPayloadsTest extends \Codeception\TestCase\WPTestCase {
 			$post = get_post( $id );
 			$this->assertSame( 'post', $post->post_type );
 			$this->assertSame( 'closed', $post->comment_status );
+			$this->assertSame( 'closed', $post->ping_status );
 			$this->assertStringStartsWith( '2026-01-', $post->post_date );
 			$this->assertContains( $category, wp_get_object_terms( $id, 'category', [ 'fields' => 'ids' ] ) );
 			$this->assertNotFalse( is_email( get_post_meta( $id, 'fp_admin_email', true ) ) );
