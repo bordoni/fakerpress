@@ -31,8 +31,7 @@ class PrefixedFakerDataTest extends \Codeception\TestCase\WPTestCase {
 	 * @return void
 	 */
 	public function it_should_keep_the_job_titles_free_of_the_namespace_prefix(): void {
-		$property = new \ReflectionProperty( Company::class, 'jobTitleFormat' );
-		$property->setAccessible( true );
+		$property   = new \ReflectionProperty( Company::class, 'jobTitleFormat' );
 		$job_titles = $property->getValue();
 
 		$this->assertContains( 'Composer', $job_titles );

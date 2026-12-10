@@ -12,6 +12,8 @@
  * a build from a clean checkout then prints "already right" instead of "put back".
  *
  * Usage: php dev/strauss-fixup.php
+ *
+ * @since 0.12.0
  */
 
 $file  = __DIR__ . '/../vendor/prefixed/fakerphp/faker/src/Faker/Provider/en_US/Company.php';
@@ -23,7 +25,7 @@ $code = is_readable( $file ) ? (string) file_get_contents( $file ) : '';
 $fixed = str_replace( [ $wrong, str_replace( '\\', '\\\\', $wrong ) ], $right, $code, $count );
 
 if ( strpos( $fixed, $right ) === false ) {
-	fwrite( STDERR, "dev/strauss-fixup.php: the 'Composer' job title is not in the prefixed Faker en_US Company provider. Check what Strauss wrote there." . PHP_EOL );
+	fwrite( STDERR, "dev/strauss-fixup.php: the 'Composer' job title is not in the prefixed Faker en_US Company provider, or that file is missing. Check what Strauss wrote there." . PHP_EOL );
 	exit( 1 );
 }
 
@@ -32,5 +34,9 @@ if ( $count === 0 ) {
 	exit( 0 );
 }
 
-file_put_contents( $file, $fixed );
+if ( file_put_contents( $file, $fixed ) === false ) {
+	fwrite( STDERR, "dev/strauss-fixup.php: could not write the prefixed Faker en_US Company provider." . PHP_EOL );
+	exit( 1 );
+}
+
 echo "dev/strauss-fixup.php: put back the 'Composer' job title in the prefixed Faker." . PHP_EOL;
