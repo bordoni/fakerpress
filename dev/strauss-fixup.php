@@ -24,7 +24,11 @@ $fixed = 0;
 
 $files = is_dir( $faker ) ? new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $faker, FilesystemIterator::SKIP_DOTS ) ) : [];
 foreach ( $files as $file ) {
-	$code = (string) file_get_contents( $file->getPathname() );
+	$code = file_get_contents( $file->getPathname() );
+	if ( $code === false ) {
+		fwrite( STDERR, 'dev/strauss-fixup.php: could not read ' . $file->getPathname() . PHP_EOL );
+		exit( 1 );
+	}
 	// Strauss has written namespaces in strings with one or two backslashes, depending on the release.
 	$code = str_replace( [ $wrong, str_replace( '\\', '\\\\', $wrong ) ], $right, $code, $count );
 	if ( $count === 0 ) {

@@ -32,10 +32,10 @@ After these three steps the plugin is ready to activate in WordPress.
 | Command | What it does |
 |---------|-------------|
 | `composer install` | Install deps + run Strauss (auto via post-install hook) |
-| `composer strauss` | Re-run Strauss manually (namespace-prefix third-party packages into `vendor/prefixed/`) |
+| `composer strauss` | Run Strauss on freshly installed packages (namespace-prefix third-party packages into `vendor/prefixed/`). Once it has run it stops with "Nothing to prefix": use `composer install` to prefix again |
 | `composer dump-autoload` | Regenerate autoloader without reinstalling |
 
-Strauss vendor-prefixes all third-party packages under `FakerPress\ThirdParty\` into `vendor/prefixed/`. This runs automatically on `composer install` and `composer update`.
+Strauss vendor-prefixes all third-party packages under `FakerPress\ThirdParty\` into `vendor/prefixed/`. This runs automatically on `composer install` and `composer update`. Right after Strauss, `dev/strauss-fixup.php` puts back one Faker job title that Strauss rewrites by mistake; its header says when it can be removed.
 
 ### JS / CSS (bun + @wordpress/scripts)
 
@@ -221,7 +221,7 @@ Run `composer lint:php -- <file>` to check a single file. Run `composer lint:php
 
 When making changes to PHP files, run `composer lint:php -- <changed-files>` against only the files you touched before considering the task done. Do NOT run PHPCS against the entire codebase.
 
-PHPCS only scans the directories listed as `<file>` in `phpcs.xml` (`fakerpress.php`, `src/FakerPress/`, `src/functions/`, `src/templates/`). A new top-level PHP directory has to be added there.
+PHPCS only scans the directories listed as `<file>` in `phpcs.xml` (`fakerpress.php`, `src/FakerPress/`, `src/functions/`, `src/templates/`). A new top-level PHP directory of plugin code has to be added there. Build scripts under `dev/` and the tests stay out: they run outside WordPress, where the APIs the standard asks for do not exist.
 
 ### PHPStan — Static Analysis
 
