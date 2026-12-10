@@ -81,14 +81,17 @@
   "scripts": {
     "strauss-install": [
       "test -f ./bin/strauss.phar || curl -o bin/strauss.phar -L -C - https://github.com/BrianHenryIE/strauss/releases/download/0.32.0/strauss.phar",
-      "@php -r \"if ( hash_file( 'sha256', 'bin/strauss.phar' ) !== '9315eda6276c0dc1bf4f485109762346e240c52ca874fde600876d132a061a93' ) { fwrite( STDERR, 'bin/strauss.phar does not match its pinned sha256. Delete it and run again.' . PHP_EOL ); exit( 1 ); }\" --",
-      "@php -r \"if ( ! is_dir( 'vendor/fakerphp/faker' ) ) { fwrite( STDERR, 'Nothing to prefix: Strauss already moved the packages to vendor/prefixed. Run composer install to install and prefix them again.' . PHP_EOL ); exit( 1 ); }\" --"
+      "@php -r \"if ( hash_file( 'sha256', 'bin/strauss.phar' ) !== '9315eda6276c0dc1bf4f485109762346e240c52ca874fde600876d132a061a93' ) { fwrite( STDERR, 'bin/strauss.phar does not match its pinned sha256. Delete it and run again.' . PHP_EOL ); exit( 1 ); }\" --"
+    ],
+    "strauss-check": [
+      "@php -r \"if ( ! is_dir( 'vendor/fakerphp/faker' ) ) { fwrite( STDERR, 'Nothing to prefix: vendor/fakerphp/faker is not there. Strauss already moved the packages to vendor/prefixed, or they were never installed. Run composer install to install and prefix them.' . PHP_EOL ); exit( 1 ); }\" --"
     ],
     "clean-faker-lang": [
       "[ -d './vendor/fakerphp/faker/src/Faker/Provider' ] && echo 'Removing folders:' && find ./vendor/fakerphp/faker/src/Faker/Provider -mindepth 1 -maxdepth 1 -type d ! -name 'en_US' ! -name 'fr_FR' ! -name 'de_DE' ! -name 'es_ES' ! -name 'pt_BR' ! -name 'it_IT' ! -name 'nl_NL' ! -name 'ja_JP' ! -name 'zh_CN' ! -name 'ru_RU' -print -exec rm -r {} + || true"
     ],
     "strauss": [
       "@strauss-install",
+      "@strauss-check",
       "@clean-faker-lang",
       "@php bin/strauss.phar",
       "@php dev/strauss-fixup.php",
@@ -96,6 +99,7 @@
     ],
     "strauss-release": [
       "@strauss-install",
+      "@strauss-check",
       "@php -d display_errors=on bin/strauss.phar --deleteVendorPackages=true",
       "@php dev/strauss-fixup.php",
       "@composer dump-autoload"
