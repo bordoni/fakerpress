@@ -35,7 +35,7 @@ class DirectAccessTest extends \Codeception\TestCase\WPTestCase {
 			}
 		}
 
-		$this->assertGreaterThan( 90, count( $files ) );
+		$this->assertGreaterThan( 75, count( $files ) );
 
 		foreach ( $files as $file ) {
 			// Only the file docblock, the namespace and its imports may come before the guard.

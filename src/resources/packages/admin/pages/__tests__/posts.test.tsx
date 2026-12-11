@@ -12,7 +12,6 @@ describe( 'PostsPage', () => {
 			ajaxNonces: {
 				wp_query: 'nonce1',
 				search_authors: 'nonce2',
-				search_terms: 'nonce3',
 			},
 			data: {
 				post_types: {

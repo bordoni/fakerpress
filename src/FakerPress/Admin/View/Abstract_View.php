@@ -309,7 +309,6 @@ abstract class Abstract_View extends Template implements Interface_View {
 	protected function get_ajax_nonces(): array {
 		return [
 			'search_authors' => wp_create_nonce( Plugin::$slug . '-select2-search_authors' ),
-			'search_terms'   => wp_create_nonce( Plugin::$slug . '-select2-search_terms' ),
 			'wp_query'       => wp_create_nonce( Plugin::$slug . '-select2-WP_Query' ),
 		];
 	}

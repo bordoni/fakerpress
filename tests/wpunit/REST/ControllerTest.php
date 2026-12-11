@@ -174,6 +174,8 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Routes register once: nothing runs them a second time after rest_api_init.
 	 *
+	 * @since 0.13.0
+	 *
 	 * @test
 	 */
 	public function it_should_register_each_route_once(): void {
@@ -181,9 +183,7 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 		$before     = count( $this->server->get_routes()['/fakerpress/v1/posts/generate'] );
 
 		$this->assertFalse( has_action( 'init', [ $controller, 'ensure_rest_routes' ] ) );
-
-		$this->setExpectedDeprecated( Controller::class . '::ensure_rest_routes' );
-		$controller->ensure_rest_routes();
+		$this->assertFalse( method_exists( $controller, 'ensure_rest_routes' ) );
 
 		$this->assertCount( $before, $this->server->get_routes()['/fakerpress/v1/posts/generate'] );
 	}
