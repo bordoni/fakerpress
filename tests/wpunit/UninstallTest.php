@@ -11,6 +11,7 @@ namespace FakerPress\Tests;
 
 use FakerPress\Module\Abstract_Module;
 use FakerPress\Module\Term;
+use FakerPress\Module\Term_Migration;
 use FakerPress\Run_Index;
 
 /**
@@ -75,6 +76,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		update_option( 'fakerpress_generate_capability', 'manage_options' );
 		update_option( 'fakerpress.module_flag.term', [ 'category' => [ 12 ] ] );
 		update_option( Run_Index::OPTION, [ 'run' => [] ], false );
+		update_option( Term_Migration::STATE_OPTION, [ 'last_term_id' => 0, 'done' => true ], false );
 		update_option( '_fp_activation_error_0.10.3', 'php_invalid' );
 		update_option( '_fp_activation_error_generic', 'php_invalid' );
 		update_option( 'fakerpress_addon_settings', 'keep' );
@@ -87,6 +89,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertFalse( get_option( 'fakerpress_generate_capability' ) );
 		$this->assertFalse( get_option( 'fakerpress.module_flag.term' ) );
 		$this->assertFalse( get_option( Run_Index::OPTION ) );
+		$this->assertFalse( get_option( Term_Migration::STATE_OPTION ) );
 		$this->assertFalse( get_option( '_fp_activation_error_0.10.3' ) );
 		$this->assertFalse( get_option( '_fp_activation_error_generic' ) );
 		$this->assertSame( 'keep', get_option( 'fakerpress_addon_settings' ), 'An option an add-on keeps under a similar name survives.' );
@@ -196,6 +199,13 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 
 		$term_id = $this->generated_term( 'Dolorum quia nulla' );
 
+		// A term generated since 0.12.1 carries the flag term meta and is not on the list.
+		$flagged = wp_insert_term( 'Quia dolorem', 'category' );
+		$this->assertIsArray( $flagged );
+		$flagged_id = (int) $flagged['term_id'];
+		add_term_meta( $flagged_id, Abstract_Module::META_KEY_MODULE, Term::get_slug(), true );
+		add_term_meta( $flagged_id, Term::get_flag(), 1, true );
+
 		$this->uninstall();
 
 		$this->assertInstanceOf( \WP_Post::class, get_post( $post_id ) );
@@ -204,12 +214,15 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertInstanceOf( \WP_Term::class, get_term( $term_id ) );
 		$this->assertSame( Term::get_slug(), get_term_meta( $term_id, Abstract_Module::META_KEY_MODULE, true ) );
 		$this->assertSame( [ 'category' => [ $term_id ] ], get_option( 'fakerpress.module_flag.terms' ) );
+		$this->assertSame( '1', get_term_meta( $flagged_id, Term::get_flag(), true ) );
 
 		// The plugin is active again in this test, so erase runs as it would after a reinstall.
 		$deleted = Term::delete( Term::fetch() );
 
 		$this->assertTrue( $deleted['category'][ $term_id ] );
 		$this->assertNull( get_term( $term_id ) );
+		$this->assertTrue( $deleted['category'][ $flagged_id ] );
+		$this->assertNull( get_term( $flagged_id ) );
 	}
 
 	/**

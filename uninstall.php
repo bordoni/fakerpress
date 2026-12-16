@@ -68,6 +68,8 @@ $fakerpress_uninstall_site = static function ( ?int $network_id = null ) use ( $
 		'fakerpress_generate_capability',
 		// The run index; the run IDs on generated items stay.
 		'fakerpress_recent_runs',
+		// How far the copy of the term list into term meta got; after a reinstall it starts over from the list.
+		'fakerpress.term_flag_migration',
 		// The term list's name in older releases, which erase no longer reads.
 		'fakerpress.module_flag.term',
 	];
@@ -76,7 +78,7 @@ $fakerpress_uninstall_site = static function ( ?int $network_id = null ) use ( $
 		delete_option( $option );
 	}
 
-	// Erase finds generated terms through this list, so it stays while it lists any.
+	// Erase still reads this list for terms generated before 0.12.1, and older versions read only it, so it stays while it lists any.
 	$listed = get_option( 'fakerpress.module_flag.terms' );
 
 	if ( ! is_array( $listed ) || array_filter( $listed ) === [] ) {
