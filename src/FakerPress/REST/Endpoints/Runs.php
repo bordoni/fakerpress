@@ -104,7 +104,7 @@ class Runs extends Abstract_Endpoint {
 		$run    = $this->runs->get( $run_id );
 		$run    = $run && $run->is_owned_by( get_current_user_id() ) ? $this->runs->finish( $run_id ) : null;
 
-		if ( null === $run ) {
+		if ( $run === null ) {
 			return $this->error_response(
 				__( 'No run matches this ID.', 'fakerpress' ),
 				'fakerpress_run_not_found',

@@ -566,7 +566,7 @@ abstract class Abstract_Module implements Interface_Module {
 	 * @return void
 	 */
 	protected function store_run_id( mixed $item_id ): void {
-		if ( '' === $this->run_id || ! is_numeric( $item_id ) || (int) $item_id < 1 ) {
+		if ( $this->run_id === '' || ! is_numeric( $item_id ) || (int) $item_id < 1 ) {
 			return;
 		}
 

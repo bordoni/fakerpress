@@ -46,23 +46,30 @@ final class Run {
 	 *
 	 * @param mixed $entry The stored entry.
 	 *
-	 * @return ?Run The run, or null when the entry is not a run.
+	 * @return ?Run The run, or null when the entry is not a well-formed run.
 	 */
 	public static function from_array( mixed $entry ): ?Run {
-		if ( ! is_array( $entry ) || ! is_string( $entry['run_id'] ?? null ) || ! UUID::is_v7( $entry['run_id'] ) ) {
+		if (
+			! is_array( $entry )
+			|| ! is_string( $entry['run_id'] ?? null ) || ! UUID::is_v7( $entry['run_id'] )
+			|| ! is_string( $entry['module'] ?? null )
+			|| ! is_int( $entry['user_id'] ?? null )
+			|| ! is_string( $entry['started'] ?? null )
+			|| ! is_int( $entry['items'] ?? null )
+			|| ! is_int( $entry['batches'] ?? null )
+			|| ! ( is_string( $entry['finished'] ?? null ) || ( $entry['finished'] ?? null ) === null )
+		) {
 			return null;
 		}
 
-		$finished = $entry['finished'] ?? null;
-
 		return new self(
 			strtolower( $entry['run_id'] ),
-			(string) ( $entry['module'] ?? '' ),
-			(int) ( $entry['user_id'] ?? 0 ),
-			(string) ( $entry['started'] ?? '' ),
-			(int) ( $entry['items'] ?? 0 ),
-			(int) ( $entry['batches'] ?? 0 ),
-			is_string( $finished ) && $finished !== '' ? $finished : null
+			$entry['module'],
+			$entry['user_id'],
+			$entry['started'],
+			$entry['items'],
+			$entry['batches'],
+			$entry['finished'] ?? null
 		);
 	}
 
@@ -109,6 +116,6 @@ final class Run {
 	 * @return bool
 	 */
 	public function accepts_batch( string $module, int $user_id ): bool {
-		return $this->module === $module && $this->is_owned_by( $user_id ) && null === $this->finished;
+		return $this->module === $module && $this->is_owned_by( $user_id ) && $this->finished === null;
 	}
 }

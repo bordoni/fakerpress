@@ -265,4 +265,108 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/', $run->finished );
 		$this->assertGreaterThanOrEqual( 0, strcmp( $run->finished, $run->started ) );
 	}
+
+	/**
+	 * Verify that the cap drops finished runs before an older run that is still open.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_an_open_run_past_the_cap(): void {
+		$index = make( Run_Index::class );
+		$open  = UUID::v7( 1725000000000 );
+
+		$index->record( $open, 'posts', 15, 1 );
+
+		for ( $i = 1; $i <= Run_Index::MAX_RUNS; $i++ ) {
+			$id = UUID::v7( 1725000000000 + $i );
+			$index->record( $id, 'posts', 1, 1 );
+			$index->finish( $id );
+		}
+
+		$this->assertInstanceOf( Run::class, $index->get( $open ) );
+		$this->assertCount( Run_Index::MAX_RUNS, get_option( Run_Index::OPTION ) );
+	}
+
+	/**
+	 * Verify that a batch is not added to a run that was finished, or that another user or module started.
+	 *
+	 * @test
+	 */
+	public function it_should_not_add_a_batch_the_run_does_not_accept(): void {
+		$index  = make( Run_Index::class );
+		$run_id = UUID::v7();
+
+		$index->record( $run_id, 'posts', 1, 1 );
+
+		$this->assertNull( $index->record( $run_id, 'users', 1, 1 ) );
+		$this->assertNull( $index->record( $run_id, 'posts', 1, 2 ) );
+
+		$index->finish( $run_id );
+
+		$this->assertNull( $index->record( $run_id, 'posts', 1, 1 ) );
+		$this->assertSame( 1, $index->get( $run_id )->items );
+	}
+
+	/**
+	 * Verify that nothing is written while another request holds the lock.
+	 *
+	 * @test
+	 */
+	public function it_should_not_write_while_another_request_holds_the_lock(): void {
+		global $wpdb;
+
+		// A second connection takes the lock, as another request would.
+		$other = new \wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+		$name  = 'fakerpress_runs_' . md5( $wpdb->prefix );
+
+		$this->assertSame( '1', (string) $other->get_var( $other->prepare( 'SELECT GET_LOCK( %s, 0 )', $name ) ) );
+
+		$index = new class() extends Run_Index {
+			/**
+			 * Waits no time for the lock in the test.
+			 *
+			 * @param callable $callback Reads, changes and writes the index.
+			 *
+			 * @return mixed
+			 */
+			protected function locked( callable $callback ): mixed {
+				add_filter( 'query', $shorten = static fn( $query ) => str_replace( ', 5 )', ', 0 )', $query ) );
+				try {
+					return parent::locked( $callback );
+				} finally {
+					remove_filter( 'query', $shorten );
+				}
+			}
+		};
+
+		$this->assertNull( $index->record( UUID::v7(), 'posts', 1, 1 ) );
+		$this->assertSame( [], $index->get_recent() );
+
+		$other->query( $other->prepare( 'SELECT RELEASE_LOCK( %s )', $name ) );
+		$other->close();
+	}
+
+	/**
+	 * Verify that a malformed stored entry is not read as a run.
+	 *
+	 * @test
+	 */
+	public function it_should_ignore_malformed_entries(): void {
+		$run_id = UUID::v7();
+		$entry  = [
+			'run_id'   => $run_id,
+			'module'   => 'posts',
+			'user_id'  => 1,
+			'started'  => '2026-12-01T12:00:00.000Z',
+			'items'    => 1,
+			'batches'  => 1,
+			'finished' => null,
+		];
+
+		$this->assertInstanceOf( Run::class, Run::from_array( $entry ) );
+		$this->assertNull( Run::from_array( array_merge( $entry, [ 'module' => [ 'posts' ] ] ) ) );
+		$this->assertNull( Run::from_array( array_merge( $entry, [ 'finished' => 1 ] ) ) );
+		$this->assertNull( Run::from_array( array_merge( $entry, [ 'items' => '1' ] ) ) );
+		$this->assertNull( Run::from_array( 'not an entry' ) );
+	}
 }

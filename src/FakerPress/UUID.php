@@ -33,7 +33,7 @@ final class UUID {
 	 * @return string The UUID in lowercase canonical form.
 	 */
 	public static function v7( ?int $timestamp_ms = null ): string {
-		$timestamp_ms = $timestamp_ms ?? (int) floor( microtime( true ) * 1000 );
+		$timestamp_ms = max( 0, $timestamp_ms ?? (int) floor( microtime( true ) * 1000 ) );
 
 		$bytes = random_bytes( 16 );
 
@@ -71,7 +71,7 @@ final class UUID {
 	 * @return bool
 	 */
 	public static function is_v7( string $uuid ): bool {
-		return 1 === preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iD', $uuid );
+		return preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iD', $uuid ) === 1;
 	}
 
 	/**

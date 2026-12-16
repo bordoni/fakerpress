@@ -11,6 +11,8 @@
 
 namespace FakerPress\REST\Traits;
 
+use FakerPress\Module\Abstract_Module;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -37,7 +39,7 @@ trait Describes_Generated_Items {
 	 *
 	 * @var string[]
 	 */
-	protected static $hidden_meta_keys = [ 'session_tokens', '_edit_lock', '_edit_last', \FakerPress\Module\Abstract_Module::RUN_ID_META_KEY ];
+	protected static $hidden_meta_keys = [ 'session_tokens', '_edit_lock', '_edit_last', Abstract_Module::RUN_ID_META_KEY ];
 
 	/**
 	 * Describes each generated item for the admin.

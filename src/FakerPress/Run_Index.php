@@ -78,21 +78,24 @@ class Run_Index {
 	protected function add_batch( string $run_id, string $module, int $items, int $user_id ): ?Run {
 		$runs = $this->read_fresh();
 
-		if ( null === $runs ) {
+		if ( $runs === null ) {
 			return null;
 		}
 
-		$run = Run::from_array( $runs[ $run_id ] ?? null ) ?? new Run( $run_id, sanitize_key( $module ), $user_id, $this->format_time( (int) UUID::timestamp_ms( $run_id ) ), 0, 0, null );
-		$run = new Run( $run->run_id, $run->module, $run->user_id, $run->started, $run->items + max( 0, $items ), $run->batches + 1, $run->finished );
+		$module = sanitize_key( $module );
+		$run    = Run::from_array( $runs[ $run_id ] ?? null );
+
+		// Checked again under the lock: the run may have been finished since the batch was let in.
+		if ( $run !== null && ! $run->accepts_batch( $module, $user_id ) ) {
+			return null;
+		}
+
+		$run ??= new Run( $run_id, $module, $user_id, $this->format_time( (int) UUID::timestamp_ms( $run_id ) ), 0, 0, null );
+		$run   = new Run( $run->run_id, $run->module, $run->user_id, $run->started, $run->items + max( 0, $items ), $run->batches + 1, $run->finished );
 
 		$runs[ $run_id ] = $run->to_array();
 
-		// Newest last, so the cap and the reads can drop the oldest entries.
-		ksort( $runs, SORT_STRING );
-
-		if ( count( $runs ) > self::MAX_RUNS ) {
-			$runs = array_slice( $runs, -self::MAX_RUNS, null, true );
-		}
+		$runs = $this->cap( $runs );
 
 		$this->write( $runs );
 
@@ -127,9 +130,14 @@ class Run_Index {
 	 */
 	protected function mark_finished( string $run_id ): ?Run {
 		$runs = $this->read_fresh();
-		$run  = Run::from_array( $runs[ $run_id ] ?? null );
 
-		if ( null === $run || null !== $run->finished ) {
+		if ( $runs === null ) {
+			return null;
+		}
+
+		$run = Run::from_array( $runs[ $run_id ] ?? null );
+
+		if ( $run === null || $run->finished !== null ) {
 			return $run;
 		}
 
@@ -198,22 +206,55 @@ class Run_Index {
 
 		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", self::OPTION ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- The cached copy may be stale, see above.
 
-		if ( '' !== $wpdb->last_error ) {
+		if ( $wpdb->last_error !== '' ) {
 			return null;
 		}
 
-		$runs = null === $value ? [] : maybe_unserialize( $value );
+		$runs = $value === null ? [] : maybe_unserialize( $value );
 
 		return is_array( $runs ) ? $runs : [];
+	}
+
+	/**
+	 * Keeps the index at MAX_RUNS entries, oldest first out, finished runs before open ones.
+	 *
+	 * A later batch is only accepted while its run is in the index, so an open run, such as a long generation
+	 * in another tab, is the last thing dropped.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param array $runs Run entries keyed by run ID.
+	 *
+	 * @return array The entries to keep, oldest first.
+	 */
+	protected function cap( array $runs ): array {
+		ksort( $runs, SORT_STRING );
+
+		$over = count( $runs ) - self::MAX_RUNS;
+
+		foreach ( [ true, false ] as $finished ) {
+			foreach ( $runs as $id => $entry ) {
+				if ( $over <= 0 ) {
+					return $runs;
+				}
+
+				if ( ! empty( $entry['finished'] ) === $finished ) {
+					unset( $runs[ $id ] );
+					--$over;
+				}
+			}
+		}
+
+		return $runs;
 	}
 
 	/**
 	 * Runs a read and write of the index while holding a database lock.
 	 *
 	 * Two runs can save a batch at the same time; without the lock the second write would drop the first run's
-	 * entry and its next batch would be refused. When the database has no named locks, or the wait times out,
-	 * the write goes ahead unlocked: the index is history, not content, and refusing would not save the entry
-	 * either.
+	 * entry and its next batch would be refused. When the lock is held elsewhere past the wait, nothing is
+	 * written and the callback is not run, so this request's entry is the one lost, not another run's. A database
+	 * without named locks, such as SQLite, runs the callback unlocked.
 	 *
 	 * @since 0.12.1
 	 *
@@ -230,8 +271,15 @@ class Run_Index {
 
 		// Databases without named locks, such as SQLite, answer with an error that must not reach the response.
 		$suppressed = $wpdb->suppress_errors();
-		$locked     = '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', $name, 5 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$lock       = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', $name, 5 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$wpdb->suppress_errors( $suppressed );
+
+		// 0 is a timeout: another request holds the lock. Null means the database has no named locks.
+		if ( (string) $lock === '0' ) {
+			return null;
+		}
+
+		$locked = (string) $lock === '1';
 
 		try {
 			return $callback();

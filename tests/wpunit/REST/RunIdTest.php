@@ -86,6 +86,9 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	 * @since 0.12.1
 	 */
 	public function tear_down(): void {
+		// A failed assertion must not leave a run ID on the singleton modules for the next test.
+		make( Factory::class )->get( 'posts' )->set_run_id( '' );
+		make( Factory::class )->get( 'attachments' )->set_run_id( '' );
 		remove_filter( 'pre_http_request', [ $this, 'mock_http_request' ], 10 );
 		delete_option( Run_Index::OPTION );
 
@@ -103,7 +106,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @return array Fake HTTP response.
 	 */
-	public function mock_http_request( $preempt, $args, $url ): array {
+	public function mock_http_request( mixed $preempt, array $args, string $url ): array {
 		if ( ! empty( $args['filename'] ) ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 			file_put_contents( $args['filename'], $this->fake_jpeg );
@@ -134,7 +137,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	 * @return array
 	 */
 	private function generate( array $params, string $route = '' ): array {
-		$response = $this->dispatch_rest_request( 'POST', '' !== $route ? $route : $this->posts_route, $params );
+		$response = $this->dispatch_rest_request( 'POST', $route !== '' ? $route : $this->posts_route, $params );
 
 		$this->assert_success_response( $response );
 
@@ -337,7 +340,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 		$refuse = static function ( $response ) use ( &$calls ) {
 			++$calls;
 
-			return 2 === $calls ? new \WP_Error( 'refused', 'Refused by the test.' ) : $response;
+			return $calls === 2 ? new \WP_Error( 'refused', 'Refused by the test.' ) : $response;
 		};
 		add_filter( 'fakerpress.module.posts.save', $refuse );
 
@@ -546,11 +549,11 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify that finishing a run asks for the permission of the module that started it.
+	 * Verify that a user without the access capability cannot finish a run.
 	 *
 	 * @test
 	 */
-	public function it_should_reject_a_user_who_cannot_generate_that_module(): void {
+	public function it_should_reject_a_finish_from_a_user_who_cannot_generate(): void {
 		$this->set_admin_user();
 
 		$data = $this->generate( [ 'quantity' => 1 ] );
@@ -564,11 +567,11 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify that a user who can upload files may finish an attachment run without publish_posts.
+	 * Verify that a site that lets uploaders generate lets them finish their own attachment run.
 	 *
 	 * @test
 	 */
-	public function it_should_use_the_module_permission_to_finish_a_run(): void {
+	public function it_should_let_a_lowered_access_capability_finish_its_own_run(): void {
 		add_role( 'fakerpress_uploader', 'FakerPress Uploader', [ 'read' => true, 'upload_files' => true ] );
 		$user_id = static::factory()->user->create( [ 'role' => 'fakerpress_uploader' ] );
 		wp_set_current_user( $user_id );
@@ -700,5 +703,32 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( 'object', $schema['type'] );
 		$this->assertArrayHasKey( 'run_id', $schema['properties'] );
 		$this->assertContains( 'run_id', $schema['required'] ?? [] );
+	}
+
+	/**
+	 * Verify that attachments a batch makes on the side, through the attachment module, get the run ID too.
+	 *
+	 * @test
+	 */
+	public function it_should_store_the_run_id_on_attachments_made_on_the_side(): void {
+		$this->set_admin_user();
+
+		$made = [];
+		$side = static function ( $response ) use ( &$made ) {
+			// The same call the attachment meta type and the inline images make.
+			$made[] = make( \FakerPress\Module\Attachment::class )->set( 'attachment_url', 'placeholder' )->generate()->save();
+
+			return $response;
+		};
+		add_filter( 'fakerpress.module.posts.save', $side );
+
+		$data = $this->generate( [ 'quantity' => 1 ] );
+
+		remove_filter( 'fakerpress.module.posts.save', $side );
+
+		$this->assertCount( 1, $made );
+		$this->assertIsInt( $made[0] );
+		$this->assertSame( $data['run_id'], get_post_meta( $made[0], Abstract_Module::RUN_ID_META_KEY, true ) );
+		$this->assertSame( '', make( Factory::class )->get( 'attachments' )->get_run_id() );
 	}
 }

@@ -129,9 +129,19 @@ trait Handles_Batching {
 		wp_defer_term_counting( true );
 		wp_defer_comment_counting( true );
 
-		// Modules are singletons, so the run ID only lives on the module while the batch runs.
-		$previous_run_id = $module->get_run_id();
-		$module->set_run_id( $run_id );
+		// Modules are singletons, so the run ID only lives on them while the batch runs. Attachments a batch makes
+		// on the side, such as featured or inline images, come from the attachment module, so it joins the run too.
+		$stamped = [ $module ];
+		$media   = make( \FakerPress\Module\Attachment::class );
+		if ( $media !== $module ) {
+			$stamped[] = $media;
+		}
+
+		$previous_run_ids = [];
+		foreach ( $stamped as $index => $stamped_module ) {
+			$previous_run_ids[ $index ] = $stamped_module->get_run_id();
+			$stamped_module->set_run_id( $run_id );
+		}
 
 		$this->meta_skipped = [];
 		$collect            = function ( $key, $reason ): void {
@@ -159,7 +169,9 @@ trait Handles_Batching {
 			);
 		} finally {
 			// Put back what was there, so a batch started from inside another one does not unstamp the outer one.
-			$module->set_run_id( $previous_run_id );
+			foreach ( $stamped as $index => $stamped_module ) {
+				$stamped_module->set_run_id( $previous_run_ids[ $index ] );
+			}
 			remove_action( 'fakerpress.module.meta.value_refused', $collect );
 
 			// Turning deferral off updates the counts queued during the batch.
@@ -215,7 +227,7 @@ trait Handles_Batching {
 	protected function resolve_run_id( array $params, string $module ): string|\WP_Error {
 		$sent = is_string( $params['run_id'] ?? null ) ? strtolower( $params['run_id'] ) : '';
 
-		if ( '' === $sent ) {
+		if ( $sent === '' ) {
 			return UUID::v7();
 		}
 
@@ -229,7 +241,7 @@ trait Handles_Batching {
 
 		$run = make( Run_Index::class )->get( $sent );
 
-		if ( null === $run || ! $run->accepts_batch( $module, get_current_user_id() ) ) {
+		if ( $run === null || ! $run->accepts_batch( $module, get_current_user_id() ) ) {
 			return new \WP_Error(
 				'fakerpress_run_not_found',
 				__( 'No run matches this ID.', 'fakerpress' ),
@@ -289,7 +301,7 @@ trait Handles_Batching {
 			'time'         => round( $generation_time, 3 ),
 		];
 
-		if ( null !== $run_id ) {
+		if ( $run_id !== null ) {
 			$response_data['run_id'] = $run_id;
 		}
 

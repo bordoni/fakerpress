@@ -506,7 +506,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 				'type'              => 'string',
 				'default'           => '',
 				'sanitize_callback' => 'sanitize_text_field',
-				'validate_callback' => static fn( $value ): bool => is_string( $value ) && ( '' === $value || UUID::is_v7( $value ) ),
+				'validate_callback' => static fn( $value ): bool => is_string( $value ) && ( $value === '' || UUID::is_v7( $value ) ),
 			],
 		];
 	}
