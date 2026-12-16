@@ -16,6 +16,10 @@ describe( 'CommentsPage', () => {
 					post: { name: 'post', label: 'Posts' },
 				},
 				html_tags: [ 'h1', 'h2', 'p' ],
+				locales: {
+					en_US: 'English (United States)',
+					fr_FR: 'French (France)',
+				},
 			},
 		};
 	} );
@@ -26,6 +30,7 @@ describe( 'CommentsPage', () => {
 		expect(
 			screen.getByText( 'Type', { selector: '[data-slot="label"]' } )
 		).toBeInTheDocument();
+		expect( screen.getByText( 'Locale' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Post Type' ) ).toBeInTheDocument();
 		expect(
 			screen.getByText( 'Quantity', { selector: '[data-slot="label"]' } )

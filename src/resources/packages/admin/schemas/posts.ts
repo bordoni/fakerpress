@@ -12,6 +12,7 @@ export const postsSchema = z.object( {
 		start: z.string().default( '' ),
 		end: z.string().default( '' ),
 	} ),
+	locale: z.string().default( 'en_US' ),
 	post_type: z.array( z.string() ).min( 1 ),
 	parents: z.array( z.number() ).default( [] ),
 	comment_status: z.array( z.string() ).default( [] ),

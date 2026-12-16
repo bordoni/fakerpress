@@ -3,8 +3,11 @@ import apiFetch from '@wordpress/api-fetch';
 import type {
 	GenerateBatch,
 	GenerateError,
+	GenerateItemError,
+	GenerateMetaSkipped,
 	GenerateResponse,
 	GenerateResult,
+	GenerateWarning,
 	GeneratedItem,
 } from '../lib/types';
 
@@ -56,11 +59,41 @@ function describeError( err: unknown ): {
 }
 
 /**
+ * Adds warnings to the ones already collected, once each: every batch of a run repeats the same ones.
+ *
+ * @param collected Warnings collected so far, by code, field and value.
+ * @param warnings  Warnings of one response, or anything else when it has none.
+ */
+function collectWarnings(
+	collected: Map< string, GenerateWarning >,
+	warnings: unknown
+): void {
+	if ( ! Array.isArray( warnings ) ) {
+		return;
+	}
+
+	warnings.forEach( ( warning: GenerateWarning ) => {
+		if ( ! warning || typeof warning.message !== 'string' ) {
+			return;
+		}
+		const key = [
+			warning.code,
+			warning.data?.field,
+			warning.data?.value,
+		].join( '|' );
+		if ( ! collected.has( key ) ) {
+			collected.set( key, warning );
+		}
+	} );
+}
+
+/**
  * Hook that handles the full generate lifecycle for a module.
  *
  * POSTs to /fakerpress/v1/{endpoint}/generate, handles batching
  * when the response indicates `is_capped`, and tracks progress.
- * Keeps every batch's request and raw response for the details view.
+ * Keeps every batch's request and raw response for the details view, and the
+ * warnings of every batch, once each.
  *
  * @param endpoint The REST endpoint path (e.g., 'terms', 'posts').
  * @return Generate controls and state.
@@ -93,9 +126,13 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 			const allIds: number[] = [];
 			const allLinks: ( string | number )[] = [];
 			const allItems: GeneratedItem[] = [];
+			const allErrors: GenerateItemError[] = [];
+			const metaSkipped = new Map< string, GenerateMetaSkipped >();
+			const allWarnings = new Map< string, GenerateWarning >();
 			const batches: GenerateBatch[] = [];
 			let listUrl: string | null = null;
 			let totalGenerated = 0;
+			let totalFailed = 0;
 			let totalTime = 0;
 			let offset = 0;
 			// Set from the first capped batch, so later batches don't re-roll the quantity range.
@@ -125,6 +162,16 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 							: ( body as GenerateResponse );
 
 					totalGenerated += response.generated ?? 0;
+					totalFailed += response.failed ?? 0;
+					allErrors.push( ...( response.errors ?? [] ) );
+					for ( const skipped of response.meta_skipped ?? [] ) {
+						const seen = metaSkipped.get( skipped.key );
+						metaSkipped.set( skipped.key, {
+							...skipped,
+							count: skipped.count + ( seen?.count ?? 0 ),
+						} );
+					}
+					collectWarnings( allWarnings, response.warnings );
 					totalTime += response.time ?? 0;
 					allIds.push( ...( response.ids ?? [] ) );
 					// Links arrive as a list; older responses keyed them by index, which made batches overwrite each other.
@@ -138,14 +185,20 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 						response: body,
 					} );
 
+					// Failed items count as done, or a batch where everything fails would repeat forever;
+					// a batch that reports neither stops the run for the same reason.
+					const attempted = totalGenerated + totalFailed;
+					const batchAttempted =
+						( response.generated ?? 0 ) + ( response.failed ?? 0 );
 					if (
 						response.is_capped &&
-						response.total > totalGenerated
+						response.total > attempted &&
+						batchAttempted > 0
 					) {
 						total = response.total;
-						offset = totalGenerated;
+						offset = attempted;
 						setProgress( {
-							current: totalGenerated,
+							current: attempted,
 							total: response.total,
 						} );
 					} else {
@@ -155,6 +208,10 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 
 				setResults( {
 					generated: totalGenerated,
+					failed: totalFailed,
+					errors: allErrors,
+					metaSkipped: [ ...metaSkipped.values() ],
+					warnings: [ ...allWarnings.values() ],
 					ids: allIds,
 					links: allLinks,
 					time: totalTime,
@@ -164,10 +221,17 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					finishedAt: new Date().toISOString(),
 				} );
 			} catch ( err: unknown ) {
+				// A request with nothing left to generate from lists what it left out in the error data.
+				collectWarnings(
+					allWarnings,
+					( err as { data?: { warnings?: unknown } } | null )?.data
+						?.warnings
+				);
 				setErrorDetails( {
 					...describeError( err ),
 					request,
 					response: err instanceof Error ? null : err,
+					warnings: [ ...allWarnings.values() ],
 					batches,
 					finishedAt: new Date().toISOString(),
 				} );
