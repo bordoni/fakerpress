@@ -35,7 +35,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	private function uninstall(): void {
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
-			define( 'WP_UNINSTALL_PLUGIN', true );
+			define( 'WP_UNINSTALL_PLUGIN', plugin_basename( __FP_FILE__ ) );
 		}
 
 		include dirname( __DIR__, 2 ) . '/uninstall.php';
@@ -91,6 +91,43 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertFalse( get_option( '_fp_activation_error_generic' ) );
 		$this->assertSame( 'keep', get_option( 'fakerpress_addon_settings' ), 'An option an add-on keeps under a similar name survives.' );
 		$this->assertSame( 'keep', get_option( 'unrelated_option' ) );
+	}
+
+	/**
+	 * The options stay while another copy of FakerPress is active, on the site or on the whole network.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_keep_the_options_while_another_copy_is_active(): void {
+		update_option( 'fakerpress-plugin-options', [ '500px' => [ 'key' => 'secret' ] ] );
+		update_option( Run_Index::OPTION, [ 'run' => [] ], false );
+
+		$active = (array) get_option( 'active_plugins', [] );
+		update_option( 'active_plugins', array_merge( $active, [ 'fakerpress-dev/fakerpress.php' ] ) );
+
+		$this->uninstall();
+
+		$this->assertSame( [ '500px' => [ 'key' => 'secret' ] ], get_option( 'fakerpress-plugin-options' ) );
+		$this->assertSame( [ 'run' => [] ], get_option( Run_Index::OPTION ) );
+
+		update_option( 'active_plugins', $active );
+
+		if ( is_multisite() ) {
+			$network = (array) get_site_option( 'active_sitewide_plugins', [] );
+			update_site_option( 'active_sitewide_plugins', $network + [ 'fakerpress-dev/fakerpress.php' => time() ] );
+
+			$this->uninstall();
+
+			$this->assertSame( [ '500px' => [ 'key' => 'secret' ] ], get_option( 'fakerpress-plugin-options' ), 'A copy active on the network keeps every site\'s options.' );
+
+			update_site_option( 'active_sitewide_plugins', $network );
+		}
+
+		$this->uninstall();
+
+		$this->assertFalse( get_option( 'fakerpress-plugin-options' ), 'Once no other copy is active, the options go.' );
 	}
 
 	/**

@@ -5,7 +5,7 @@
  * Runs when the plugin is deleted and removes the FakerPress options, the run index
  * included, from every site. Generated content, the flags and run IDs on it and the
  * list of generated terms are left alone, so leftover fake data can still be erased
- * after a reinstall.
+ * after a reinstall. Sites where another copy of FakerPress is still active keep their options.
  *
  * Plain WordPress functions only: the plugin is not loaded here, and this file
  * also has to run where the plugin never could (an older PHP, no `vendor/`).
@@ -19,7 +19,28 @@
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 /**
- * Deletes the FakerPress options of the current site.
+ * Whether another copy of FakerPress is among the given active plugins.
+ *
+ * Every copy reads the same options, so they stay while one is still in use.
+ *
+ * @since 0.12.1
+ *
+ * @param array<int|string, mixed> $plugins Active plugin files.
+ *
+ * @return bool
+ */
+$fakerpress_other_copy_active = static function ( array $plugins ): bool {
+	foreach ( $plugins as $plugin ) {
+		if ( is_string( $plugin ) && $plugin !== WP_UNINSTALL_PLUGIN && basename( $plugin ) === 'fakerpress.php' ) {
+			return true;
+		}
+	}
+
+	return false;
+};
+
+/**
+ * Deletes the FakerPress options of the current site, unless another copy of FakerPress is active there.
  *
  * The options are listed one by one, not by prefix, so options an add-on keeps under a similar name survive.
  *
@@ -27,8 +48,12 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
  *
  * @return void
  */
-$fakerpress_uninstall_site = static function (): void {
+$fakerpress_uninstall_site = static function () use ( $fakerpress_other_copy_active ): void {
 	global $wpdb;
+
+	if ( $fakerpress_other_copy_active( (array) get_option( 'active_plugins', [] ) ) ) {
+		return;
+	}
 
 	$options = [
 		'fakerpress-plugin-options',
@@ -68,6 +93,11 @@ $fakerpress_uninstall_site = static function (): void {
 if ( ! is_multisite() ) {
 	$fakerpress_uninstall_site();
 
+	return;
+}
+
+// A copy active on the whole network uses the options of every site.
+if ( $fakerpress_other_copy_active( array_keys( (array) get_site_option( 'active_sitewide_plugins', [] ) ) ) ) {
 	return;
 }
 
