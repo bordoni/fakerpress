@@ -129,6 +129,30 @@ class DocumentationEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * The erase routes document their own request and responses: counts for the status, a batch for the erase.
+	 *
+	 * @test
+	 */
+	public function it_should_document_the_erase_routes(): void {
+		$paths = $this->dispatch_rest_request( 'GET', $this->route )->get_data()['paths'];
+
+		$status = $paths['/erase/status']['get']['responses'][200]['content']['application/json']['schema'];
+		$batch  = $paths['/erase']['post']['responses'][200]['content']['application/json']['schema'];
+
+		$this->assertArrayHasKey( 'counts', $status['properties']['data']['properties'] );
+		$this->assertArrayHasKey( 'total', $status['properties']['data']['properties'] );
+		$this->assertArrayNotHasKey( 'done', $status['properties']['data']['properties'] );
+		$this->assertArrayHasKey( 'done', $batch['properties']['data']['properties'] );
+		$this->assertArrayHasKey( 'next', $batch['properties']['data']['properties'] );
+
+		$request = wp_json_encode( $paths['/erase']['post'] );
+
+		foreach ( [ 'force', 'batch_size', 'next_module', 'next_offset' ] as $param ) {
+			$this->assertStringContainsString( "\"{$param}\"", $request, "The {$param} parameter is documented." );
+		}
+	}
+
+	/**
 	 * Verify that the response contains tags.
 	 *
 	 * @test

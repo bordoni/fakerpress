@@ -255,8 +255,14 @@ class Erase extends Abstract_Endpoint {
 
 			// One request walks at most SCAN_ITEM_LIMIT items of a module that deletes nothing.
 			while ( $scanned < static::SCAN_ITEM_LIMIT ) {
-				$size     = min( $batch_size, static::SCAN_ITEM_LIMIT - $scanned );
-				$items    = $this->fetch_batch( $slug, $module, $size, $offset );
+				$size  = min( $batch_size, static::SCAN_ITEM_LIMIT - $scanned );
+				$items = $this->fetch_batch( $slug, $module, $size, $offset );
+
+				// A module replaced through the `fakerpress.modules` filter may ignore the paging arguments.
+				if ( $slug !== 'terms' ) {
+					$items = array_slice( $items, 0, $size );
+				}
+
 				$count    = $this->count_batch( $slug, $items );
 				$scanned += $size;
 
@@ -325,9 +331,18 @@ class Erase extends Abstract_Endpoint {
 			}
 		}
 
+		// Clearing stale term IDs is progress: walk the terms again from the start, since the modules
+		// before them were already walked to the end.
+		if ( $progressed && $next === null ) {
+			$next = [
+				'module' => 'terms',
+				'offset' => 0,
+			];
+		}
+
 		return $this->success_response(
 			[
-				'done'        => ! $progressed && $deleted === 0 && $next === null,
+				'done'        => $deleted === 0 && $next === null,
 				'next'        => $next,
 				'batch'       => $attempted,
 				'deleted'     => $deleted,

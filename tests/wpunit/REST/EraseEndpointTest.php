@@ -249,6 +249,14 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( 1, $data['unconfirmed'] );
 		$this->assertSame( [ $term ], $data['batch'][0]['unconfirmed_ids'] );
 		$this->assertFalse( $data['done'], 'Clearing the stale IDs was progress.' );
+		$this->assertSame(
+			[
+				'module' => 'terms',
+				'offset' => 0,
+			],
+			$data['next'],
+			'The next request walks the terms again, not the modules before them.'
+		);
 		$this->assertSame( [ 'category' => [ $term ] ], Term::fetch() );
 
 		$data = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 10 ] )->get_data()['data'];
@@ -378,7 +386,8 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( 1, $data['deleted'] );
 		$this->assertSame( 0, $data['failed'] );
-		$this->assertFalse( get_user_by( 'id', $user_id ) );
+		// On Multisite, wp_delete_user() only removes the user from this site.
+		$this->assertFalse( is_multisite() ? is_user_member_of_blog( $user_id ) : get_user_by( 'id', $user_id ) );
 	}
 
 	/**
@@ -800,6 +809,36 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A replacement module whose fetch() ignores the paging arguments still erases one batch per request.
+	 *
+	 * @test
+	 */
+	public function it_should_bound_a_module_that_ignores_paging(): void {
+		$this->set_admin_user();
+
+		for ( $i = 0; $i < 3; $i++ ) {
+			$this->flag_post();
+		}
+
+		$replace = static function ( array $modules ): array {
+			return array_map(
+				static function ( $module ) {
+					return $module::get_slug() === Post::get_slug() ? new Unpaged_Post() : $module;
+				},
+				$modules
+			);
+		};
+		add_filter( 'fakerpress.modules', $replace );
+
+		$data = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 1 ] )->get_data()['data'];
+
+		remove_filter( 'fakerpress.modules', $replace );
+
+		$this->assertSame( 1, $data['deleted'] );
+		$this->assertCount( 2, Post::fetch() );
+	}
+
+	/**
 	 * A batch size below the schema minimum is rejected.
 	 *
 	 * @test
@@ -882,4 +921,24 @@ class Erase_With_Odd_Scan extends Erase {
 	 * @var int
 	 */
 	protected const SCAN_ITEM_LIMIT = 3;
+}
+
+/**
+ * Posts module whose fetch() ignores paging, like a replacement written for older releases.
+ *
+ * @since 0.12.1
+ */
+class Unpaged_Post extends Post {
+	/**
+	 * Lists every flagged post, whatever arguments it gets.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param array $args Ignored.
+	 *
+	 * @return int[]
+	 */
+	public static function fetch( array $args = [] ): array {
+		return parent::fetch();
+	}
 }

@@ -9,9 +9,10 @@ import type { EraseBatchResult, EraseCursor, EraseStatus } from '../lib/types';
 const BATCH_SIZE = 100;
 
 /**
- * Upper bound on requests for one run, so a broken response cannot loop forever.
+ * Requests allowed on top of one per batch of the first total, so a broken response
+ * cannot loop forever while a large run still has room to finish.
  */
-const MAX_REQUESTS = 10000;
+const EXTRA_REQUESTS = 10000;
 
 export interface EraseProgress {
 	current: number;
@@ -123,9 +124,11 @@ export function useEraseData(): UseEraseDataReturn {
 
 			let done = false;
 			let requests = 0;
+			const maxRequests =
+				Math.ceil( total / BATCH_SIZE ) + EXTRA_REQUESTS;
 
 			while ( ! done ) {
-				if ( ++requests > MAX_REQUESTS ) {
+				if ( ++requests > maxRequests ) {
 					throw new Error(
 						__(
 							'Erase stopped after too many requests.',
@@ -154,7 +157,13 @@ export function useEraseData(): UseEraseDataReturn {
 
 				const result = batch.data;
 
-				if ( ! result || typeof result.done !== 'boolean' ) {
+				if (
+					! result ||
+					typeof result.done !== 'boolean' ||
+					typeof result.deleted !== 'number' ||
+					! Array.isArray( result.batch ) ||
+					( result.next !== null && typeof result.next !== 'object' )
+				) {
 					throw new Error(
 						__(
 							'Unexpected response from the erase endpoint.',

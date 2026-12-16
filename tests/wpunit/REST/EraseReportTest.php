@@ -83,7 +83,8 @@ class EraseReportTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertNull( get_comment( $spam_comment ), 'Generated comments marked as spam are erased too.' );
 		$this->assertNull( get_post( $fake_attachment ) );
 		$this->assertNull( get_term( $fake_term ) );
-		$this->assertFalse( get_userdata( $fake_user ) );
+		// On Multisite, wp_delete_user() only removes the user from this site.
+		$this->assertFalse( is_multisite() ? is_user_member_of_blog( $fake_user ) : get_userdata( $fake_user ) );
 		$this->assertNotNull( get_post( $real_post ) );
 		$this->assertNotNull( get_post( $real_attachment ) );
 		$this->assertNotFalse( get_userdata( $real_user ) );

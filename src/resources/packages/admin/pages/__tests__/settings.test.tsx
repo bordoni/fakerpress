@@ -140,6 +140,7 @@ describe( 'SettingsPage', () => {
 			.mockResolvedValueOnce( {
 				data: {
 					done: false,
+					next: null,
 					batch: [ { type: 'posts', deleted: 1, failed: 0 } ],
 					deleted: 1,
 					failed: 0,
@@ -148,6 +149,7 @@ describe( 'SettingsPage', () => {
 			.mockResolvedValueOnce( {
 				data: {
 					done: true,
+					next: null,
 					batch: [ { type: 'posts', deleted: 1, failed: 0 } ],
 					deleted: 1,
 					failed: 0,
@@ -187,6 +189,7 @@ describe( 'SettingsPage', () => {
 			.mockResolvedValueOnce( {
 				data: {
 					done: true,
+					next: null,
 					batch: [
 						{
 							type: 'posts',
@@ -511,5 +514,88 @@ describe( 'SettingsPage', () => {
 				failed: 0,
 			},
 		} );
+	} );
+
+	it( 'reports a batch response without its batch list', async () => {
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 1 }, total: 1 },
+			} )
+			.mockResolvedValueOnce( { data: { done: true, failed: 1 } } );
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText(
+				'Unexpected response from the erase endpoint.'
+			)
+		).toBeInTheDocument();
+		expect(
+			screen.queryByText( 'There was nothing to erase.' )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'shows progress while batches run and the final count when done', async () => {
+		let finishBatch: ( value: unknown ) => void = () => {};
+		const line = ( deleted: number, keptIds: number[] ) => ( {
+			type: 'posts',
+			deleted,
+			kept: keptIds.length,
+			unconfirmed: 0,
+			kept_ids: keptIds,
+			unconfirmed_ids: [],
+			failed: 0,
+			failed_ids: [],
+		} );
+
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 4 }, total: 4 },
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: false,
+					next: { module: 'posts', offset: 1 },
+					batch: [ line( 2, [ 7 ] ) ],
+					deleted: 2,
+					kept: 1,
+					unconfirmed: 0,
+					failed: 0,
+				},
+			} )
+			.mockReturnValueOnce(
+				new Promise( ( resolve ) => {
+					finishBatch = resolve;
+				} )
+			);
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText( 'Erasing 2 of 4…' )
+		).toBeInTheDocument();
+		expect( screen.getByText( '50%' ) ).toBeInTheDocument();
+
+		finishBatch( {
+			data: {
+				done: true,
+				next: null,
+				batch: [ line( 1, [ 7 ] ) ],
+				deleted: 1,
+				kept: 1,
+				unconfirmed: 0,
+				failed: 0,
+			},
+		} );
+
+		expect(
+			await screen.findByText(
+				'3 items erased. 1 item kept because it has comments FakerPress did not create.'
+			)
+		).toBeInTheDocument();
+		expect( screen.getByText( 'Erased 3 of 4' ) ).toBeInTheDocument();
+		expect( screen.getByText( '75%' ) ).toBeInTheDocument();
 	} );
 } );
