@@ -211,11 +211,21 @@ class Posts extends Abstract_Endpoint {
 			);
 		}
 
+		// Resolve the run ID, minting one for the first batch.
+		$run_id = $this->resolve_run_id( $params, $module::get_slug() );
+		if ( is_wp_error( $run_id ) ) {
+			return $this->error_response(
+				$run_id->get_error_message(),
+				$run_id->get_error_code(),
+				$run_id->get_error_data()['status'] ?? 400
+			);
+		}
+
 		// Calculate quantity with batching support.
 		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the posts.
-		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params );
+		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params, $run_id );
 		$errors  = $this->get_batched_errors( $module );
 
 		$end_time = microtime( true );
@@ -233,6 +243,8 @@ class Posts extends Abstract_Endpoint {
 		$view            = make( View_Factory::class )->get( 'posts' );
 		$formatted_links = array_map( [ $view, 'format_link' ], $results );
 
+		$run_id = $this->record_run_batch( $run_id, $module::get_slug(), count( $results ) );
+
 		$response_data = $this->build_batched_response_data(
 			$results,
 			$batch_info,
@@ -240,7 +252,8 @@ class Posts extends Abstract_Endpoint {
 			$end_time - $start_time,
 			'post',
 			$errors,
-			$warnings->get()
+			$warnings->get(),
+			$run_id
 		);
 
 		$message = $this->format_batched_success_message(
