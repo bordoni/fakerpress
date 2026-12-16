@@ -194,6 +194,93 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Posts with the same date keep their order between pages, so one walked past is not met again while a
+	 * deletable one is skipped.
+	 *
+	 * @test
+	 */
+	public function it_should_page_posts_with_the_same_date_in_a_stable_order(): void {
+		$this->set_admin_user();
+
+		$date = '2024-01-01 00:00:00';
+		$kept = [];
+
+		// The oldest ID sorts last, behind the kept posts.
+		$deletable = $this->flag_post( $date );
+
+		for ( $i = 0; $i < 3; $i++ ) {
+			$kept[] = $this->flag_post( $date );
+			static::factory()->comment->create( [ 'comment_post_ID' => end( $kept ) ] );
+		}
+
+		$endpoint = new Erase_With_Small_Scan( make( Factory::class ) );
+		$request  = new WP_REST_Request( 'POST', $this->route );
+		$seen     = [];
+		$request->set_param( 'batch_size', 1 );
+
+		for ( $i = 0; $i < 10 && get_post( $deletable ); $i++ ) {
+			$data = $endpoint->erase_batch( $request )->get_data()['data'];
+			$seen = array_merge( $seen, $data['batch'][0]['kept_ids'] ?? [] );
+
+			if ( $data['next'] ) {
+				$request->set_param( 'next_module', $data['next']['module'] );
+				$request->set_param( 'next_offset', $data['next']['offset'] );
+			}
+		}
+
+		$this->assertNull( get_post( $deletable ) );
+		$this->assertSame( count( $seen ), count( array_unique( $seen ) ), 'No kept post is walked twice.' );
+	}
+
+	/**
+	 * A term that stays, in a batch whose stale IDs are cleared, is counted once.
+	 *
+	 * @test
+	 */
+	public function it_should_count_a_kept_term_once_when_stale_ids_are_cleared(): void {
+		$this->set_admin_user();
+
+		$term = static::factory()->category->create( [ 'name' => 'Pricing' ] );
+		update_option( 'fakerpress.module_flag.' . Term::get_slug(), [ 'category' => [ 999998, $term, 999999 ] ] );
+
+		$data = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 10 ] )->get_data()['data'];
+
+		$this->assertSame( 1, $data['unconfirmed'] );
+		$this->assertSame( [ $term ], $data['batch'][0]['unconfirmed_ids'] );
+		$this->assertFalse( $data['done'], 'Clearing the stale IDs was progress.' );
+		$this->assertSame( [ 'category' => [ $term ] ], Term::fetch() );
+
+		$data = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 10 ] )->get_data()['data'];
+
+		$this->assertTrue( $data['done'] );
+		$this->assertSame( 1, $data['unconfirmed'] );
+	}
+
+	/**
+	 * Erasing asks for `manage_options`, like the Settings page, whatever capability generating needs.
+	 *
+	 * @test
+	 */
+	public function it_should_let_administrators_erase_whatever_the_generate_capability(): void {
+		$this->set_admin_user();
+		$post_id = $this->flag_post();
+
+		$custom = static function () {
+			return 'fp_custom_generate';
+		};
+		add_filter( 'fakerpress.rest.access_capability', $custom );
+
+		$this->assert_success_response( $this->dispatch_rest_request( 'GET', $this->status_route ) );
+		$this->assert_success_response( $this->dispatch_rest_request( 'POST', $this->route ) );
+		$this->assertNull( get_post( $post_id ) );
+
+		$this->set_user_with_role( 'editor' );
+		$this->assertSame( 403, $this->dispatch_rest_request( 'POST', $this->route )->get_status() );
+
+		remove_filter( 'fakerpress.rest.access_capability', $custom );
+	}
+
+	/**
 	 * The status endpoint counts every flagged module.
 	 *
 	 * @test
@@ -201,11 +288,16 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_count_flagged_content(): void {
 		$this->set_admin_user();
 
-		$this->flag_post();
-		$this->flag_attachment();
-		$this->flag_comment();
-		$this->flag_user();
+		// Two of each, so a count that only read the first page would show.
+		for ( $i = 0; $i < 2; $i++ ) {
+			$this->flag_post();
+			$this->flag_attachment();
+			$this->flag_comment();
+			$this->flag_user();
+		}
+
 		$this->flag_term( 'category' );
+		$this->flag_term( 'post_tag' );
 
 		$response = $this->dispatch_rest_request( 'GET', $this->status_route );
 
@@ -213,12 +305,12 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 
 		$data = $response->get_data()['data'];
 
-		$this->assertSame( 1, $data['counts']['posts'] );
-		$this->assertSame( 1, $data['counts']['attachments'] );
-		$this->assertSame( 1, $data['counts']['terms'] );
-		$this->assertSame( 1, $data['counts']['comments'] );
-		$this->assertSame( 1, $data['counts']['users'] );
-		$this->assertSame( 5, $data['total'] );
+		$this->assertSame( 2, $data['counts']['posts'] );
+		$this->assertSame( 2, $data['counts']['attachments'] );
+		$this->assertSame( 2, $data['counts']['terms'] );
+		$this->assertSame( 2, $data['counts']['comments'] );
+		$this->assertSame( 2, $data['counts']['users'] );
+		$this->assertSame( 10, $data['total'] );
 	}
 
 	/**
@@ -444,8 +536,21 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$data = $endpoint->erase_batch( $request )->get_data()['data'];
 
 		$this->assertSame( 1, $data['deleted'] );
-		$this->assertNull( $data['next'] );
+		$this->assertSame(
+			[
+				'module' => 'posts',
+				'offset' => 3,
+			],
+			$data['next'],
+			'After erasing past kept posts, the cursor keeps the place instead of walking them again.'
+		);
 		$this->assertNull( get_post( $deletable ) );
+
+		$request->set_param( 'next_offset', $data['next']['offset'] );
+
+		$data = $endpoint->erase_batch( $request )->get_data()['data'];
+
+		$this->assertTrue( $data['done'] );
 		$this->assertNotNull( get_post( $first_kept ) );
 		$this->assertNotNull( get_post( $second_kept ) );
 		$this->assertNotNull( get_post( $third_kept ) );

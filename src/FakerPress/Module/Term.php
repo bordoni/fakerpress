@@ -68,7 +68,7 @@ class Term extends Abstract_Module {
 	}
 
 	/**
-	 * Counts the terms `fetch()` lists, without loading their IDs.
+	 * Counts the terms `fetch()` lists, from the option that lists them.
 	 *
 	 * @since 0.12.1
 	 *

@@ -20,36 +20,54 @@ use WP_REST_Request;
 trait Erases_Over_REST {
 
 	/**
-	 * Calls the erase endpoint until it reports done, and returns the counts per module.
+	 * Calls the erase endpoint until it reports done, following its cursor, and returns the counts per module.
 	 *
-	 * Deleted items add up over the requests. What stays is what the last request walked past, which is
-	 * every item left when the run is small enough to finish without a resume cursor.
+	 * Deleted items add up over the requests. Items that stay are walked past again by later requests, so they
+	 * are counted once each by ID.
 	 *
 	 * @since 0.12.1
 	 *
+	 * @param array $params Extra body parameters for every request, such as `batch_size`.
+	 *
 	 * @return array<string,Erase_Count> Counts keyed by module slug.
 	 */
-	protected function erase_all(): array {
+	protected function erase_all( array $params = [] ): array {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		}
 
 		$deleted = [];
-		$last    = [];
+		$stayed  = [];
+		$next    = null;
+		$data    = [ 'done' => false ];
 
-		for ( $request = 0; $request < 100; $request++ ) {
-			$response = rest_do_request( new WP_REST_Request( 'POST', '/fakerpress/v1/erase' ) );
-			$data     = $response->get_data()['data'] ?? null;
+		for ( $request = 0; $request < 1000 && ! $data['done']; $request++ ) {
+			$body = $params;
+
+			if ( $next ) {
+				$body['next_module'] = $next['module'];
+				$body['next_offset'] = $next['offset'];
+			}
+
+			$rest = new WP_REST_Request( 'POST', '/fakerpress/v1/erase' );
+			$rest->set_body_params( $body );
+
+			$response = rest_do_request( $rest );
 
 			$this->assertSame( 200, $response->get_status(), 'The erase request failed.' );
 
-			foreach ( $data['batch'] as $line ) {
-				$deleted[ $line['type'] ] = ( $deleted[ $line['type'] ] ?? 0 ) + $line['deleted'];
-				$last[ $line['type'] ]    = $line;
-			}
+			$data = $response->get_data()['data'];
+			$next = $data['next'];
 
-			if ( $data['done'] ) {
-				break;
+			foreach ( $data['batch'] as $line ) {
+				$type             = $line['type'];
+				$deleted[ $type ] = ( $deleted[ $type ] ?? 0 ) + $line['deleted'];
+
+				foreach ( [ 'kept', 'unconfirmed', 'failed' ] as $reason ) {
+					foreach ( $line[ "{$reason}_ids" ] as $id ) {
+						$stayed[ $type ][ $reason ][ $id ] = true;
+					}
+				}
 			}
 		}
 
@@ -57,8 +75,13 @@ trait Erases_Over_REST {
 
 		$counts = [];
 
-		foreach ( $deleted as $slug => $count ) {
-			$counts[ $slug ] = new Erase_Count( $count, $last[ $slug ]['kept'], $last[ $slug ]['failed'], $last[ $slug ]['unconfirmed'] );
+		foreach ( $deleted as $type => $count ) {
+			$counts[ $type ] = new Erase_Count(
+				$count,
+				count( $stayed[ $type ]['kept'] ?? [] ),
+				count( $stayed[ $type ]['failed'] ?? [] ),
+				count( $stayed[ $type ]['unconfirmed'] ?? [] )
+			);
 		}
 
 		return $counts;

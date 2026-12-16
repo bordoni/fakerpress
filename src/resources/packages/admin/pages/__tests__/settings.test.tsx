@@ -398,4 +398,64 @@ describe( 'SettingsPage', () => {
 			await screen.findByText( 'Sorry, you are not allowed to do that.' )
 		).toBeInTheDocument();
 	} );
+
+	it( 'reports a malformed status response instead of saying there was nothing to erase', async () => {
+		apiFetchMock.mockResolvedValueOnce( { data: {} } );
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText(
+				'Unexpected response from the erase endpoint.'
+			)
+		).toBeInTheDocument();
+		expect( apiFetchMock ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'keeps Save disabled while an erase runs', async () => {
+		Element.prototype.hasPointerCapture = () => false;
+		Element.prototype.scrollIntoView = () => {};
+
+		let finishBatch: ( value: unknown ) => void = () => {};
+
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 1 }, total: 1 },
+			} )
+			.mockReturnValueOnce(
+				new Promise( ( resolve ) => {
+					finishBatch = resolve;
+				} )
+			);
+
+		render( <SettingsPage /> );
+		await userEvent.click(
+			screen.getByRole( 'combobox', { name: /Who can generate/i } )
+		);
+		await userEvent.click(
+			await screen.findByRole( 'option', {
+				name: /Administrators \(manage_options\)/,
+			} )
+		);
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeEnabled();
+
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByRole( 'button', { name: 'Save' } )
+		).toBeDisabled();
+
+		finishBatch( {
+			data: {
+				done: true,
+				next: null,
+				batch: [],
+				deleted: 0,
+				kept: 0,
+				unconfirmed: 0,
+				failed: 0,
+			},
+		} );
+	} );
 } );

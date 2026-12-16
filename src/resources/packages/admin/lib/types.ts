@@ -156,6 +156,7 @@ export interface EraseBatchLine {
 	kept_ids: number[];
 	unconfirmed_ids: number[];
 	failed: number;
+	failed_ids: number[];
 }
 
 /**

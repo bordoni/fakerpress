@@ -106,9 +106,21 @@ class Erase extends Abstract_Endpoint {
 	 *
 	 * @since 0.12.1
 	 *
-	 * @var string
+	 * @var ?string
 	 */
 	protected ?string $permission_required = 'manage_options';
+
+	/**
+	 * Erasing is a Settings page action, so it asks for what that page asks for, `manage_options`,
+	 * whatever capability generating needs.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return string
+	 */
+	public function get_access_capability(): string {
+		return 'manage_options';
+	}
 
 	/**
 	 * Get the routes configuration for this endpoint.
@@ -117,7 +129,7 @@ class Erase extends Abstract_Endpoint {
 	 *
 	 * @return array
 	 */
-	protected function get_routes() {
+	protected function get_routes(): array {
 		return [
 			''        => [
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -168,18 +180,20 @@ class Erase extends Abstract_Endpoint {
 	/**
 	 * Erase one batch and report whether any content is left.
 	 *
-	 * The endpoint is stateless: it always fetches the first items of each module, which is
-	 * enough because deleted items no longer show up in the next request. When a module
-	 * deletes nothing, the request moves on to the next one so the run always terminates.
+	 * The endpoint keeps no state: each request fetches the items of each module from the
+	 * start, or from the `next` cursor the previous request returned. Deleted items no longer
+	 * show up, so the walk only has to step past the ones that stay. When a module deletes
+	 * nothing, the request moves on to the next one so the run always terminates.
 	 *
 	 * Items that are kept on purpose, because they have comments FakerPress did not create,
 	 * or that FakerPress may not have generated, are walked past like failed ones. They are
-	 * reported so the page can tell the user what stayed and why.
+	 * reported with their IDs so the page can tell the user what stayed and why.
 	 *
 	 * One request only walks 1000 items per module when nothing can be erased. A block of
 	 * kept items that fills the walk would otherwise hide deletable ones behind it, so the
 	 * response then carries a `next` cursor and the caller resumes from that module and
-	 * offset instead of stopping with deletable items still in place.
+	 * offset. A request that erased items past such a block returns a cursor too, so the
+	 * next one does not walk the block again.
 	 *
 	 * @since 0.12.1
 	 *
@@ -194,11 +208,10 @@ class Erase extends Abstract_Endpoint {
 			$batch_size = self::DEFAULT_BATCH_SIZE;
 		}
 
-		// Resume where the previous request ran out of its scan budget. Modules before this
-		// one were already handled there.
+		// Resume where the previous request stopped. Modules before this one were already handled there.
 		$next_module = $request->get_param( 'next_module' );
 		$next_index  = is_string( $next_module ) ? array_search( $next_module, self::TARGETS, true ) : false;
-		$start_index = false !== $next_index ? (int) $next_index : 0;
+		$start_index = $next_index !== false ? (int) $next_index : 0;
 		$next_offset = max( 0, (int) $request->get_param( 'next_offset' ) );
 
 		$attempted   = [];
@@ -219,88 +232,88 @@ class Erase extends Abstract_Endpoint {
 				continue;
 			}
 
-			$type_deleted         = 0;
-			$type_kept            = 0;
-			$type_unconfirmed     = 0;
-			$type_failed          = 0;
-			$type_kept_ids        = [];
-			$type_unconfirmed_ids = [];
-			$type_attempted       = false;
-			$offset               = $next_module === $slug ? $next_offset : 0;
+			$line   = [
+				'type'            => $slug,
+				'deleted'         => 0,
+				'kept'            => 0,
+				'unconfirmed'     => 0,
+				'kept_ids'        => [],
+				'unconfirmed_ids' => [],
+				'failed'          => 0,
+				'failed_ids'      => [],
+			];
+			$offset = $next_module === $slug ? $next_offset : 0;
 
 			// Terms are listed in an option that delete() edits, so counting it shows whether
 			// removing stale IDs made progress even when nothing was erased.
-			$listed = 'terms' === $slug ? $this->count_items( $slug ) : 0;
-
-			$scans = 0;
-			$count = 0;
+			$listed = $slug === 'terms' ? $this->count_items( $slug ) : 0;
+			$scans  = 0;
+			$count  = 0;
 
 			for ( $scan = 0; $scan < $max_scans; $scan++ ) {
 				$items = $this->fetch_batch( $slug, $module, $batch_size, $offset );
-
 				$scans = $scan + 1;
 				$count = $this->count_batch( $slug, $items );
 
-				if ( 0 === $count ) {
+				if ( $count === 0 ) {
 					break;
 				}
 
-				$type_attempted = true;
-				$results        = $module::delete( $items );
-				$tally          = $this->tally_deletions( $slug, is_array( $results ) ? $results : [] );
+				$results = $module::delete( $items );
+				$tally   = $this->tally_deletions( $slug, is_array( $results ) ? $results : [] );
 
-				$type_deleted        += $tally['count']->deleted;
-				$type_kept           += $tally['count']->kept;
-				$type_unconfirmed    += $tally['count']->unconfirmed;
-				$type_failed         += $tally['count']->failed;
-				$type_kept_ids        = array_merge( $type_kept_ids, $tally['kept_ids'] );
-				$type_unconfirmed_ids = array_merge( $type_unconfirmed_ids, $tally['unconfirmed_ids'] );
+				$line['deleted']        += $tally['count']->deleted;
+				$line['kept']           += $tally['count']->kept;
+				$line['unconfirmed']    += $tally['count']->unconfirmed;
+				$line['failed']         += $tally['count']->failed;
+				$line['kept_ids']        = array_merge( $line['kept_ids'], $tally['kept_ids'] );
+				$line['unconfirmed_ids'] = array_merge( $line['unconfirmed_ids'], $tally['unconfirmed_ids'] );
+				$line['failed_ids']      = array_merge( $line['failed_ids'], $tally['failed_ids'] );
 
 				if ( $tally['count']->deleted > 0 ) {
 					break;
 				}
 
-				if ( 'terms' === $slug ) {
+				$stayed = $count;
+
+				// Gone terms are dropped from the option without a deletion result, so the list
+				// shrinking is progress, and only the terms that stayed are skipped.
+				if ( $slug === 'terms' ) {
 					$now_listed = $this->count_items( $slug );
 
-					// Gone terms are dropped from the option without a deletion result, so
-					// the list shrinking is progress. Retry from the start of the new list.
 					if ( $now_listed < $listed ) {
+						$stayed    -= $listed - $now_listed;
 						$listed     = $now_listed;
 						$progressed = true;
-						continue;
 					}
 				}
 
 				// Items that stayed are still first in the list, so skip past them.
-				$offset += $count;
+				$offset += $stayed;
 			}
 
-			if ( ! $type_attempted ) {
+			// Nothing listed for this module.
+			if ( $scans === 1 && $count === 0 ) {
 				continue;
 			}
 
-			$attempted[] = [
-				'type'            => $slug,
-				'deleted'         => $type_deleted,
-				'kept'            => $type_kept,
-				'unconfirmed'     => $type_unconfirmed,
-				'kept_ids'        => $type_kept_ids,
-				'unconfirmed_ids' => $type_unconfirmed_ids,
-				'failed'          => $type_failed,
-			];
+			$attempted[]  = $line;
+			$deleted     += $line['deleted'];
+			$kept        += $line['kept'];
+			$unconfirmed += $line['unconfirmed'];
+			$failed      += $line['failed'];
 
-			$deleted     += $type_deleted;
-			$kept        += $type_kept;
-			$unconfirmed += $type_unconfirmed;
-			$failed      += $type_failed;
-
-			if ( $type_deleted > 0 ) {
+			// Items before the offset stay, so the next request starts there instead of walking them again.
+			if ( $line['deleted'] > 0 ) {
+				$next = $offset > 0 ? [
+					'module' => $slug,
+					'offset' => $offset,
+				] : null;
 				break;
 			}
 
-			// The list still has items when the budget ran out mid-walk: hand back a cursor.
-			if ( $scans >= $max_scans && $count > 0 && $offset > 0 ) {
+			// The budget ran out on a full page, so more items may follow: hand back a cursor.
+			if ( $scans >= $max_scans && $count >= $batch_size ) {
 				$next = [
 					'module' => $slug,
 					'offset' => $offset,
@@ -311,7 +324,7 @@ class Erase extends Abstract_Endpoint {
 
 		return $this->success_response(
 			[
-				'done'        => ! $progressed && 0 === $deleted && null === $next,
+				'done'        => ! $progressed && $deleted === 0 && $next === null,
 				'next'        => $next,
 				'batch'       => $attempted,
 				'deleted'     => $deleted,
@@ -354,7 +367,7 @@ class Erase extends Abstract_Endpoint {
 	 * @return int
 	 */
 	private function count_batch( string $slug, array $items ): int {
-		if ( 'terms' !== $slug ) {
+		if ( $slug !== 'terms' ) {
 			return count( $items );
 		}
 
@@ -384,18 +397,29 @@ class Erase extends Abstract_Endpoint {
 	private function fetch_batch( string $slug, Abstract_Module $module, int $batch_size, int $offset = 0 ): array {
 		switch ( $slug ) {
 			case 'posts':
+			case 'attachments':
 				return $module::fetch(
 					[
 						'nopaging'       => false,
 						'posts_per_page' => $batch_size,
 						'offset'         => $offset,
+						'no_found_rows'  => true,
+						// The ID breaks ties, so items with the same date keep their place between pages.
+						'orderby'        => [
+							'date' => 'DESC',
+							'ID'   => 'DESC',
+						],
 					]
 				);
 			case 'comments':
 				return $module::fetch(
 					[
-						'number' => $batch_size,
-						'offset' => $offset,
+						'number'  => $batch_size,
+						'offset'  => $offset,
+						'orderby' => [
+							'comment_date_gmt' => 'DESC',
+							'comment_ID'       => 'DESC',
+						],
 					]
 				);
 			case 'users':
@@ -404,14 +428,7 @@ class Erase extends Abstract_Endpoint {
 						'number'      => $batch_size,
 						'offset'      => $offset,
 						'count_total' => false,
-					]
-				);
-			case 'attachments':
-				return $module::fetch(
-					[
-						'nopaging'       => false,
-						'posts_per_page' => $batch_size,
-						'offset'         => $offset,
+						'orderby'     => 'ID',
 					]
 				);
 			case 'terms':
@@ -463,15 +480,15 @@ class Erase extends Abstract_Endpoint {
 	 * (and the account running the erase) are unconfirmed, posts and attachments with comments
 	 * FakerPress did not create are kept, and the rest failed.
 	 *
-	 * The IDs of the items that were kept are returned too: a resumed run sees the same
-	 * kept items again, so the page can count each one once instead of by request.
+	 * The IDs of the items that stayed are returned too: a resumed run sees the same items
+	 * again, so the page can count each one once instead of by request.
 	 *
 	 * @since 0.12.1
 	 *
 	 * @param string $slug    Module slug.
 	 * @param array  $results Results from `delete()`.
 	 *
-	 * @return array{count: Erase_Count, kept_ids: int[], unconfirmed_ids: int[]} Counts and the IDs behind them.
+	 * @return array{count: Erase_Count, kept_ids: int[], unconfirmed_ids: int[], failed_ids: int[]} Counts and the IDs behind them.
 	 */
 	private function tally_deletions( string $slug, array $results ): array {
 		$count           = [
@@ -482,12 +499,13 @@ class Erase extends Abstract_Endpoint {
 		];
 		$kept_ids        = [];
 		$unconfirmed_ids = [];
+		$failed_ids      = [];
 		$is_post         = in_array( $slug, [ 'posts', 'attachments' ], true );
 		$listed_terms    = null;
 
 		array_walk_recursive(
 			$results,
-			function ( $value, $id ) use ( &$count, &$kept_ids, &$unconfirmed_ids, &$listed_terms, $is_post, $slug ) {
+			function ( $value, $id ) use ( &$count, &$kept_ids, &$unconfirmed_ids, &$failed_ids, &$listed_terms, $is_post, $slug ) {
 				if ( $value && ! ( $value instanceof WP_Error ) ) {
 					++$count['deleted'];
 					return;
@@ -506,6 +524,7 @@ class Erase extends Abstract_Endpoint {
 				}
 
 				++$count['failed'];
+				$failed_ids[] = (int) $id;
 			}
 		);
 
@@ -513,6 +532,7 @@ class Erase extends Abstract_Endpoint {
 			'count'           => new Erase_Count( $count['deleted'], $count['kept'], $count['failed'], $count['unconfirmed'] ),
 			'kept_ids'        => $kept_ids,
 			'unconfirmed_ids' => $unconfirmed_ids,
+			'failed_ids'      => $failed_ids,
 		];
 	}
 
@@ -604,7 +624,7 @@ class Erase extends Abstract_Endpoint {
 	 *
 	 * @return array
 	 */
-	public function get_response_schema() {
+	public function get_response_schema(): array {
 		return [
 			'type'       => 'object',
 			'properties' => [
@@ -677,6 +697,13 @@ class Erase extends Abstract_Endpoint {
 										'type'     => 'integer',
 										'examples' => [ 0 ],
 									],
+									'failed_ids'      => [
+										'type'        => 'array',
+										'description' => 'IDs of the items that could not be erased. IDs are unique within one type only.',
+										'items'       => [
+											'type' => 'integer',
+										],
+									],
 								],
 							],
 						],
@@ -719,7 +746,7 @@ class Erase extends Abstract_Endpoint {
 	 *
 	 * @return array
 	 */
-	protected function build_openapi_path_schema( array $config ) {
+	protected function build_openapi_path_schema( array $config ): array {
 		$paths = parent::build_openapi_path_schema( $config );
 
 		if ( isset( $paths['get']['responses'][200]['content']['application/json']['schema'] ) ) {

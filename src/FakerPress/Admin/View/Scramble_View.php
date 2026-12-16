@@ -133,8 +133,8 @@ class Scramble_View extends Abstract_View {
 	/**
 	 * Handle the scramble form submission.
 	 *
-	 * Mirrors the destructive-action flow in Settings_View: a typed confirmation
-	 * phrase gates an irreversible operation on real data.
+	 * A typed confirmation phrase gates an irreversible operation on real data, as
+	 * it does for erasing faked data on the Settings page.
 	 *
 	 * @since 0.11.0
 	 *

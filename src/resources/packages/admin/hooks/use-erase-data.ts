@@ -93,7 +93,21 @@ export function useEraseData(): UseEraseDataReturn {
 				method: 'GET',
 			} );
 
-			const total = status.data?.total ?? 0;
+			const total = status.data?.total;
+
+			if (
+				typeof total !== 'number' ||
+				! Number.isInteger( total ) ||
+				total < 0
+			) {
+				throw new Error(
+					__(
+						'Unexpected response from the erase endpoint.',
+						'fakerpress'
+					)
+				);
+			}
+
 			// Keyed by type and ID: a post and a user can share an ID.
 			const keptIds = new Set< string >();
 			const unconfirmedIds = new Set< string >();

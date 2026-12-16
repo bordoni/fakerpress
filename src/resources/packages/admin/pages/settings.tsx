@@ -250,7 +250,11 @@ export default function SettingsPage() {
 					</Select>
 					<Button
 						onClick={ handleSave }
-						disabled={ isSaving || capability === savedCapability }
+						disabled={
+							isSaving ||
+							isErasing ||
+							capability === savedCapability
+						}
 					>
 						{ isSaving
 							? __( 'Saving…', 'fakerpress' )
@@ -283,7 +287,9 @@ export default function SettingsPage() {
 					<DialogTrigger asChild>
 						<Button
 							variant="destructive"
-							disabled={ ! phraseMatches || isErasing }
+							disabled={
+								! phraseMatches || isErasing || isSaving
+							}
 						>
 							{ isErasing
 								? __( 'Erasing…', 'fakerpress' )
