@@ -162,7 +162,7 @@ class Users extends Abstract_Endpoint {
 		$view            = make( View_Factory::class )->get( 'users' );
 		$formatted_links = array_map( [ $view, 'format_link' ], $results );
 
-		$this->record_run_batch( $run_id, $module::get_slug(), count( $results ) );
+		$run_id = $this->record_run_batch( $run_id, $module::get_slug(), count( $results ) );
 
 		$response_data = $this->build_batched_response_data(
 			$results,

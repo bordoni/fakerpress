@@ -52,8 +52,11 @@ trait Handles_Batching {
 	 *
 	 * @since 0.12.1
 	 *
+	 * The container passes both. Both are optional because endpoints outside this plugin use the trait and are
+	 * built with `new`, or have a constructor of their own; those get the shared instances on first use.
+	 *
 	 * @param ?Run_Index  $run_index         Optional. The index the runs are kept in.
-	 * @param ?Attachment $attachment_module Optional. The attachment module.
+	 * @param ?Attachment $attachment_module Optional. The attachment module, the same instance the meta and HTML providers use.
 	 */
 	public function __construct( ?Run_Index $run_index = null, ?Attachment $attachment_module = null ) {
 		$this->run_index         = $run_index;
@@ -61,9 +64,7 @@ trait Handles_Batching {
 	}
 
 	/**
-	 * Gets the run index.
-	 *
-	 * An endpoint that uses this trait with a constructor of its own gets the shared instance instead.
+	 * Gets the run index, the injected one or, for an endpoint built without it, the shared one.
 	 *
 	 * @since 0.12.1
 	 *
@@ -74,9 +75,7 @@ trait Handles_Batching {
 	}
 
 	/**
-	 * Gets the attachment module, the same instance the meta and HTML providers use.
-	 *
-	 * An endpoint that uses this trait with a constructor of its own gets the shared instance instead.
+	 * Gets the attachment module, the injected one or, for an endpoint built without it, the shared one.
 	 *
 	 * @since 0.12.1
 	 *
@@ -319,10 +318,11 @@ trait Handles_Batching {
 	 * @param string $module The module slug that generated the batch.
 	 * @param int    $items  How many items the batch generated.
 	 *
-	 * @return void
+	 * @return ?string The run ID, or null when the index could not store the batch. The response then leaves the
+	 *                 run ID out, so the client does not send back an ID the next batch would refuse.
 	 */
-	protected function record_run_batch( string $run_id, string $module, int $items ): void {
-		$this->get_run_index()->record( $run_id, $module, $items, get_current_user_id() );
+	protected function record_run_batch( string $run_id, string $module, int $items ): ?string {
+		return $this->get_run_index()->record( $run_id, $module, $items, get_current_user_id() ) ? $run_id : null;
 	}
 
 	/**

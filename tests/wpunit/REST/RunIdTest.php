@@ -329,7 +329,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify that items that fail to save get no run ID and are not counted in the run.
+	 * Verify that items a save filter refuses are not counted in the run, though the post FakerPress inserted keeps the run ID.
 	 *
 	 * @test
 	 */
@@ -362,7 +362,8 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 			]
 		);
 
-		$this->assertEqualsCanonicalizing( $data['ids'], $stamped );
+		$this->assertCount( 3, $stamped );
+		$this->assertEmpty( array_diff( $data['ids'], $stamped ) );
 	}
 
 	/**
@@ -751,6 +752,52 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 		remove_filter( 'fakerpress.module.posts.save', $reuse, 20 );
 
 		$this->assertSame( [ $earlier['run_id'] ], get_post_meta( $item_id, Abstract_Module::RUN_ID_META_KEY ) );
+	}
+
+	/**
+	 * Verify that a save filter returning an unrelated post does not stamp it, and the inserted post is stamped.
+	 *
+	 * @test
+	 */
+	public function it_should_stamp_the_inserted_item_not_the_one_a_filter_returns(): void {
+		$this->set_admin_user();
+
+		$unrelated = static::factory()->post->create();
+		$inserted  = [];
+		$swap      = static function ( $response ) use ( $unrelated, &$inserted ) {
+			$inserted[] = $response;
+
+			return $unrelated;
+		};
+		add_filter( 'fakerpress.module.posts.save', $swap, 20 );
+
+		$data = $this->generate( [ 'quantity' => 1 ] );
+
+		remove_filter( 'fakerpress.module.posts.save', $swap, 20 );
+
+		$this->assertSame( '', get_post_meta( $unrelated, Abstract_Module::RUN_ID_META_KEY, true ) );
+		$this->assertSame( $data['run_id'], get_post_meta( $inserted[0], Abstract_Module::RUN_ID_META_KEY, true ) );
+	}
+
+	/**
+	 * Verify that a batch the index could not store leaves the run ID out of the response.
+	 *
+	 * @test
+	 */
+	public function it_should_leave_the_run_id_out_when_the_index_cannot_store_it(): void {
+		$this->set_admin_user();
+
+		// Every write to the index loses its race.
+		$lose = static fn( $query ) => str_contains( $query, Run_Index::OPTION ) && ! str_starts_with( $query, 'SELECT' ) ? 'SELECT 1 FROM DUAL WHERE 0' : $query;
+		add_filter( 'query', $lose );
+
+		$response = $this->dispatch_rest_request( 'POST', $this->posts_route, [ 'quantity' => 1 ] );
+
+		remove_filter( 'query', $lose );
+
+		$this->assert_success_response( $response );
+		$this->assertArrayNotHasKey( 'run_id', $response->get_data()['data'] );
+		$this->assertSame( 1, $response->get_data()['data']['generated'] );
 	}
 
 	/**

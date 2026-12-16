@@ -359,7 +359,7 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 
 		$autoload = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", Run_Index::OPTION ) );
 
-		$this->assertNotContains( $autoload, wp_autoload_values_to_autoload() );
+		$this->assertContains( $autoload, [ 'off', 'no' ] );
 		$this->assertCount( 1, get_option( Run_Index::OPTION ) );
 	}
 
