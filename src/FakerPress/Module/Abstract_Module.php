@@ -552,12 +552,13 @@ abstract class Abstract_Module implements Interface_Module {
 
 		return $response;
 	}
-
 	/**
 	 * Stores the run ID on the item that was just saved.
 	 *
 	 * Runs after the save filters, so a filter that returns a different ID still gets the meta on the item
-	 * that ended up saved. Items without meta, and modules that return no ID, are left alone.
+	 * that ended up saved. An item that already belongs to a run keeps it, so a filter that returns an
+	 * earlier item cannot move it into this run. Items without meta, and modules that return no ID, are left
+	 * alone.
 	 *
 	 * @since 0.12.1
 	 *
@@ -566,26 +567,14 @@ abstract class Abstract_Module implements Interface_Module {
 	 * @return void
 	 */
 	protected function store_run_id( mixed $item_id ): void {
-		if ( $this->run_id === '' || ! is_numeric( $item_id ) || (int) $item_id < 1 ) {
+		$meta_type = $this->get_meta_type();
+
+		if ( $this->run_id === '' || $meta_type === '' || ! is_numeric( $item_id ) || (int) $item_id < 1 ) {
 			return;
 		}
 
-		$item_id = (int) $item_id;
-
-		switch ( $this->get_meta_type() ) {
-			case 'post':
-				update_post_meta( $item_id, self::RUN_ID_META_KEY, $this->run_id );
-				break;
-			case 'user':
-				update_user_meta( $item_id, self::RUN_ID_META_KEY, $this->run_id );
-				break;
-			case 'term':
-				update_term_meta( $item_id, self::RUN_ID_META_KEY, $this->run_id );
-				break;
-			case 'comment':
-				update_comment_meta( $item_id, self::RUN_ID_META_KEY, $this->run_id );
-				break;
-		}
+		// Unique: an item that already has a run ID keeps the first one.
+		add_metadata( $meta_type, (int) $item_id, self::RUN_ID_META_KEY, $this->run_id, true );
 	}
 
 	/**

@@ -731,4 +731,39 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( $data['run_id'], get_post_meta( $made[0], Abstract_Module::RUN_ID_META_KEY, true ) );
 		$this->assertSame( '', make( Factory::class )->get( 'attachments' )->get_run_id() );
 	}
+
+	/**
+	 * Verify that a save filter returning an item from an earlier run does not move it into this run.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_the_run_id_an_item_already_has(): void {
+		$this->set_admin_user();
+
+		$earlier = $this->generate( [ 'quantity' => 1 ] );
+		$item_id = $earlier['ids'][0];
+
+		$reuse = static fn() => $item_id;
+		add_filter( 'fakerpress.module.posts.save', $reuse, 20 );
+
+		$this->generate( [ 'quantity' => 1 ] );
+
+		remove_filter( 'fakerpress.module.posts.save', $reuse, 20 );
+
+		$this->assertSame( [ $earlier['run_id'] ], get_post_meta( $item_id, Abstract_Module::RUN_ID_META_KEY ) );
+	}
+
+	/**
+	 * Verify that the container builds the generate endpoints with the shared attachment module.
+	 *
+	 * @test
+	 */
+	public function it_should_inject_what_the_batches_need(): void {
+		$endpoint = make( \FakerPress\REST\Endpoints\Posts::class );
+		$property = new \ReflectionProperty( $endpoint, 'attachment_module' );
+		$property->setAccessible( true );
+
+		$this->assertSame( make( \FakerPress\Module\Attachment::class ), $property->getValue( $endpoint ) );
+		$this->assertInstanceOf( Run_Index::class, ( new \ReflectionProperty( $endpoint, 'run_index' ) )->getValue( $endpoint ) );
+	}
 }

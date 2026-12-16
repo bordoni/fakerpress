@@ -11,6 +11,7 @@
 
 namespace FakerPress\REST\Traits;
 
+use FakerPress\Module\Attachment;
 use FakerPress\Run_Index;
 use FakerPress\UUID;
 
@@ -27,6 +28,63 @@ defined( 'ABSPATH' ) || exit;
  */
 trait Handles_Batching {
 	use Describes_Generated_Items;
+
+	/**
+	 * The index the runs are kept in.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @var ?Run_Index
+	 */
+	protected ?Run_Index $run_index = null;
+
+	/**
+	 * The attachment module, which makes the attachments a batch creates on the side.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @var ?Attachment
+	 */
+	protected ?Attachment $attachment_module = null;
+
+	/**
+	 * Builds the endpoint with what the batches need.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param ?Run_Index  $run_index         Optional. The index the runs are kept in.
+	 * @param ?Attachment $attachment_module Optional. The attachment module.
+	 */
+	public function __construct( ?Run_Index $run_index = null, ?Attachment $attachment_module = null ) {
+		$this->run_index         = $run_index;
+		$this->attachment_module = $attachment_module;
+	}
+
+	/**
+	 * Gets the run index.
+	 *
+	 * An endpoint that uses this trait with a constructor of its own gets the shared instance instead.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return Run_Index
+	 */
+	protected function get_run_index(): Run_Index {
+		return $this->run_index ??= make( Run_Index::class );
+	}
+
+	/**
+	 * Gets the attachment module, the same instance the meta and HTML providers use.
+	 *
+	 * An endpoint that uses this trait with a constructor of its own gets the shared instance instead.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return Attachment
+	 */
+	protected function get_attachment_module(): Attachment {
+		return $this->attachment_module ??= make( Attachment::class );
+	}
 
 	/**
 	 * Calculate the quantity to generate with batching support.
@@ -132,7 +190,7 @@ trait Handles_Batching {
 		// Modules are singletons, so the run ID only lives on them while the batch runs. Attachments a batch makes
 		// on the side, such as featured or inline images, come from the attachment module, so it joins the run too.
 		$stamped = [ $module ];
-		$media   = make( \FakerPress\Module\Attachment::class );
+		$media   = $this->get_attachment_module();
 		if ( $media !== $module ) {
 			$stamped[] = $media;
 		}
@@ -239,7 +297,7 @@ trait Handles_Batching {
 			);
 		}
 
-		$run = make( Run_Index::class )->get( $sent );
+		$run = $this->get_run_index()->get( $sent );
 
 		if ( $run === null || ! $run->accepts_batch( $module, get_current_user_id() ) ) {
 			return new \WP_Error(
@@ -264,7 +322,7 @@ trait Handles_Batching {
 	 * @return void
 	 */
 	protected function record_run_batch( string $run_id, string $module, int $items ): void {
-		make( Run_Index::class )->record( $run_id, $module, $items, get_current_user_id() );
+		$this->get_run_index()->record( $run_id, $module, $items, get_current_user_id() );
 	}
 
 	/**

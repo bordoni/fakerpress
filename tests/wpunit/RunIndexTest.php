@@ -288,7 +288,7 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify that a batch is not added to a run that was finished, or that another user or module started.
+	 * Verify that a batch is not added to a run another user or module started, and still counts on a run finished meanwhile.
 	 *
 	 * @test
 	 */
@@ -303,48 +303,66 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 
 		$index->finish( $run_id );
 
-		$this->assertNull( $index->record( $run_id, 'posts', 1, 1 ) );
-		$this->assertSame( 1, $index->get( $run_id )->items );
+		// A batch let in before the finish still counts: its items carry the run ID.
+		$this->assertSame( 2, $index->record( $run_id, 'posts', 1, 1 )->items );
 	}
 
 	/**
-	 * Verify that nothing is written while another request holds the lock.
+	 * Verify that a write that loses the race to another request starts over and keeps both runs.
 	 *
 	 * @test
 	 */
-	public function it_should_not_write_while_another_request_holds_the_lock(): void {
+	public function it_should_keep_both_runs_when_another_request_writes_first(): void {
 		global $wpdb;
 
-		// A second connection takes the lock, as another request would.
-		$other = new \wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
-		$name  = 'fakerpress_runs_' . md5( $wpdb->prefix );
+		$index = make( Run_Index::class );
+		$first = UUID::v7( 1725000000000 );
+		$other = UUID::v7( 1725000000001 );
+		$mine  = UUID::v7( 1725000000002 );
 
-		$this->assertSame( '1', (string) $other->get_var( $other->prepare( 'SELECT GET_LOCK( %s, 0 )', $name ) ) );
+		$index->record( $first, 'posts', 1, 1 );
 
-		$index = new class() extends Run_Index {
-			/**
-			 * Waits no time for the lock in the test.
-			 *
-			 * @param callable $callback Reads, changes and writes the index.
-			 *
-			 * @return mixed
-			 */
-			protected function locked( callable $callback ): mixed {
-				add_filter( 'query', $shorten = static fn( $query ) => str_replace( ', 5 )', ', 0 )', $query ) );
-				try {
-					return parent::locked( $callback );
-				} finally {
-					remove_filter( 'query', $shorten );
-				}
+		// Right before this request writes, another request adds its run.
+		$raced = false;
+		$race  = static function ( $query ) use ( &$raced, $wpdb, $other ) {
+			if ( $raced || ! str_starts_with( $query, "UPDATE {$wpdb->options} SET option_value" ) ) {
+				return $query;
 			}
+
+			$raced           = true;
+			$runs            = maybe_unserialize( $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", Run_Index::OPTION ) ) );
+			$runs[ $other ]  = array_merge( reset( $runs ), [ 'run_id' => $other ] );
+			$wpdb->update( $wpdb->options, [ 'option_value' => maybe_serialize( $runs ) ], [ 'option_name' => Run_Index::OPTION ] );
+
+			return $query;
 		};
+		add_filter( 'query', $race );
 
-		$this->assertNull( $index->record( UUID::v7(), 'posts', 1, 1 ) );
-		$this->assertSame( [], $index->get_recent() );
+		$run = $index->record( $mine, 'posts', 1, 1 );
 
-		$other->query( $other->prepare( 'SELECT RELEASE_LOCK( %s )', $name ) );
-		$other->close();
+		remove_filter( 'query', $race );
+
+		$this->assertTrue( $raced );
+		$this->assertInstanceOf( Run::class, $run );
+		$this->assertSame( [ $mine, $other, $first ], array_keys( $index->get_recent() ) );
 	}
+
+	/**
+	 * Verify that the first write creates the option without autoloading it.
+	 *
+	 * @test
+	 */
+	public function it_should_create_the_index_without_autoloading_it(): void {
+		global $wpdb;
+
+		make( Run_Index::class )->record( UUID::v7(), 'posts', 1, 1 );
+
+		$autoload = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", Run_Index::OPTION ) );
+
+		$this->assertNotContains( $autoload, wp_autoload_values_to_autoload() );
+		$this->assertCount( 1, get_option( Run_Index::OPTION ) );
+	}
+
 
 	/**
 	 * Verify that a malformed stored entry is not read as a run.
