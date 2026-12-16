@@ -258,9 +258,9 @@ class Erase extends Abstract_Endpoint {
 				$size  = min( $batch_size, static::SCAN_ITEM_LIMIT - $scanned );
 				$items = $this->fetch_batch( $slug, $module, $size, $offset );
 
-				// A module replaced through the `fakerpress.modules` filter may ignore the paging arguments.
-				if ( $slug !== 'terms' ) {
-					$items = array_slice( $items, 0, $size );
+				// A module replaced through the `fakerpress.modules` filter may ignore the paging arguments and list everything.
+				if ( $slug !== 'terms' && count( $items ) > $size ) {
+					$items = array_slice( $items, $offset, $size );
 				}
 
 				$count    = $this->count_batch( $slug, $items );
@@ -295,7 +295,8 @@ class Erase extends Abstract_Endpoint {
 				// What stayed is still in place ahead of the rest, so skip past it.
 				$offset += max( 0, $count - $left );
 
-				if ( $tally['count']->deleted > 0 ) {
+				// A short page is the end of the list, which also keeps a module that ignores paging from being walked again.
+				if ( $tally['count']->deleted > 0 || $count < $size ) {
 					break;
 				}
 			}
@@ -468,12 +469,20 @@ class Erase extends Abstract_Endpoint {
 	 * @return array Term IDs grouped by taxonomy.
 	 */
 	private function fetch_term_batch( Abstract_Module $module, int $batch_size, int $offset = 0 ): array {
-		$batch = [];
+		$batch  = [];
+		$listed = $module::fetch();
 
-		foreach ( $module::fetch() as $taxonomy => $term_ids ) {
+		// fetch() orders taxonomies and terms by where they were found, which changes as terms go, so the
+		// cursor walks them by name and ID instead.
+		ksort( $listed );
+
+		foreach ( $listed as $taxonomy => $term_ids ) {
 			if ( ! is_array( $term_ids ) ) {
 				continue;
 			}
+
+			$term_ids = array_map( 'intval', $term_ids );
+			sort( $term_ids );
 
 			// Skip whole taxonomies before the offset, then take what is left of the batch.
 			if ( $offset >= count( $term_ids ) ) {
@@ -481,11 +490,11 @@ class Erase extends Abstract_Endpoint {
 				continue;
 			}
 
-			$slice  = array_slice( array_values( $term_ids ), $offset, $batch_size );
+			$slice  = array_slice( $term_ids, $offset, $batch_size );
 			$offset = 0;
 
 			if ( $slice ) {
-				$batch[ $taxonomy ] = array_map( 'intval', $slice );
+				$batch[ $taxonomy ] = $slice;
 				$batch_size        -= count( $slice );
 			}
 

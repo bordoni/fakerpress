@@ -9,6 +9,7 @@
 
 namespace FakerPress\Tests\REST;
 
+use FakerPress\Admin\Erase_Count;
 use FakerPress\Module\Attachment;
 use FakerPress\Module\Comment;
 use FakerPress\Module\Factory;
@@ -16,6 +17,7 @@ use FakerPress\Module\Post;
 use FakerPress\Module\Term;
 use FakerPress\Module\User;
 use FakerPress\REST\Endpoints\Erase;
+use FakerPress\Tests\Traits\Erases_Over_REST;
 use FakerPress\Tests\Traits\REST_Test_Case;
 use WP_REST_Request;
 
@@ -29,6 +31,7 @@ use function FakerPress\make;
  * @since 0.12.1
  */
 class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
+	use Erases_Over_REST;
 	use REST_Test_Case;
 
 	/**
@@ -838,6 +841,57 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( 1, $data['deleted'] );
 		$this->assertCount( 2, Post::fetch() );
+	}
+
+	/**
+	 * A module that ignores paging is walked past the posts it keeps, not stuck on them.
+	 *
+	 * @test
+	 */
+	public function it_should_walk_a_module_that_ignores_paging_past_what_it_keeps(): void {
+		$kept = $this->flag_post( '2026-01-03 00:00:00' );
+		static::factory()->comment->create( [ 'comment_post_ID' => $kept ] );
+		$this->flag_post( '2026-01-02 00:00:00' );
+		$this->flag_post( '2026-01-01 00:00:00' );
+
+		$replace = static function ( array $modules ): array {
+			return array_map(
+				static function ( $module ) {
+					return $module::get_slug() === Post::get_slug() ? new Unpaged_Post() : $module;
+				},
+				$modules
+			);
+		};
+		add_filter( 'fakerpress.modules', $replace );
+
+		$counts = $this->erase_all( [ 'batch_size' => 1 ] );
+
+		remove_filter( 'fakerpress.modules', $replace );
+
+		$this->assertEquals( new Erase_Count( 2, 1, 0, 0 ), $counts['posts'] );
+		$this->assertSame( [ $kept ], Post::fetch() );
+	}
+
+	/**
+	 * Terms are walked in the same order on every request, even when a taxonomy loses its last flagged term
+	 * and only the legacy list still names one of its terms.
+	 *
+	 * @test
+	 */
+	public function it_should_walk_terms_in_a_stable_order_between_requests(): void {
+		$this->set_admin_user();
+
+		$category = $this->flag_term( 'category' );
+		$tag      = $this->flag_term( 'post_tag' );
+		$person   = static::factory()->category->create( [ 'name' => 'Pricing' ] );
+		update_option( Term::get_legacy_option_name(), [ 'category' => [ $person ] ] );
+
+		$counts = $this->erase_all( [ 'batch_size' => 2 ] );
+
+		$this->assertEquals( new Erase_Count( 2, 0, 0, 1 ), $counts['terms'] );
+		$this->assertNull( get_term( $category ) );
+		$this->assertNull( get_term( $tag ) );
+		$this->assertInstanceOf( \WP_Term::class, get_term( $person ) );
 	}
 
 	/**
