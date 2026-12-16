@@ -60,12 +60,25 @@ class Term extends Abstract_Module {
 	/**
 	 * Returns the option that older versions used to list the generated terms.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @return string Option name.
 	 */
 	public static function get_legacy_option_name(): string {
 		return 'fakerpress.module_flag.' . static::get_slug();
+	}
+
+	/**
+	 * Returns the term IDs older versions listed in the legacy option, grouped by taxonomy.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return array<string, array<int, int|string>> Term IDs grouped by taxonomy, empty when there is no list.
+	 */
+	public static function get_legacy_list(): array {
+		$listed = get_option( static::get_legacy_option_name(), [] );
+
+		return is_array( $listed ) ? array_filter( $listed, 'is_array' ) : [];
 	}
 
 	/**
@@ -109,22 +122,20 @@ class Term extends Abstract_Module {
 			}
 		}
 
-		$taxonomies = (array) $query_args['taxonomy'];
-		$legacy     = get_option( static::get_legacy_option_name(), [] );
+		// Listed terms of a taxonomy that is no longer registered are kept, so delete() reports them as failed.
+		$taxonomies = isset( $args['taxonomy'] ) ? (array) $args['taxonomy'] : null;
 
-		if ( is_array( $legacy ) ) {
-			foreach ( $legacy as $taxonomy => $term_ids ) {
-				if ( ! in_array( $taxonomy, $taxonomies, true ) || ! is_array( $term_ids ) ) {
-					continue;
-				}
+		foreach ( static::get_legacy_list() as $taxonomy => $term_ids ) {
+			if ( $taxonomies !== null && ! in_array( $taxonomy, $taxonomies, true ) ) {
+				continue;
+			}
 
-				foreach ( $term_ids as $term_id ) {
-					$term_id = absint( $term_id );
+			foreach ( $term_ids as $term_id ) {
+				$term_id = absint( $term_id );
 
-					if ( $term_id > 0 && ! isset( $seen[ $taxonomy ][ $term_id ] ) ) {
-						$flagged[ $taxonomy ][]        = $term_id;
-						$seen[ $taxonomy ][ $term_id ] = true;
-					}
+				if ( $term_id > 0 && ! isset( $seen[ $taxonomy ][ $term_id ] ) ) {
+					$flagged[ $taxonomy ][]        = $term_id;
+					$seen[ $taxonomy ][ $term_id ] = true;
 				}
 			}
 		}
@@ -136,9 +147,10 @@ class Term extends Abstract_Module {
 	 * Whether FakerPress generated a term, which being flagged or on the legacy list alone does not prove.
 	 *
 	 * @since 0.12.0
+	 * @since 0.12.1 A term with the flag term meta counts as listed, since the legacy list was copied into it.
 	 *
 	 * @param \WP_Term $term   Term to check.
-	 * @param array    $listed The listed term IDs grouped by taxonomy, as returned by `fetch()`.
+	 * @param array    $listed The listed term IDs grouped by taxonomy, as returned by `fetch()` or `get_legacy_list()`.
 	 *
 	 * @return bool
 	 */
@@ -148,9 +160,10 @@ class Term extends Abstract_Module {
 		}
 
 		$listed = array_map( 'intval', (array) ( $listed[ $term->taxonomy ] ?? [] ) );
+		$known  = in_array( $term->term_id, $listed, true ) || get_term_meta( $term->term_id, static::get_flag(), true );
 
-		// Terms generated before 0.12.0 have no term meta, but they are on the list and their name is Faker's Latin words.
-		return in_array( $term->term_id, $listed, true ) && Lorem_Text::matches_words( $term->name );
+		// Terms generated before 0.12.0 have no module meta, but they are flagged or listed and their name is Faker's Latin words.
+		return $known && Lorem_Text::matches_words( $term->name );
 	}
 
 	/**
@@ -168,8 +181,7 @@ class Term extends Abstract_Module {
 	 */
 	public static function delete( $items ) {
 		$option  = static::get_legacy_option_name();
-		$flagged = get_option( $option, [] );
-		$flagged = is_array( $flagged ) ? $flagged : [];
+		$flagged = static::get_legacy_list();
 		$deleted = [];
 		foreach ( $items as $taxonomy => $terms ) {
 			$deleted[ $taxonomy ] = [];

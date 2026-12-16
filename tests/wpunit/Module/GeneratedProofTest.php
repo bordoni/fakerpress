@@ -16,6 +16,7 @@ use FakerPress\Exceptions\Meta_Value_Refused;
 use FakerPress\Module\Comment;
 use FakerPress\Module\Post;
 use FakerPress\Module\Term;
+use FakerPress\Module\Term_Migration;
 use FakerPress\Module\User;
 use function FakerPress\guard_meta_value;
 use function FakerPress\make;
@@ -280,6 +281,28 @@ class GeneratedProofTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertEquals( new Erase_Count( 0, 0, 0, 1 ), $counts['terms'] );
 		$this->assertInstanceOf( \WP_Term::class, get_term( $term_id ) );
 		$this->assertSame( [ 'category' => [ $term_id ] ], Term::fetch() );
+	}
+
+	/**
+	 * Copying the legacy list into term meta does not make a listed term someone made erasable.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_keep_a_migrated_term_fakerpress_did_not_generate(): void {
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$term_id = static::factory()->category->create( [ 'name' => 'Pricing' ] );
+		update_option( Term::get_legacy_option_name(), [ 'category' => [ $term_id ] ] );
+
+		make( Term_Migration::class )->run_step( 10 );
+		$this->assertSame( '1', get_term_meta( $term_id, Term::get_flag(), true ) );
+
+		$counts = make( Settings_View::class )->erase();
+
+		$this->assertEquals( new Erase_Count( 0, 0, 0, 1 ), $counts['terms'] );
+		$this->assertInstanceOf( \WP_Term::class, get_term( $term_id ) );
 	}
 
 	/**

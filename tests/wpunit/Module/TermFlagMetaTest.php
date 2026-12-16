@@ -2,7 +2,7 @@
 /**
  * Tests for the Term module flag stored as term meta.
  *
- * @since TBD
+ * @since 0.12.1
  *
  * @package FakerPress\Tests\Module
  */
@@ -17,7 +17,7 @@ use FakerPress\Module\Term;
  * Covers issue #263: generated terms are flagged with term meta, the same way posts, users and
  * comments are, instead of an autoloaded option that is rewritten on every insert.
  *
- * @since TBD
+ * @since 0.12.1
  */
 class TermFlagMetaTest extends \Codeception\TestCase\WPTestCase {
 
@@ -53,6 +53,7 @@ class TermFlagMetaTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertGreaterThan( 0, $term_id );
 		$this->assertSame( '1', get_term_meta( $term_id, Term::get_flag(), true ) );
+		$this->assertSame( Term::get_slug(), get_term_meta( $term_id, Term::META_KEY_MODULE, true ) );
 		$this->assertFalse(
 			get_option( Term::get_legacy_option_name() ),
 			'Generation must not write the legacy option anymore.'

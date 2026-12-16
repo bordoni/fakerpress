@@ -138,12 +138,9 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertNull( get_term( $deleted_id ) );
 		$this->assertSame(
-			[
-				'category'      => [ $default_id ],
-				'fp_plugin_tax' => [ $plugin_id ],
-			],
+			[ 'category' => [ $default_id ] ],
 			Term::fetch(),
-			'Only the terms that still exist stay listed.'
+			'Only the terms that still exist stay flagged; the unregistered taxonomy waits until it is back.'
 		);
 
 		update_option( 'default_category', $original );
@@ -179,5 +176,25 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 		);
 		$this->assertNotNull( get_term( $second_id ) );
 		$this->assertNotNull( get_term( $tag_id ) );
+		$this->assertFalse( get_option( Term::get_legacy_option_name() ), 'Terms flagged with term meta are never written to the legacy option.' );
+	}
+
+	/**
+	 * A legacy listed term of a taxonomy that is not registered reports as failed and stays listed.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_keep_legacy_terms_of_an_unregistered_taxonomy_listed(): void {
+		register_taxonomy( 'fp_plugin_tax', 'post' );
+		$term_id = $this->create_flagged_term( 'fp_plugin_tax' );
+		update_option( Term::get_legacy_option_name(), [ 'fp_plugin_tax' => [ $term_id ] ] );
+		unregister_taxonomy( 'fp_plugin_tax' );
+
+		$results = Term::delete( Term::fetch() );
+
+		$this->assertFalse( $results['fp_plugin_tax'][ $term_id ] );
+		$this->assertSame( [ 'fp_plugin_tax' => [ $term_id ] ], Term::get_legacy_list() );
 	}
 }
