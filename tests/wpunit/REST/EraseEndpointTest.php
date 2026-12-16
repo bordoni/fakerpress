@@ -647,18 +647,18 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_not_report_done_while_stale_term_ids_are_cleared(): void {
 		$this->set_admin_user();
 
-		$term_id = $this->flag_term( 'category' );
-
-		// Listed only by the legacy option, after IDs left by terms deleted elsewhere.
-		delete_term_meta( $term_id, Term::get_flag() );
-		$flagged = [ 'category' => [ $term_id ] ];
+		$term_id = $this->flag_term( 'post_tag' );
 		$stale   = [];
 
 		for ( $i = 0; $i < 1000; $i++ ) {
 			$stale[] = 900000 + $i;
 		}
 
-		$flagged['category'] = array_merge( $stale, $flagged['category'] );
+		// Categories are walked before tags, so the IDs left by categories deleted elsewhere come first.
+		$flagged = [
+			'category' => $stale,
+			'post_tag' => [ $term_id ],
+		];
 
 		update_option( 'fakerpress.module_flag.terms', $flagged );
 

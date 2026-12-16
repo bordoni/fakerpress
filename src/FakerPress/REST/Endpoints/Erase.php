@@ -252,6 +252,7 @@ class Erase extends Abstract_Endpoint {
 			$scanned = 0;
 			$size    = 0;
 			$count   = 0;
+			$walked  = [];
 
 			// One request walks at most SCAN_ITEM_LIMIT items of a module that deletes nothing.
 			while ( $scanned < static::SCAN_ITEM_LIMIT ) {
@@ -261,6 +262,16 @@ class Erase extends Abstract_Endpoint {
 				// A module replaced through the `fakerpress.modules` filter may ignore the paging arguments and list everything.
 				if ( $slug !== 'terms' && count( $items ) > $size ) {
 					$items = array_slice( $items, $offset, $size );
+				}
+
+				// Such a module hands back what was already walked once only kept items are left: the end of its list.
+				if ( $slug !== 'terms' ) {
+					if ( $items && ! array_diff( $items, $walked ) ) {
+						$count = 0;
+						break;
+					}
+
+					$walked = array_merge( $walked, $items );
 				}
 
 				$count    = $this->count_batch( $slug, $items );
