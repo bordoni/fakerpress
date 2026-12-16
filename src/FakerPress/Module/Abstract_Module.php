@@ -375,6 +375,20 @@ abstract class Abstract_Module implements Interface_Module {
 	abstract public static function fetch( array $args = [] ): array;
 
 	/**
+	 * Counts the items this module created.
+	 *
+	 * Modules with a query that can count override this, so large sites do not load every ID. A module
+	 * that overrides `fetch()` overrides this too, so the two list the same items.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return int
+	 */
+	public static function count(): int {
+		return count( static::fetch() );
+	}
+
+	/**
 	 * Sets the data for one generator method, or for each string key of an array of methods.
 	 *
 	 * Any arguments after `$key` are stored and passed to the generator method on `generate()`.

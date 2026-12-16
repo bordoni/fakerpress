@@ -76,6 +76,17 @@ class Term extends Abstract_Module {
 	}
 
 	/**
+	 * Counts the terms `fetch()` lists, which are grouped by taxonomy.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return int
+	 */
+	public static function count(): int {
+		return array_sum( array_map( 'count', array_filter( (array) static::fetch(), 'is_array' ) ) );
+	}
+
+	/**
 	 * Returns the term IDs older versions listed in the legacy option, grouped by taxonomy.
 	 *
 	 * Only positive whole numbers under a taxonomy name are kept, so a malformed entry never points at another term.

@@ -104,6 +104,21 @@ class Post extends Abstract_Module {
 	 * @return int[] Post IDs.
 	 */
 	public static function fetch( array $args = [] ): array {
+		$query_posts = new \WP_Query( static::fetch_args( $args ) );
+
+		return array_map( 'absint', $query_posts->posts );
+	}
+
+	/**
+	 * Builds the WP_Query arguments `fetch()` and `count()` use.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param array $args WP_Query arguments that override the defaults.
+	 *
+	 * @return array
+	 */
+	protected static function fetch_args( array $args = [] ): array {
 		$defaults = [
 			'post_type'      => array_values( array_diff( get_post_types( [ 'exclude_from_search' => false ] ), [ 'attachment' ] ) ),
 			'post_status'    => [ 'any', 'trash' ],
@@ -119,10 +134,28 @@ class Post extends Abstract_Module {
 			],
 		];
 
-		$args        = wp_parse_args( $args, $defaults );
-		$query_posts = new \WP_Query( $args );
+		return wp_parse_args( $args, $defaults );
+	}
 
-		return array_map( 'absint', $query_posts->posts );
+	/**
+	 * Counts the posts `fetch()` lists, without loading their IDs.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return int
+	 */
+	public static function count(): int {
+		$query = new \WP_Query(
+			static::fetch_args(
+				[
+					'nopaging'       => false,
+					'posts_per_page' => 1,
+					'no_found_rows'  => false,
+				]
+			)
+		);
+
+		return (int) $query->found_posts;
 	}
 
 	/**
