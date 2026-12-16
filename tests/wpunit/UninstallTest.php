@@ -24,15 +24,6 @@ use FakerPress\Module\Term;
 class UninstallTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
-	 * Whether loading the uninstall file removed the option seeded before it.
-	 *
-	 * @since 0.12.1
-	 *
-	 * @var bool
-	 */
-	private static bool $loading_cleaned = false;
-
-	/**
 	 * Loads the uninstall file once, the way WordPress does when deleting the plugin.
 	 *
 	 * Loading it runs one cleanup, before any test adds its data, so each test then runs exactly one of its own.
@@ -53,16 +44,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 
 		require_once dirname( __DIR__, 2 ) . '/uninstall.php';
 
-		self::$loading_cleaned = get_option( 'fakerpress-plugin-options' ) === false;
-	}
-
-	/**
-	 * Loading the file runs the cleanup, as WordPress expects when it includes it.
-	 *
-	 * @test
-	 */
-	public function it_should_clean_up_when_loaded(): void {
-		$this->assertTrue( self::$loading_cleaned );
+		self::assertFalse( get_option( 'fakerpress-plugin-options' ), 'Loading the file runs the cleanup, as WordPress expects when it includes it.' );
 	}
 
 	/**
@@ -90,6 +72,8 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Every FakerPress option is removed, and only those.
 	 *
+	 * @since 0.12.1
+	 *
 	 * @test
 	 */
 	public function it_should_remove_fakerpress_options(): void {
@@ -115,6 +99,8 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * An empty term list is removed with the other options.
 	 *
+	 * @since 0.12.1
+	 *
 	 * @test
 	 */
 	public function it_should_remove_an_empty_term_list(): void {
@@ -129,6 +115,8 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Generated content, its flags and the term list are kept, and erase still removes them after a reinstall.
+	 *
+	 * @since 0.12.1
 	 *
 	 * @test
 	 */
@@ -156,6 +144,8 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Uninstall writes no flag, so a term a person made never looks generated.
 	 *
+	 * @since 0.12.1
+	 *
 	 * @test
 	 */
 	public function it_should_not_flag_listed_terms(): void {
@@ -170,6 +160,8 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * On a network, every site loses its options and keeps its content, past the first page of sites.
+	 *
+	 * @since 0.12.1
 	 *
 	 * @test
 	 */

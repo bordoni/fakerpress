@@ -59,7 +59,8 @@ function _fp_uninstall_site(): void {
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- There is no API to list option names by prefix.
 	$errors = $wpdb->get_col(
 		$wpdb->prepare(
-			"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",
+			'SELECT option_name FROM %i WHERE option_name LIKE %s',
+			$wpdb->options,
 			$wpdb->esc_like( '_fp_activation_error_' ) . '%'
 		)
 	);
