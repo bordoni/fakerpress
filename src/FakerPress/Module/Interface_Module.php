@@ -9,6 +9,8 @@ namespace FakerPress\Module;
 
 use FakerPress\ThirdParty\Faker\Generator;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Describes a module that generates, saves, lists and deletes one kind of fake WordPress data.
  */
@@ -116,9 +118,9 @@ interface Interface_Module {
 	 *
 	 * @since 0.6.0
 	 *
-	 * @param int|\WP_Post|string $item What are we deleting.
+	 * @param int|string|object|array $item What to delete: an ID, an object, or a list of them as returned by `fetch()`.
 	 *
-	 * @return bool|\WP_Error
+	 * @return mixed The result of deleting it, or the results keyed by ID for a list.
 	 */
 	public static function delete( $item );
 

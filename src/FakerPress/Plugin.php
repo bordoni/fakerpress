@@ -12,6 +12,8 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Main plugin class used to setup all the necessary components.
  *
@@ -25,7 +27,7 @@ class Plugin {
 	 *
 	 * @var string
 	 */
-	public const VERSION = '0.10.3';
+	public const VERSION = '0.12.0';
 
 	/**
 	 * @since 0.6.0
@@ -175,6 +177,9 @@ class Plugin {
 		require_once $this->plugin_path . 'src' . DIRECTORY_SEPARATOR . 'functions' . DIRECTORY_SEPARATOR . 'conditionals.php';
 		require_once $this->plugin_path . 'src' . DIRECTORY_SEPARATOR . 'functions' . DIRECTORY_SEPARATOR . 'sorting.php';
 		require_once $this->plugin_path . 'src' . DIRECTORY_SEPARATOR . 'functions' . DIRECTORY_SEPARATOR . 'assets.php';
+		require_once $this->plugin_path . 'src' . DIRECTORY_SEPARATOR . 'functions' . DIRECTORY_SEPARATOR . 'locale.php';
+		require_once $this->plugin_path . 'src' . DIRECTORY_SEPARATOR . 'functions' . DIRECTORY_SEPARATOR . 'meta.php';
+		require_once $this->plugin_path . 'src' . DIRECTORY_SEPARATOR . 'functions' . DIRECTORY_SEPARATOR . 'capabilities.php';
 	}
 
 	/**
@@ -212,7 +217,6 @@ class Plugin {
 
 		register( Module\Factory::class );
 		register( Admin\View\Factory::class );
-		register( Fields\Factory::class );
 	}
 
 	/**

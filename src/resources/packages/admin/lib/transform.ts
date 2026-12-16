@@ -166,17 +166,20 @@ function metaToParam(
  * @param data.qty
  * @param data.size
  * @param data.taxonomies
+ * @param data.locale
  * @param data.meta
  */
 export function transformTermsForm( data: {
 	qty: RangeValue;
 	size: RangeValue;
 	taxonomies: string[];
+	locale: string;
 	meta: MetaRule[];
 } ): Record< string, unknown > {
 	return {
 		qty: qtyToParam( data.qty ),
 		size: rangeToPair( data.size ),
+		locale: data.locale,
 		taxonomies: list( data.taxonomies ),
 		meta: metaToParam( data.meta ),
 	};
@@ -189,6 +192,7 @@ export function transformTermsForm( data: {
  * @param data.qty
  * @param data.roles
  * @param data.description_size
+ * @param data.locale
  * @param data.use_html
  * @param data.html_tags
  * @param data.meta
@@ -197,6 +201,7 @@ export function transformUsersForm( data: {
 	qty: RangeValue;
 	roles: string[];
 	description_size: RangeValue;
+	locale: string;
 	use_html: boolean;
 	html_tags: string[];
 	meta: MetaRule[];
@@ -204,6 +209,7 @@ export function transformUsersForm( data: {
 	return {
 		qty: qtyToParam( data.qty ),
 		roles: list( data.roles ),
+		locale: data.locale,
 		description_size: rangeToPair( data.description_size ),
 		use_html: data.use_html,
 		html_tags: list( data.html_tags ),
@@ -219,6 +225,7 @@ export function transformUsersForm( data: {
  * @param data.post_type
  * @param data.qty
  * @param data.date
+ * @param data.locale
  * @param data.content_size
  * @param data.use_html
  * @param data.html_tags
@@ -229,6 +236,7 @@ export function transformCommentsForm( data: {
 	post_type: string[];
 	qty: RangeValue;
 	date: DateRange;
+	locale: string;
 	content_size: RangeValue;
 	use_html: boolean;
 	html_tags: string[];
@@ -238,6 +246,7 @@ export function transformCommentsForm( data: {
 		type: list( data.type ),
 		post_types: list( data.post_type ),
 		qty: qtyToParam( data.qty ),
+		locale: data.locale,
 		...dateToParams( data.date ),
 		content_size: rangeToPair( data.content_size ),
 		use_html: data.use_html,
@@ -252,6 +261,7 @@ export function transformCommentsForm( data: {
  * @param data              Attachments form values.
  * @param data.qty
  * @param data.date
+ * @param data.locale
  * @param data.provider
  * @param data.width
  * @param data.height
@@ -266,6 +276,7 @@ export function transformCommentsForm( data: {
 export function transformAttachmentsForm( data: {
 	qty: RangeValue;
 	date: DateRange;
+	locale: string;
 	provider: string;
 	width: RangeValue;
 	height: RangeValue;
@@ -277,13 +288,21 @@ export function transformAttachmentsForm( data: {
 	description: boolean;
 	meta: MetaRule[];
 } ): Record< string, unknown > {
-	const [ widthMin, widthMax ] = rangeToPair( data.width, 200 );
+	// One bound is an exact size, as the endpoint reads it.
+	const [ widthMin, widthMax ] = rangeToPair(
+		data.width,
+		data.width.max ?? 200
+	);
 	const hasHeight =
 		data.height.min !== undefined || data.height.max !== undefined;
-	const [ heightMin, heightMax ] = rangeToPair( data.height, 0 );
+	const [ heightMin, heightMax ] = rangeToPair(
+		data.height,
+		data.height.max ?? 0
+	);
 	return {
 		qty: qtyToParam( data.qty ),
 		...dateToParams( data.date ),
+		locale: data.locale,
 		provider: data.provider,
 		width: { min: widthMin, max: widthMax },
 		height: hasHeight ? { min: heightMin, max: heightMax } : undefined,
@@ -303,6 +322,7 @@ export function transformAttachmentsForm( data: {
  * @param data                 Posts form values.
  * @param data.qty
  * @param data.date
+ * @param data.locale
  * @param data.post_type
  * @param data.parents
  * @param data.comment_status
@@ -318,6 +338,7 @@ export function transformAttachmentsForm( data: {
 export function transformPostsForm( data: {
 	qty: RangeValue;
 	date: DateRange;
+	locale: string;
 	post_type: string[];
 	parents: number[];
 	comment_status: string[];
@@ -337,6 +358,7 @@ export function transformPostsForm( data: {
 	return {
 		qty: qtyToParam( data.qty ),
 		...dateToParams( data.date ),
+		locale: data.locale,
 		post_types: list( data.post_type ),
 		post_parent: list( data.parents ),
 		comment_status: list( data.comment_status ),

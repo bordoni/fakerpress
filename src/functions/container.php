@@ -10,6 +10,8 @@ namespace FakerPress;
 use FakerPress\Contracts\Service_Provider;
 use FakerPress\Contracts\Container;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Registers a class as a singleton.
  *

@@ -41,6 +41,32 @@ export interface GeneratedItem {
 }
 
 /**
+ * An item that failed to save, as the generate endpoints report it.
+ */
+export interface GenerateItemError {
+	code: string;
+	message: string;
+}
+
+/**
+ * A meta key whose generated values were not saved, as the generate endpoints report it.
+ */
+export interface GenerateMetaSkipped {
+	key: string;
+	message: string;
+	count: number;
+}
+
+/**
+ * A value the request asked for and the generator left out, as the generate endpoints report it.
+ */
+export interface GenerateWarning {
+	code: string;
+	message: string;
+	data?: { field?: string; value?: string | number };
+}
+
+/**
  * One request/response round trip of a generate run.
  */
 export interface GenerateBatch {
@@ -55,6 +81,11 @@ export interface GenerateBatch {
  */
 export interface GenerateResult {
 	generated: number;
+	failed: number;
+	errors: GenerateItemError[];
+	metaSkipped: GenerateMetaSkipped[];
+	/** What the request asked for and was left out, once each across every batch. */
+	warnings: GenerateWarning[];
 	ids: number[];
 	links: ( string | number )[];
 	time: number;
@@ -73,6 +104,8 @@ export interface GenerateError {
 	status: number | null;
 	request: Record< string, unknown > | null;
 	response: unknown;
+	/** What was left out: of the earlier batches, and of the request that was refused. */
+	warnings: GenerateWarning[];
 	batches: GenerateBatch[];
 	finishedAt: string;
 }
@@ -82,6 +115,10 @@ export interface GenerateError {
  */
 export interface GenerateResponse {
 	generated: number;
+	failed?: number;
+	errors?: GenerateItemError[];
+	meta_skipped?: GenerateMetaSkipped[];
+	warnings?: GenerateWarning[];
 	ids: number[];
 	links: ( string | number )[] | Record< number, string | number >;
 	time: number;
