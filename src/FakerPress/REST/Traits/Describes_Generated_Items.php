@@ -33,11 +33,11 @@ trait Describes_Generated_Items {
 	 * Meta keys left out of the full data: sessions and capabilities are not useful and can be sensitive.
 	 *
 	 * @since 0.10.0
-	 * @since 0.11.1 Also leaves out the run ID, which is bookkeeping rather than content.
+	 * @since 0.12.1 Also leaves out the run ID, which is bookkeeping rather than content.
 	 *
 	 * @var string[]
 	 */
-	protected static $hidden_meta_keys = [ 'session_tokens', '_edit_lock', '_edit_last', '_fakerpress_run_id' ];
+	protected static $hidden_meta_keys = [ 'session_tokens', '_edit_lock', '_edit_last', \FakerPress\Module\Abstract_Module::RUN_ID_META_KEY ];
 
 	/**
 	 * Describes each generated item for the admin.

@@ -107,7 +107,7 @@ trait Handles_Batching {
 	 *
 	 * @since 0.11.0
 	 * @since 0.12.0 Collects the meta values that were not saved, for build_batched_response_data().
-	 * @since 0.11.1 Sets the run ID on the module for the batch only, so items saved outside a batch are
+	 * @since 0.12.1 Sets the run ID on the module for the batch only, so items saved outside a batch are
 	 *               never stamped with an ID from an earlier run.
 	 *
 	 * @param \FakerPress\Module\Abstract_Module $module   The module to run.
@@ -198,17 +198,19 @@ trait Handles_Batching {
 	/**
 	 * Resolves the run ID for a batch.
 	 *
-	 * The first batch has no ID, so one is minted here. Later batches send the ID back, and it is checked
-	 * before use: it has to be a version 7 UUID and, past the first batch, it has to belong to a run this
-	 * site started.
+	 * The first batch has no ID, so one is minted here: a client never picks its own. Later batches send the
+	 * ID back, and it is only used when it names a run in the index that the current user started with the
+	 * same module and has not finished. Anything else gets the same "not found" error, so a request cannot
+	 * tell another user's run from one that does not exist.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
-	 * @param array $params Request parameters.
+	 * @param array  $params Request parameters.
+	 * @param string $module The slug of the module the batch runs.
 	 *
 	 * @return string|\WP_Error The run ID, or the error when the sent one is not usable.
 	 */
-	protected function resolve_run_id( array $params ) {
+	protected function resolve_run_id( array $params, string $module ) {
 		$sent = isset( $params['run_id'] ) ? strtolower( (string) $params['run_id'] ) : '';
 
 		if ( '' === $sent ) {
@@ -223,8 +225,14 @@ trait Handles_Batching {
 			);
 		}
 
-		// A later batch has to belong to a run this site started.
-		if ( absint( $params['offset'] ?? 0 ) > 0 && null === make( Run_Index::class )->get( $sent ) ) {
+		$run = make( Run_Index::class )->get( $sent );
+
+		if (
+			null === $run
+			|| ( $run['module'] ?? '' ) !== $module
+			|| (int) ( $run['user_id'] ?? 0 ) !== get_current_user_id()
+			|| ! empty( $run['finished'] )
+		) {
 			return new \WP_Error(
 				'fakerpress_run_not_found',
 				__( 'No run matches this ID.', 'fakerpress' ),
@@ -238,7 +246,7 @@ trait Handles_Batching {
 	/**
 	 * Adds one batch to the recent runs index.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param string $run_id The run ID.
 	 * @param string $module The module slug that generated the batch.
@@ -247,7 +255,7 @@ trait Handles_Batching {
 	 * @return void
 	 */
 	protected function record_run_batch( string $run_id, string $module, int $items ): void {
-		make( Run_Index::class )->record( $run_id, $module, $items );
+		make( Run_Index::class )->record( $run_id, $module, $items, get_current_user_id() );
 	}
 
 	/**
@@ -257,7 +265,7 @@ trait Handles_Batching {
 	 * @since 0.10.0 Adds `items` and `list_url` when the item type is given.
 	 * @since 0.11.0 Adds `failed` and `errors` for the items that failed to save.
 	 * @since 0.12.0 Adds `meta_skipped` for the meta values that were not saved.
-	 * @since 0.11.1 Adds the run ID the client sends back on later batches.
+	 * @since 0.12.1 Adds the run ID the client sends back on later batches.
 	 *
 	 * @param array       $results         The generation results.
 	 * @param array       $batch_info      Batching information from calculate_batched_quantity.

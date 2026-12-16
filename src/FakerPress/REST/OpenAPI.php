@@ -133,7 +133,7 @@ class OpenAPI {
 					'run_id'       => [
 						'type'        => 'string',
 						'description' => __( 'ID of the generation run, the same on every batch of one run. Send it back on later batches.', 'fakerpress' ),
-						'example'     => '01936c1e-8f2a-7c3b-9d4e-5f60718293a4',
+						'examples'    => [ '01936c1e-8f2a-7c3b-9d4e-5f60718293a4' ],
 					],
 					'errors'       => [
 						'type'        => 'array',

@@ -7,6 +7,8 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Stores the most recent runs in a non-autoloaded option, keyed by run ID.
  *
@@ -14,14 +16,17 @@ namespace FakerPress;
  * is only accepted while the entry is still there. Entries are keyed by the lowercase UUID, and version 7 IDs
  * sort by their timestamp, so the keys are also the order the runs started in.
  *
- * @since 0.11.1
+ * The option name and the `_fakerpress_run_id` meta key (`Abstract_Module::RUN_ID_META_KEY`) are stable: add-ons
+ * and later releases look runs up by them.
+ *
+ * @since 0.12.1
  */
 class Run_Index {
 
 	/**
 	 * The option the index is stored in.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @var string
 	 */
@@ -30,7 +35,7 @@ class Run_Index {
 	/**
 	 * How many runs the index keeps.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @var int
 	 */
@@ -39,27 +44,45 @@ class Run_Index {
 	/**
 	 * Adds a batch to a run, creating the entry on the first batch.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param string $run_id The run ID.
 	 * @param string $module The module slug that generated the batch.
-	 * @param int    $items  How many items the batch generated.
+	 * @param int    $items   How many items the batch generated.
+	 * @param int    $user_id The user who started the run. Only they can add batches to it or finish it.
 	 *
 	 * @return array|null The run entry, or null when the ID is not a version 7 UUID.
 	 */
-	public function record( string $run_id, string $module, int $items ): ?array {
+	public function record( string $run_id, string $module, int $items, int $user_id ): ?array {
 		$run_id = strtolower( $run_id );
 
 		if ( ! UUID::is_v7( $run_id ) ) {
 			return null;
 		}
 
-		$runs = $this->read();
+		return $this->locked( fn() => $this->add_batch( $run_id, $module, $items, $user_id ) );
+	}
+
+	/**
+	 * Adds a batch to a run, inside the lock record() holds.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param string $run_id  The lowercase run ID.
+	 * @param string $module  The module slug that generated the batch.
+	 * @param int    $items   How many items the batch generated.
+	 * @param int    $user_id The user who started the run.
+	 *
+	 * @return array The run entry.
+	 */
+	protected function add_batch( string $run_id, string $module, int $items, int $user_id ): array {
+		$runs = $this->read_fresh();
 
 		if ( ! isset( $runs[ $run_id ] ) || ! is_array( $runs[ $run_id ] ) ) {
 			$runs[ $run_id ] = [
 				'run_id'   => $run_id,
 				'module'   => sanitize_key( $module ),
+				'user_id'  => $user_id,
 				'started'  => $this->format_started( $run_id ),
 				'items'    => 0,
 				'batches'  => 0,
@@ -73,7 +96,7 @@ class Run_Index {
 		$entry = $runs[ $run_id ];
 
 		// Newest last, so the cap and the reads can drop the oldest entries.
-		ksort( $runs );
+		ksort( $runs, SORT_STRING );
 
 		if ( count( $runs ) > self::MAX_RUNS ) {
 			$runs = array_slice( $runs, -self::MAX_RUNS, null, true );
@@ -89,7 +112,7 @@ class Run_Index {
 	 *
 	 * Finishing twice keeps the first finish time, so a repeated request does not move it.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param string $run_id The run ID.
 	 *
@@ -97,7 +120,21 @@ class Run_Index {
 	 */
 	public function finish( string $run_id ): ?array {
 		$run_id = strtolower( $run_id );
-		$runs   = $this->read();
+
+		return $this->locked( fn() => $this->mark_finished( $run_id ) );
+	}
+
+	/**
+	 * Marks a run as finished, inside the lock finish() holds.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param string $run_id The lowercase run ID.
+	 *
+	 * @return array|null The run entry, or null when no run with that ID is in the index.
+	 */
+	protected function mark_finished( string $run_id ): ?array {
+		$runs = $this->read_fresh();
 
 		if ( ! isset( $runs[ $run_id ] ) || ! is_array( $runs[ $run_id ] ) ) {
 			return null;
@@ -114,7 +151,7 @@ class Run_Index {
 	/**
 	 * Gets one run from the index.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param string $run_id The run ID.
 	 *
@@ -130,7 +167,7 @@ class Run_Index {
 	/**
 	 * Gets the most recent runs, newest first.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param int $limit Optional. How many runs to return. Defaults to every run the index keeps.
 	 *
@@ -139,7 +176,7 @@ class Run_Index {
 	public function get_recent( int $limit = self::MAX_RUNS ): array {
 		$runs = $this->read();
 
-		krsort( $runs );
+		krsort( $runs, SORT_STRING );
 
 		if ( $limit > 0 && count( $runs ) > $limit ) {
 			$runs = array_slice( $runs, 0, $limit, true );
@@ -151,7 +188,7 @@ class Run_Index {
 	/**
 	 * Reads the index option.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @return array
 	 */
@@ -162,9 +199,56 @@ class Run_Index {
 	}
 
 	/**
+	 * Reads the index option straight from the database, skipping the cache.
+	 *
+	 * Another request may have written the option since this one cached it, so a write starts from this read.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return array
+	 */
+	protected function read_fresh(): array {
+		global $wpdb;
+
+		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", self::OPTION ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- The cached copy may be stale, see above.
+		$runs  = null === $value ? [] : maybe_unserialize( $value );
+
+		return is_array( $runs ) ? $runs : [];
+	}
+
+	/**
+	 * Runs a read and write of the index while holding a database lock.
+	 *
+	 * Two runs can save a batch at the same time; without the lock the second write would drop the first run's
+	 * entry and its next batch would be refused. When the database has no named locks, or the wait times out,
+	 * the write goes ahead unlocked: the index is history, not content.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param callable $callback Reads, changes and writes the index.
+	 *
+	 * @return mixed What the callback returns.
+	 */
+	protected function locked( callable $callback ) {
+		global $wpdb;
+
+		// The table prefix keeps sites that share a database, and the sites of a network, apart.
+		$name   = $wpdb->prefix . self::OPTION;
+		$locked = '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', $name, 5 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+		try {
+			return $callback();
+		} finally {
+			if ( $locked ) {
+				$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+		}
+	}
+
+	/**
 	 * Writes the index option, without autoloading it on every request.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param array $runs Run entries keyed by run ID.
 	 *
@@ -177,7 +261,7 @@ class Run_Index {
 	/**
 	 * Formats the start of a run from the timestamp in its UUID.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param string $run_id The run ID.
 	 *

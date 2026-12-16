@@ -2,7 +2,7 @@
 /**
  * Tests for the recent runs index.
  *
- * @since 0.11.1
+ * @since 0.12.1
  *
  * @package FakerPress\Tests
  */
@@ -19,7 +19,7 @@ use function FakerPress\make;
  *
  * Tests the option that keeps the most recent runs, newest first.
  *
- * @since 0.11.1
+ * @since 0.12.1
  */
 class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 
@@ -42,7 +42,7 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_record_the_first_batch(): void {
 		$run_id = UUID::v7( 1725000000123 );
 
-		$run = make( Run_Index::class )->record( $run_id, 'posts', 15 );
+		$run = make( Run_Index::class )->record( $run_id, 'posts', 15, 1 );
 
 		$this->assertIsArray( $run );
 		$this->assertSame( $run_id, $run['run_id'] );
@@ -62,8 +62,8 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 		$run_id = UUID::v7( 1725000000000 );
 		$index  = make( Run_Index::class );
 
-		$index->record( $run_id, 'posts', 15 );
-		$run = $index->record( $run_id, 'posts', 5 );
+		$index->record( $run_id, 'posts', 15, 1 );
+		$run = $index->record( $run_id, 'posts', 5, 1 );
 
 		$this->assertSame( 20, $run['items'] );
 		$this->assertSame( 2, $run['batches'] );
@@ -79,7 +79,7 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 		$run_id = UUID::v7( 1725000000000 );
 		$index  = make( Run_Index::class );
 
-		$index->record( strtoupper( $run_id ), 'posts', 1 );
+		$index->record( strtoupper( $run_id ), 'posts', 1, 1 );
 
 		$this->assertNotNull( $index->get( $run_id ) );
 		$this->assertNotNull( $index->get( strtoupper( $run_id ) ) );
@@ -93,8 +93,8 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_ignore_values_that_are_not_version_7_uuids(): void {
 		$index = make( Run_Index::class );
 
-		$this->assertNull( $index->record( wp_generate_uuid4(), 'posts', 1 ) );
-		$this->assertNull( $index->record( 'not-a-uuid', 'posts', 1 ) );
+		$this->assertNull( $index->record( wp_generate_uuid4(), 'posts', 1, 1 ) );
+		$this->assertNull( $index->record( 'not-a-uuid', 'posts', 1, 1 ) );
 		$this->assertSame( [], $index->get_recent() );
 	}
 
@@ -109,7 +109,7 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 
 		for ( $i = 0; $i < Run_Index::MAX_RUNS + 10; $i++ ) {
 			$ids[] = UUID::v7( 1725000000000 + $i );
-			$index->record( $ids[ $i ], 'posts', 1 );
+			$index->record( $ids[ $i ], 'posts', 1, 1 );
 		}
 
 		$recent = $index->get_recent();
@@ -119,7 +119,7 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertArrayHasKey( $ids[ Run_Index::MAX_RUNS + 9 ], $recent );
 
 		// Adding a run old enough to be dropped still returns its entry instead of an unset key.
-		$dropped = $index->record( $ids[0], 'posts', 1 );
+		$dropped = $index->record( $ids[0], 'posts', 1, 1 );
 
 		$this->assertIsArray( $dropped );
 		$this->assertSame( $ids[0], $dropped['run_id'] );
@@ -135,8 +135,8 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 		$first  = UUID::v7( 1725000000000 );
 		$second = UUID::v7( 1725000000001 );
 
-		$index->record( $first, 'posts', 1 );
-		$index->record( $second, 'users', 1 );
+		$index->record( $first, 'posts', 1, 1 );
+		$index->record( $second, 'users', 1, 1 );
 
 		$this->assertSame( [ $second, $first ], array_keys( $index->get_recent() ) );
 	}
@@ -151,8 +151,8 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 		$newer = UUID::v7( 1725000000100 );
 		$older = UUID::v7( 1725000000000 );
 
-		$index->record( $newer, 'posts', 1 );
-		$index->record( $older, 'users', 1 );
+		$index->record( $newer, 'posts', 1, 1 );
+		$index->record( $older, 'users', 1, 1 );
 
 		$this->assertSame( [ $newer, $older ], array_keys( $index->get_recent() ) );
 	}
@@ -166,7 +166,7 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 		$run_id = UUID::v7( 1725000000000 );
 		$index  = make( Run_Index::class );
 
-		$index->record( $run_id, 'posts', 3 );
+		$index->record( $run_id, 'posts', 3, 1 );
 		$run = $index->finish( $run_id );
 
 		$this->assertIsArray( $run );
@@ -186,5 +186,47 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_not_finish_an_unknown_run(): void {
 		$this->assertNull( make( Run_Index::class )->finish( UUID::v7() ) );
+	}
+
+	/**
+	 * Verify that the index stores who started a run.
+	 *
+	 * @test
+	 */
+	public function it_should_store_the_user_who_started_the_run(): void {
+		$run = make( Run_Index::class )->record( UUID::v7(), 'posts', 1, 42 );
+
+		$this->assertSame( 42, $run['user_id'] );
+	}
+
+	/**
+	 * Verify that a write keeps a run another request added after this one cached the option.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_runs_written_by_another_request(): void {
+		global $wpdb;
+
+		$first  = UUID::v7( 1725000000000 );
+		$second = UUID::v7( 1725000000001 );
+		$index  = make( Run_Index::class );
+
+		$index->record( $first, 'posts', 1, 1 );
+
+		// This request caches the index with only the first run.
+		$this->assertCount( 1, get_option( Run_Index::OPTION ) );
+
+		// Another request adds a run straight in the database, so the cached copy here is stale.
+		$runs            = get_option( Run_Index::OPTION );
+		$runs[ $second ] = array_merge( $runs[ $first ], [ 'run_id' => $second ] );
+		$wpdb->update( $wpdb->options, [ 'option_value' => maybe_serialize( $runs ) ], [ 'option_name' => Run_Index::OPTION ] );
+
+		$index->record( $first, 'posts', 1, 1 );
+
+		wp_cache_delete( Run_Index::OPTION, 'options' );
+		$stored = get_option( Run_Index::OPTION );
+
+		$this->assertArrayHasKey( $second, $stored );
+		$this->assertSame( 2, $stored[ $first ]['batches'] );
 	}
 }

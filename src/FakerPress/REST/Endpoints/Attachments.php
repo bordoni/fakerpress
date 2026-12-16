@@ -140,7 +140,7 @@ class Attachments extends Abstract_Endpoint {
 		}
 
 		// Resolve the run ID, minting one for the first batch.
-		$run_id = $this->resolve_run_id( $params );
+		$run_id = $this->resolve_run_id( $params, $module::get_slug() );
 		if ( is_wp_error( $run_id ) ) {
 			return $this->error_response(
 				$run_id->get_error_message(),

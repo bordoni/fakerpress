@@ -7,13 +7,15 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Builds and reads UUIDs.
  *
  * A version 7 UUID (RFC 9562) starts with the Unix time in milliseconds, so a list of them sorts oldest to newest.
  * WordPress only ships `wp_generate_uuid4()`, which has no time in it.
  *
- * @since 0.11.1
+ * @since 0.12.1
  */
 final class UUID {
 
@@ -24,7 +26,7 @@ final class UUID {
 	 * Two IDs built in the same millisecond only ever differ in the random part, so callers that need a strict
 	 * order should let a millisecond pass between them.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param int|null $timestamp_ms Optional. Unix time in milliseconds. Defaults to the current time; tests pass a fixed value.
 	 *
@@ -62,20 +64,20 @@ final class UUID {
 	/**
 	 * Checks whether a string is a version 7 UUID in canonical form.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param string $uuid The value to check.
 	 *
 	 * @return bool
 	 */
 	public static function is_v7( string $uuid ): bool {
-		return 1 === preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $uuid );
+		return 1 === preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iD', $uuid );
 	}
 
 	/**
 	 * Reads the Unix time in milliseconds out of a version 7 UUID.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param string $uuid The UUID to read.
 	 *

@@ -2,7 +2,7 @@
 /**
  * Tests for the UUID helper.
  *
- * @since 0.11.1
+ * @since 0.12.1
  *
  * @package FakerPress\Tests
  */
@@ -16,7 +16,7 @@ use FakerPress\UUID;
  *
  * Tests the version 7 UUID layout and the helpers that read it.
  *
- * @since 0.11.1
+ * @since 0.12.1
  */
 class UUIDTest extends \Codeception\TestCase\WPTestCase {
 
@@ -80,6 +80,8 @@ class UUIDTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertFalse( UUID::is_v7( 'not-a-uuid' ) );
 		$this->assertFalse( UUID::is_v7( '' ) );
 		$this->assertFalse( UUID::is_v7( '01936c1e-8f2a-7c3b-9d4e-5f60718293a' ) );
+		$this->assertFalse( UUID::is_v7( UUID::v7() . "\n" ), 'A trailing newline is not part of a UUID.' );
+		$this->assertFalse( UUID::is_v7( '01936c1e-8f2a-7c3b-cd4e-5f60718293a4' ), 'The variant bits have to be 10.' );
 	}
 
 	/**
@@ -102,5 +104,24 @@ class UUIDTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_return_null_for_an_invalid_timestamp(): void {
 		$this->assertNull( UUID::timestamp_ms( wp_generate_uuid4() ) );
 		$this->assertNull( UUID::timestamp_ms( 'not-a-uuid' ) );
+	}
+
+	/**
+	 * Verify that a list of UUIDs sorts in the order of their timestamps, whatever their random bits.
+	 *
+	 * @test
+	 */
+	public function it_should_sort_a_list_of_uuids_by_time(): void {
+		$expected = [];
+		for ( $i = 0; $i < 50; $i++ ) {
+			// Steps of 20 ms that cross 2^32 ms, so a carry into the upper timestamp bytes is covered.
+			$expected[] = UUID::v7( 4294967000 + $i * 20 );
+		}
+
+		$sorted = $expected;
+		shuffle( $sorted );
+		sort( $sorted, SORT_STRING );
+
+		$this->assertSame( $expected, $sorted );
 	}
 }

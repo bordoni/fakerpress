@@ -481,7 +481,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Get common batching arguments for generation endpoints.
 	 *
 	 * @since 0.9.0
-	 * @since 0.11.1 Adds `run_id`, minted by the server on the first batch and sent back on later ones.
+	 * @since 0.12.1 Adds `run_id`, minted by the server on the first batch and sent back on later ones.
 	 *
 	 * @return array
 	 */

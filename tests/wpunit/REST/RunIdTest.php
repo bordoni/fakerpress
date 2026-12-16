@@ -2,7 +2,7 @@
 /**
  * Tests for run IDs on the generation endpoints and the finish endpoint.
  *
- * @since 0.11.1
+ * @since 0.12.1
  *
  * @package FakerPress\Tests\REST
  */
@@ -23,7 +23,7 @@ use function FakerPress\make;
  * Tests that the server mints one run ID per run, sends it back on later batches, stores it on every
  * generated item and closes the run when the client asks.
  *
- * @since 0.11.1
+ * @since 0.12.1
  */
 class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	use REST_Test_Case;
@@ -31,7 +31,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * The posts generation route.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @var string
 	 */
@@ -40,7 +40,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * The route that finishes a run.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @var string
 	 */
@@ -49,7 +49,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Minimal valid JPEG binary (1x1 pixel), used by the attachment test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @var string
 	 */
@@ -58,7 +58,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Set up each test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -82,7 +82,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Tear down each test.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 */
 	public function tear_down(): void {
 		remove_filter( 'pre_http_request', [ $this, 'mock_http_request' ], 10 );
@@ -94,7 +94,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Mock HTTP requests to return a fake JPEG response.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param false|array $preempt Whether to preempt the request.
 	 * @param array       $args    HTTP request arguments.
@@ -125,7 +125,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Posts one generation request and returns its batch data.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param array  $params Request parameters.
 	 * @param string $route  Optional. The route to use. Defaults to the posts route.
@@ -240,23 +240,125 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @test
 	 */
-	public function it_should_keep_a_run_id_sent_on_the_first_batch(): void {
+	public function it_should_reject_a_run_id_the_client_picked_on_the_first_batch(): void {
 		$this->set_admin_user();
 
-		$sent = UUID::v7();
-		$data = $this->generate(
+		$sent     = UUID::v7();
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->posts_route,
 			[
 				'quantity' => 1,
 				'run_id'   => $sent,
 			]
 		);
 
-		$this->assertSame( $sent, $data['run_id'] );
+		$this->assert_error_response( $response, 'fakerpress_run_not_found', 400 );
+		$this->assertNull( make( Run_Index::class )->get( $sent ) );
+	}
 
-		$run = make( Run_Index::class )->get( $sent );
+	/**
+	 * Verify that a batch cannot join a run another module started.
+	 *
+	 * @test
+	 */
+	public function it_should_reject_a_run_id_from_another_module(): void {
+		$this->set_admin_user();
 
-		$this->assertIsArray( $run );
-		$this->assertSame( 'posts', $run['module'] );
+		$data     = $this->generate( [ 'quantity' => 1 ], '/fakerpress/v1/users/generate' );
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->posts_route,
+			[
+				'quantity' => 1,
+				'run_id'   => $data['run_id'],
+			]
+		);
+
+		$this->assert_error_response( $response, 'fakerpress_run_not_found', 400 );
+	}
+
+	/**
+	 * Verify that a batch cannot join a run another user started.
+	 *
+	 * @test
+	 */
+	public function it_should_reject_a_run_id_from_another_user(): void {
+		$this->set_admin_user();
+		$data = $this->generate( [ 'quantity' => 1 ] );
+
+		$this->set_admin_user();
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->posts_route,
+			[
+				'quantity' => 1,
+				'run_id'   => $data['run_id'],
+			]
+		);
+
+		$this->assert_error_response( $response, 'fakerpress_run_not_found', 400 );
+		$this->assertSame( 1, make( Run_Index::class )->get( $data['run_id'] )['items'] );
+	}
+
+	/**
+	 * Verify that a finished run takes no more batches.
+	 *
+	 * @test
+	 */
+	public function it_should_reject_a_batch_for_a_finished_run(): void {
+		$this->set_admin_user();
+
+		$data = $this->generate( [ 'quantity' => 1 ] );
+		$this->assert_success_response( $this->dispatch_rest_request( 'POST', $this->finish_route, [ 'run_id' => $data['run_id'] ] ) );
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->posts_route,
+			[
+				'quantity' => 1,
+				'run_id'   => $data['run_id'],
+			]
+		);
+
+		$this->assert_error_response( $response, 'fakerpress_run_not_found', 400 );
+	}
+
+	/**
+	 * Verify that items that fail to save get no run ID and are not counted in the run.
+	 *
+	 * @test
+	 */
+	public function it_should_not_count_items_that_failed_to_save(): void {
+		$this->set_admin_user();
+
+		$calls  = 0;
+		$refuse = static function ( $response ) use ( &$calls ) {
+			++$calls;
+
+			return 2 === $calls ? new \WP_Error( 'refused', 'Refused by the test.' ) : $response;
+		};
+		add_filter( 'fakerpress.module.posts.save', $refuse );
+
+		$data = $this->generate( [ 'quantity' => 3 ] );
+
+		remove_filter( 'fakerpress.module.posts.save', $refuse );
+
+		$this->assertSame( 2, $data['generated'] );
+		$this->assertSame( 1, $data['failed'] );
+		$this->assertSame( 2, make( Run_Index::class )->get( $data['run_id'] )['items'] );
+
+		$stamped = get_posts(
+			[
+				'post_type'   => 'any',
+				'post_status' => 'any',
+				'fields'      => 'ids',
+				'meta_key'    => Abstract_Module::RUN_ID_META_KEY, // phpcs:ignore WordPress.DB.SlowDBQuery
+				'meta_value'  => $data['run_id'], // phpcs:ignore WordPress.DB.SlowDBQuery
+			]
+		);
+
+		$this->assertEqualsCanonicalizing( $data['ids'], $stamped );
 	}
 
 	/**
@@ -466,16 +568,54 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_use_the_module_permission_to_finish_a_run(): void {
-		$this->set_admin_user();
-
-		$data = $this->generate( [ 'quantity' => 1 ], '/fakerpress/v1/attachments/generate' );
-
 		add_role( 'fakerpress_uploader', 'FakerPress Uploader', [ 'read' => true, 'upload_files' => true ] );
 		$user_id = static::factory()->user->create( [ 'role' => 'fakerpress_uploader' ] );
 		wp_set_current_user( $user_id );
 
+		// The site lets uploaders generate.
+		$access = static fn() => 'upload_files';
+		add_filter( 'fakerpress.rest.access_capability', $access );
+
+		$data     = $this->generate( [ 'quantity' => 1 ], '/fakerpress/v1/attachments/generate' );
 		$response = $this->dispatch_rest_request( 'POST', $this->finish_route, [ 'run_id' => $data['run_id'] ] );
 
+		remove_filter( 'fakerpress.rest.access_capability', $access );
+		remove_role( 'fakerpress_uploader' );
+
 		$this->assert_success_response( $response );
+	}
+
+	/**
+	 * Verify that finishing a run asks for the access capability the generate endpoints ask for.
+	 *
+	 * @test
+	 */
+	public function it_should_require_the_access_capability_to_finish_a_run(): void {
+		$this->set_admin_user();
+		$data = $this->generate( [ 'quantity' => 1 ] );
+
+		// Editors can publish posts but, by default, cannot generate.
+		$this->set_user_with_role( 'editor' );
+
+		$response = $this->dispatch_rest_request( 'POST', $this->finish_route, [ 'run_id' => $data['run_id'] ] );
+
+		$this->assertSame( 403, $response->get_status() );
+	}
+
+	/**
+	 * Verify that a user cannot finish a run another user started.
+	 *
+	 * @test
+	 */
+	public function it_should_not_finish_another_users_run(): void {
+		$this->set_admin_user();
+		$data = $this->generate( [ 'quantity' => 1 ] );
+
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request( 'POST', $this->finish_route, [ 'run_id' => $data['run_id'] ] );
+
+		$this->assert_error_response( $response, 'fakerpress_run_not_found', 404 );
+		$this->assertNull( make( Run_Index::class )->get( $data['run_id'] )['finished'] );
 	}
 }

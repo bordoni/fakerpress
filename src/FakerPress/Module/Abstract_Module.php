@@ -39,7 +39,7 @@ abstract class Abstract_Module implements Interface_Module {
 	/**
 	 * Meta key holding the run ID of the generation run that created an item.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @var string
 	 */
@@ -102,7 +102,7 @@ abstract class Abstract_Module implements Interface_Module {
 	/**
 	 * The run ID the items saved next belong to, empty when they are not part of a run.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @var string
 	 */
@@ -167,7 +167,7 @@ abstract class Abstract_Module implements Interface_Module {
 	 * The REST endpoints call this once per batch, before generating. Modules save the ID as meta on every
 	 * item they create, so items from one run can be found together later. An empty string turns it off.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param string $run_id The run ID.
 	 *
@@ -182,7 +182,7 @@ abstract class Abstract_Module implements Interface_Module {
 	/**
 	 * Gets the run ID the items saved next belong to.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @return string The run ID, empty when items are not part of a run.
 	 */
@@ -196,7 +196,7 @@ abstract class Abstract_Module implements Interface_Module {
 	 * Overridden by the modules whose items have meta. The default stores nothing, so modules without an
 	 * item to attach meta to, like the meta module, keep working.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @return string One of post, user, term or comment, or an empty string to store nothing.
 	 */
@@ -559,7 +559,7 @@ abstract class Abstract_Module implements Interface_Module {
 	 * Runs after the save filters, so a filter that returns a different ID still gets the meta on the item
 	 * that ended up saved. Items without meta, and modules that return no ID, are left alone.
 	 *
-	 * @since 0.11.1
+	 * @since 0.12.1
 	 *
 	 * @param mixed $item_id The response returned by `filter_save_response()`.
 	 *
