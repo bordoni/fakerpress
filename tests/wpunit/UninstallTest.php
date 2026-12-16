@@ -24,9 +24,19 @@ use FakerPress\Module\Term;
 class UninstallTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
+	 * Whether loading the uninstall file removed the option seeded before it.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @var bool
+	 */
+	private static bool $loading_cleaned = false;
+
+	/**
 	 * Loads the uninstall file once, the way WordPress does when deleting the plugin.
 	 *
 	 * Loading it runs one cleanup, before any test adds its data, so each test then runs exactly one of its own.
+	 * An option seeded first shows whether that load ran it.
 	 *
 	 * @since 0.12.1
 	 *
@@ -39,7 +49,20 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 			define( 'WP_UNINSTALL_PLUGIN', true );
 		}
 
+		update_option( 'fakerpress-plugin-options', [ 'seeded' => true ] );
+
 		require_once dirname( __DIR__, 2 ) . '/uninstall.php';
+
+		self::$loading_cleaned = get_option( 'fakerpress-plugin-options' ) === false;
+	}
+
+	/**
+	 * Loading the file runs the cleanup, as WordPress expects when it includes it.
+	 *
+	 * @test
+	 */
+	public function it_should_clean_up_when_loaded(): void {
+		$this->assertTrue( self::$loading_cleaned );
 	}
 
 	/**
@@ -96,10 +119,12 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_remove_an_empty_term_list(): void {
 		update_option( 'fakerpress.module_flag.terms', [] );
-
 		\_fp_uninstall();
-
 		$this->assertFalse( get_option( 'fakerpress.module_flag.terms' ) );
+
+		update_option( 'fakerpress.module_flag.terms', [ 'category' => [], 'post_tag' => [] ] );
+		\_fp_uninstall();
+		$this->assertFalse( get_option( 'fakerpress.module_flag.terms' ), 'A list whose taxonomies have no IDs is empty too.' );
 	}
 
 	/**

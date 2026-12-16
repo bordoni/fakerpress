@@ -49,7 +49,9 @@ function _fp_uninstall_site(): void {
 	}
 
 	// Erase finds generated terms through this list, so it stays while it lists any.
-	if ( ! get_option( 'fakerpress.module_flag.terms' ) ) {
+	$listed = get_option( 'fakerpress.module_flag.terms' );
+
+	if ( ! is_array( $listed ) || array_filter( $listed ) === [] ) {
 		delete_option( 'fakerpress.module_flag.terms' );
 	}
 
