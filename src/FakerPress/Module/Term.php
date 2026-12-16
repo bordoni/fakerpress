@@ -71,7 +71,7 @@ class Term extends Abstract_Module {
 	/**
 	 * Returns the term IDs older versions listed in the legacy option, grouped by taxonomy.
 	 *
-	 * Only positive whole numbers are kept, so a malformed entry never points at another term.
+	 * Only positive whole numbers under a taxonomy name are kept, so a malformed entry never points at another term.
 	 *
 	 * @since 0.12.1
 	 *
@@ -85,6 +85,10 @@ class Term extends Abstract_Module {
 
 		$valid = [];
 		foreach ( $listed as $taxonomy => $term_ids ) {
+			if ( (string) $taxonomy === '' ) {
+				continue;
+			}
+
 			foreach ( (array) $term_ids as $term_id ) {
 				if ( ( is_int( $term_id ) || ( is_string( $term_id ) && ctype_digit( $term_id ) ) ) && (int) $term_id > 0 ) {
 					$valid[ (string) $taxonomy ][] = (int) $term_id;

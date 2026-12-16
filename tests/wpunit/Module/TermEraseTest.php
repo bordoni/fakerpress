@@ -185,6 +185,24 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A term generated before 0.12.0 has no term meta at all: being listed and named with Faker's words gets it erased.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_erase_a_listed_term_without_any_term_meta(): void {
+		$term_id = static::factory()->category->create( [ 'name' => 'Voluptatem quia' ] );
+		update_option( Term::get_legacy_option_name(), [ 'category' => [ $term_id ] ] );
+
+		$results = Term::delete( Term::fetch() );
+
+		$this->assertTrue( $results['category'][ $term_id ] );
+		$this->assertNull( get_term( $term_id ) );
+		$this->assertFalse( get_option( Term::get_legacy_option_name() ) );
+	}
+
+	/**
 	 * A legacy listed term of a taxonomy that is not registered reports as failed and stays listed.
 	 *
 	 * @since 0.12.1

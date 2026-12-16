@@ -8,7 +8,6 @@
 namespace FakerPress\Module;
 
 use FakerPress\Contracts\Service_Provider;
-use WP_Term;
 
 use function FakerPress\singleton;
 
@@ -118,11 +117,26 @@ class Term_Migration extends Service_Provider {
 		);
 
 		$chunk = array_slice( $pairs, 0, max( 1, $limit ) );
-		$flag  = Term::get_flag();
+		if ( $chunk ) {
+			// An ID listed under two taxonomies is copied in one run, so the cursor never passes half of it.
+			$last  = $chunk[ count( $chunk ) - 1 ][1];
+			$chunk = array_values(
+				array_filter(
+					$pairs,
+					static function ( array $pair ) use ( $last ): bool {
+						return $pair[1] <= $last;
+					}
+				)
+			);
+		}
+
+		$existing = $this->get_existing_terms( array_column( $chunk, 1 ) );
+		$flag     = Term::get_flag();
 
 		foreach ( $chunk as [ $taxonomy, $term_id ] ) {
+			// Only a term that is still in the taxonomy it was listed under, registered or not, gets the flag.
 			// Terms shared between taxonomies reject term meta; fetch() still finds them in the legacy option.
-			if ( get_term( $term_id, $taxonomy ) instanceof WP_Term ) {
+			if ( isset( $existing[ $term_id ][ $taxonomy ] ) ) {
 				update_term_meta( $term_id, $flag, 1 );
 			}
 
@@ -175,6 +189,36 @@ class Term_Migration extends Service_Provider {
 			],
 			false
 		);
+	}
+
+	/**
+	 * Reads which taxonomies the given terms are in, from the tables, so taxonomies that are not registered count too.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param int[] $term_ids Term IDs.
+	 *
+	 * @return array<int, array<string, true>> Taxonomy names keyed by term ID.
+	 */
+	protected function get_existing_terms( array $term_ids ): array {
+		global $wpdb;
+
+		$term_ids = array_values( array_unique( array_map( 'intval', $term_ids ) ) );
+		if ( ! $term_ids ) {
+			return [];
+		}
+
+		$placeholders = implode( ',', array_fill( 0, count( $term_ids ), '%d' ) );
+		$rows         = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One bounded lookup per migration chunk.
+			$wpdb->prepare( "SELECT term_id, taxonomy FROM {$wpdb->term_taxonomy} WHERE term_id IN ($placeholders)", $term_ids ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The interpolated part is only %d placeholders, one per ID.
+		);
+
+		$existing = [];
+		foreach ( (array) $rows as $row ) {
+			$existing[ (int) $row->term_id ][ $row->taxonomy ] = true;
+		}
+
+		return $existing;
 	}
 
 	/**

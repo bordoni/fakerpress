@@ -82,6 +82,22 @@ class TermFlagMetaTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * fetch() finds flagged terms of a taxonomy that is not registered, without the legacy list.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_fetch_flagged_terms_of_an_unregistered_taxonomy(): void {
+		register_taxonomy( 'fp_plugin_tax', 'post' );
+		$term_id = $this->create_flagged_term( 'fp_plugin_tax' );
+		unregister_taxonomy( 'fp_plugin_tax' );
+
+		$this->assertFalse( get_option( Term::get_legacy_option_name() ) );
+		$this->assertSame( [ 'fp_plugin_tax' => [ $term_id ] ], Term::fetch() );
+	}
+
+	/**
 	 * fetch() limits both the flagged and the legacy listed terms to the taxonomies it is given.
 	 *
 	 * @since 0.12.1

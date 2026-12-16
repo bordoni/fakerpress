@@ -243,6 +243,75 @@ class TermMigrationTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A listed term of a taxonomy that is not registered right now still gets the flag.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_flag_legacy_terms_of_an_unregistered_taxonomy(): void {
+		register_taxonomy( 'fp_plugin_tax', 'post' );
+		$term_id = (int) wp_insert_term( 'Voluptatem quia', 'fp_plugin_tax' )['term_id'];
+		unregister_taxonomy( 'fp_plugin_tax' );
+
+		$this->store_legacy_terms( [ 'fp_plugin_tax' => [ $term_id ] ] );
+
+		make( Term_Migration::class )->run_step( 10 );
+
+		$this->assertSame( '1', get_term_meta( $term_id, Term::get_flag(), true ) );
+	}
+
+	/**
+	 * A listed ID only flags the term when it is in the taxonomy it was listed under.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_not_flag_a_term_of_another_taxonomy(): void {
+		$category_id = static::factory()->category->create( [ 'name' => 'Voluptatem quia' ] );
+		$tag_id      = static::factory()->tag->create( [ 'name' => 'Dolor sit amet' ] );
+
+		$this->store_legacy_terms(
+			[
+				''         => [ $category_id ],
+				'post_tag' => [ $category_id ],
+				'category' => [ $tag_id ],
+			]
+		);
+
+		make( Term_Migration::class )->run_step( 10 );
+
+		$this->assertEmpty( get_term_meta( $category_id, Term::get_flag(), true ) );
+		$this->assertEmpty( get_term_meta( $tag_id, Term::get_flag(), true ) );
+	}
+
+	/**
+	 * An ID listed under two taxonomies is copied in one run, even when it falls on the chunk boundary.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_copy_an_id_listed_twice_in_one_run(): void {
+		$tag_id = $this->create_flagged_term( 'post_tag' );
+		delete_term_meta( $tag_id, Term::get_flag() );
+
+		$this->store_legacy_terms(
+			[
+				'category' => [ $tag_id ],
+				'post_tag' => [ $tag_id ],
+			]
+		);
+
+		$migration = make( Term_Migration::class );
+
+		$this->assertSame( 2, $migration->run_step( 1 ) );
+		$this->assertSame( '1', get_term_meta( $tag_id, Term::get_flag(), true ) );
+		$this->assertTrue( $migration->is_done() );
+	}
+
+	/**
 	 * Entries of the legacy list that are not positive whole numbers never point at another term.
 	 *
 	 * @since 0.12.1
