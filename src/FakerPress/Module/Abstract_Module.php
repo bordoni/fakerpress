@@ -316,7 +316,8 @@ abstract class Abstract_Module implements Interface_Module {
 	/**
 	 * Counts the items this module created.
 	 *
-	 * Modules with a query that can count override this, so large sites do not load every ID.
+	 * Modules with a query that can count override this, so large sites do not load every ID. A module
+	 * that overrides `fetch()` overrides this too, so the two list the same items.
 	 *
 	 * @since 0.12.1
 	 *

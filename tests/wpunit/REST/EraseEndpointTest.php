@@ -839,6 +839,30 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Values outside the schema are rejected before anything is erased.
+	 *
+	 * @test
+	 */
+	public function it_should_reject_values_outside_the_schema(): void {
+		$this->set_admin_user();
+		$post_id = $this->flag_post();
+
+		$invalid = [
+			[ 'batch_size' => 501 ],
+			[ 'next_module' => 'widgets' ],
+			[ 'next_offset' => -1 ],
+		];
+
+		foreach ( $invalid as $params ) {
+			$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true ] + $params );
+
+			$this->assertSame( 400, $response->get_status(), wp_json_encode( $params ) );
+		}
+
+		$this->assertNotNull( get_post( $post_id ) );
+	}
+
+	/**
 	 * A batch size below the schema minimum is rejected.
 	 *
 	 * @test

@@ -598,4 +598,52 @@ describe( 'SettingsPage', () => {
 		expect( screen.getByText( 'Erased 3 of 4' ) ).toBeInTheDocument();
 		expect( screen.getByText( '75%' ) ).toBeInTheDocument();
 	} );
+
+	it( 'reports a cursor it cannot use', async () => {
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 1 }, total: 1 },
+			} )
+			.mockResolvedValueOnce( {
+				data: { done: false, next: {}, batch: [], deleted: 0 },
+			} );
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText(
+				'Unexpected response from the erase endpoint.'
+			)
+		).toBeInTheDocument();
+		expect( apiFetchMock ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	it( 'says how many items were erased before a request failed', async () => {
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 200 }, total: 200 },
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: false,
+					next: { module: 'posts', offset: 0 },
+					batch: [],
+					deleted: 100,
+				},
+			} )
+			.mockRejectedValueOnce( {
+				code: 'internal_server_error',
+				message: 'There has been a critical error on this website.',
+			} );
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText(
+				'There has been a critical error on this website. 100 items were erased before it stopped.'
+			)
+		).toBeInTheDocument();
+	} );
 } );

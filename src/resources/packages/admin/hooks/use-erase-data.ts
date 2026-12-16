@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import apiFetch from '@wordpress/api-fetch';
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import type { EraseBatchResult, EraseCursor, EraseStatus } from '../lib/types';
 
 /**
@@ -88,6 +88,8 @@ export function useEraseData(): UseEraseDataReturn {
 		setError( null );
 		setProgress( null );
 
+		let deleted = 0;
+
 		try {
 			const status = await apiFetch< { data: EraseStatus } >( {
 				path: '/fakerpress/v1/erase/status',
@@ -113,7 +115,6 @@ export function useEraseData(): UseEraseDataReturn {
 			const keptIds = new Set< string >();
 			const unconfirmedIds = new Set< string >();
 			const failedIds = new Set< string >();
-			let deleted = 0;
 			let next: EraseCursor | null = null;
 
 			if ( total < 1 ) {
@@ -162,7 +163,12 @@ export function useEraseData(): UseEraseDataReturn {
 					typeof result.done !== 'boolean' ||
 					typeof result.deleted !== 'number' ||
 					! Array.isArray( result.batch ) ||
-					( result.next !== null && typeof result.next !== 'object' )
+					! (
+						result.next === null ||
+						( typeof result.next?.module === 'string' &&
+							Number.isInteger( result.next?.offset ) &&
+							result.next.offset >= 0 )
+					)
 				) {
 					throw new Error(
 						__(
@@ -204,7 +210,21 @@ export function useEraseData(): UseEraseDataReturn {
 			};
 		} catch ( err: unknown ) {
 			setProgress( null );
-			setError( describeError( err ) );
+			// What earlier batches erased is gone for good, so say so next to the error.
+			setError(
+				deleted > 0
+					? `${ describeError( err ) } ${ sprintf(
+							/* translators: %d: Number of items erased before the error. */
+							_n(
+								'%d item was erased before it stopped.',
+								'%d items were erased before it stopped.',
+								deleted,
+								'fakerpress'
+							),
+							deleted
+					  ) }`
+					: describeError( err )
+			);
 			return null;
 		} finally {
 			running.current = false;
