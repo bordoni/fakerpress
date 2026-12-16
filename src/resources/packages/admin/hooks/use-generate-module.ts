@@ -214,16 +214,15 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 
 				// Close the run now that every batch was sent. A failure here only leaves the run
 				// open in the index, so it must not turn a finished generation into an error.
+				// Not awaited either, so a slow finish does not hold the results back.
 				if ( runId ) {
-					try {
-						await apiFetch( {
-							path: '/fakerpress/v1/runs/finish',
-							method: 'POST',
-							data: { run_id: runId },
-						} );
-					} catch {
+					apiFetch( {
+						path: '/fakerpress/v1/runs/finish',
+						method: 'POST',
+						data: { run_id: runId },
+					} ).catch( () => {
 						// The items are already saved; only the run entry stays open.
-					}
+					} );
 				}
 
 				setResults( {

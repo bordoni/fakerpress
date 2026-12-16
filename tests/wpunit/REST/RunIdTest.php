@@ -237,7 +237,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify that a valid run ID sent on the first batch is used as is, so a retried first batch stays in the same run.
+	 * Verify that a run ID the client picks for the first batch is refused: only the server mints them.
 	 *
 	 * @test
 	 */

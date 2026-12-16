@@ -756,9 +756,7 @@ class Attachment extends Abstract_Module {
 				update_post_meta( $attachment_id, static::$meta_key_original_url, $attachment_data['attachment_url'] );
 
 				// parse_request() sideloads directly, so it never reaches save() and has to store the run ID here.
-				if ( '' !== $this->run_id ) {
-					update_post_meta( $attachment_id, self::RUN_ID_META_KEY, $this->run_id );
-				}
+				$this->store_run_id( $attachment_id );
 
 				// Update additional fields.
 				$this->update_attachment_fields( $attachment_id, $attachment_data, $request );

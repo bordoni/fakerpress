@@ -224,9 +224,14 @@ class Run_Index {
 	protected function locked( callable $callback ): mixed {
 		global $wpdb;
 
-		// The table prefix keeps sites that share a database, and the sites of a network, apart.
-		$name   = $wpdb->prefix . self::OPTION;
-		$locked = '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', $name, 5 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		// The table prefix keeps sites that share a database, and the sites of a network, apart; the hash keeps
+		// the name under MySQL's 64 characters whatever the prefix.
+		$name = 'fakerpress_runs_' . md5( $wpdb->prefix );
+
+		// Databases without named locks, such as SQLite, answer with an error that must not reach the response.
+		$suppressed = $wpdb->suppress_errors();
+		$locked     = '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', $name, 5 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->suppress_errors( $suppressed );
 
 		try {
 			return $callback();
