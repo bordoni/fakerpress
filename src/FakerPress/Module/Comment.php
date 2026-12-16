@@ -48,6 +48,13 @@ class Comment extends Abstract_Module {
 	/**
 	 * @inheritDoc
 	 */
+	public function get_meta_type(): string {
+		return 'comment';
+	}
+
+	/**
+	 * @inheritDoc
+	 */
 	public function hook(): void {
 	}
 

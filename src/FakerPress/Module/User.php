@@ -52,6 +52,13 @@ class User extends Abstract_Module {
 	/**
 	 * @inheritDoc
 	 */
+	public function get_meta_type(): string {
+		return 'user';
+	}
+
+	/**
+	 * @inheritDoc
+	 */
 	public function hook(): void {
 	}
 

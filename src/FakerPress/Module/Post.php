@@ -48,6 +48,13 @@ class Post extends Abstract_Module {
 	/**
 	 * @inheritDoc
 	 */
+	public function get_meta_type(): string {
+		return 'post';
+	}
+
+	/**
+	 * @inheritDoc
+	 */
 	public function hook(): void {
 	}
 

@@ -62,6 +62,13 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
+	 * @inheritDoc
+	 */
+	public function get_meta_type(): string {
+		return 'post';
+	}
+
+	/**
 	 * Binds the check that runs before WordPress deletes an attachment and its files.
 	 *
 	 * @since 0.12.0 Hooks `pre_delete_attachment`, last, so it knows whether another plugin stopped the deletion.
@@ -780,6 +787,9 @@ class Attachment extends Abstract_Module {
 
 				// Add the Original URL to the meta of the attachment.
 				update_post_meta( $attachment_id, static::$meta_key_original_url, $attachment_data['attachment_url'] );
+
+				// parse_request() sideloads directly, so it never reaches save() and has to store the run ID here.
+				$this->store_run_id( $attachment_id );
 
 				// Update additional fields.
 				$this->update_attachment_fields( $attachment_id, $attachment_data, $request );
