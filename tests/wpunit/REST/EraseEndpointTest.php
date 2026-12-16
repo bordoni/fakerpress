@@ -127,7 +127,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Create a term through the module, so it lands in the flag option like real generation.
+	 * Create a term through the module, so it is flagged like real generation.
 	 *
 	 * @since 0.12.1
 	 *
@@ -646,7 +646,9 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 
 		$term_id = $this->flag_term( 'category' );
 
-		$flagged = Term::fetch();
+		// Listed only by the legacy option, after IDs left by terms deleted elsewhere.
+		delete_term_meta( $term_id, Term::get_flag() );
+		$flagged = [ 'category' => [ $term_id ] ];
 		$stale   = [];
 
 		for ( $i = 0; $i < 1000; $i++ ) {

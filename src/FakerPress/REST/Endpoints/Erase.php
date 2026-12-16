@@ -246,7 +246,7 @@ class Erase extends Abstract_Endpoint {
 			];
 			$offset = $next_module === $slug ? $next_offset : 0;
 
-			// Terms are listed in an option that delete() edits, so counting it shows how many
+			// delete() drops terms from what fetch() lists, so counting it shows how many
 			// left the list, stale IDs included, which have no deletion result.
 			$listed  = $slug === 'terms' ? $this->count_items( $slug ) : 0;
 			$scanned = 0;
@@ -570,7 +570,7 @@ class Erase extends Abstract_Endpoint {
 	 *
 	 * @param string     $slug         Slug of the module the item belongs to.
 	 * @param int        $id           Item ID.
-	 * @param array|null $listed_terms The listed terms, read once per batch on the first term that needs them.
+	 * @param array|null $listed_terms The legacy term list, read once per batch on the first term that needs them.
 	 *
 	 * @return bool
 	 */
@@ -591,7 +591,7 @@ class Erase extends Abstract_Endpoint {
 					return false;
 				}
 
-				$listed_terms ??= Term::fetch();
+				$listed_terms ??= Term::get_legacy_list();
 
 				return ! Term::is_generated( $term, $listed_terms );
 			case 'posts':

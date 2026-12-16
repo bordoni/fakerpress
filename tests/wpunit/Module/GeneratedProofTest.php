@@ -300,7 +300,7 @@ class GeneratedProofTest extends \Codeception\TestCase\WPTestCase {
 		make( Term_Migration::class )->run_step( 10 );
 		$this->assertSame( '1', get_term_meta( $term_id, Term::get_flag(), true ) );
 
-		$counts = make( Settings_View::class )->erase();
+		$counts = $this->erase_all();
 
 		$this->assertEquals( new Erase_Count( 0, 0, 0, 1 ), $counts['terms'] );
 		$this->assertInstanceOf( \WP_Term::class, get_term( $term_id ) );
@@ -327,7 +327,7 @@ class GeneratedProofTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( '1', get_term_meta( $person, Term::get_flag(), true ) );
 		$this->assertSame( '', get_term_meta( $generated, Term::META_KEY_MODULE, true ) );
 
-		$counts = make( Settings_View::class )->erase();
+		$counts = $this->erase_all();
 
 		$this->assertEquals( new Erase_Count( 1, 0, 0, 1 ), $counts['terms'] );
 		$this->assertNull( get_term( $generated ) );
