@@ -10,6 +10,10 @@ on:
         required: true
         type: string
 
+# Read-only by default; a job that writes asks for it.
+permissions:
+  contents: read
+
 jobs:
   # Build the ZIP file
   build-zip:
@@ -24,6 +28,10 @@ jobs:
     name: Attach ZIP to GitHub Release
     needs: build-zip
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # Uploads the ZIP to the release.
+    env:
+      ARTIFACT_NAME: ${{ needs.build-zip.outputs.zip_name }}
     steps:
       - name: Download ZIP artifact
         uses: actions/download-artifact@v8
@@ -33,18 +41,18 @@ jobs:
 
       - name: Display downloaded files
         run: |
-          echo "Downloaded artifact: ${{ needs.build-zip.outputs.zip_name }}"
+          echo "Downloaded artifact: $ARTIFACT_NAME"
           find ./plugin-zip -type f | sort
 
       - name: Rezip files for release
         run: |
           cd ./plugin-zip
-          ZIP_NAME="${{ needs.build-zip.outputs.zip_name }}.zip"
+          ZIP_NAME="$ARTIFACT_NAME.zip"
           zip -r "../$ZIP_NAME" .
           cd ..
           echo "Created release ZIP: $ZIP_NAME"
           ls -la "$ZIP_NAME"
-          echo "ZIP_FILE=$ZIP_NAME" >> $GITHUB_ENV
+          echo "ZIP_FILE=$ZIP_NAME" >> "$GITHUB_ENV"
 
       - name: Attach ZIP to release
         uses: softprops/action-gh-release@v2

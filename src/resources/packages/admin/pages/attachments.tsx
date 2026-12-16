@@ -18,6 +18,7 @@ import {
 } from '../components/form/date-range-field';
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
+import { LocaleField } from '../components/form/locale-field';
 import {
 	Select,
 	SelectContent,
@@ -33,6 +34,7 @@ import type { MetaRule } from '../lib/types';
 interface AttachmentsFormData {
 	qty: { min: number | undefined; max: number | undefined };
 	date: { preset: string; start: string; end: string };
+	locale: string;
 	provider: string;
 	width: { min: number | undefined; max: number | undefined };
 	height: { min: number | undefined; max: number | undefined };
@@ -98,6 +100,7 @@ export default function AttachmentsPage() {
 				start: defaultDateRange?.[ 0 ] ?? '',
 				end: defaultDateRange?.[ 1 ] ?? '',
 			},
+			locale: 'en_US',
 			provider: providerOptions[ 0 ]?.value || 'placeholder',
 			width: { min: 200, max: 1200 },
 			height: { min: undefined, max: undefined },
@@ -169,6 +172,17 @@ export default function AttachmentsPage() {
 								onChange={ field.onChange }
 							/>
 						</FormField>
+					) }
+				/>
+
+				<Controller
+					name="locale"
+					control={ control }
+					render={ ( { field } ) => (
+						<LocaleField
+							value={ field.value }
+							onChange={ field.onChange }
+						/>
 					) }
 				/>
 

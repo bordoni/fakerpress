@@ -16,6 +16,8 @@ use FakerPress\UUID;
 
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Trait Handles_Batching
  *
@@ -37,6 +39,14 @@ trait Handles_Batching {
 	 * @return array Array containing quantity, offset, total, and is_capped.
 	 */
 	protected function calculate_batched_quantity( $params, $module ) {
+		// Apply the requested locale before any get_faker() call below, so the
+		// generator is built with the right locale on first instantiation. parse_request()
+		// sets it again later, but that runs after this method may have already cached
+		// an en_US faker via numberBetween() for a qty range.
+		if ( isset( $params['locale'] ) ) {
+			$module->set_locale( $params['locale'] );
+		}
+
 		$allowed = $module->get_amount_allowed();
 		$offset  = absint( $params['offset'] ?? 0 );
 		$total   = absint( $params['total'] ?? 0 );
@@ -81,12 +91,22 @@ trait Handles_Batching {
 	}
 
 	/**
+	 * Meta values the last batch generated but did not save, one entry per meta key.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @var array<string,array{key:string,message:string,count:int}>
+	 */
+	protected array $meta_skipped = [];
+
+	/**
 	 * Runs the module for one batch.
 	 *
 	 * Term and comment counts are deferred while the batch runs and updated once at the end. An exception
 	 * thrown while generating becomes a WP_Error here, so the module keeps throwing for other callers.
 	 *
 	 * @since 0.11.0
+	 * @since 0.12.0 Collects the meta values that were not saved, for build_batched_response_data().
 	 * @since 0.11.1 Sets the run ID on the module for the batch only, so items saved outside a batch are
 	 *               never stamped with an ID from an earlier run.
 	 *
@@ -112,6 +132,18 @@ trait Handles_Batching {
 		// Modules are singletons, so the run ID only lives on the module while the batch runs.
 		$module->set_run_id( $run_id );
 
+		$this->meta_skipped = [];
+		$collect            = function ( $key, $reason ): void {
+			$this->meta_skipped[ $key ] ??= [
+				'key'     => (string) $key,
+				'message' => (string) $reason,
+				'count'   => 0,
+			];
+			++$this->meta_skipped[ $key ]['count'];
+		};
+
+		add_action( 'fakerpress.module.meta.value_refused', $collect, 10, 2 );
+
 		try {
 			return $module->parse_request( $quantity, $params );
 		} catch ( \Throwable $exception ) {
@@ -126,6 +158,7 @@ trait Handles_Batching {
 			);
 		} finally {
 			$module->set_run_id( '' );
+			remove_action( 'fakerpress.module.meta.value_refused', $collect );
 
 			// Turning deferral off updates the counts queued during the batch.
 			if ( ! $terms_were_deferred ) {
@@ -223,6 +256,7 @@ trait Handles_Batching {
 	 * @since 0.9.0
 	 * @since 0.10.0 Adds `items` and `list_url` when the item type is given.
 	 * @since 0.11.0 Adds `failed` and `errors` for the items that failed to save.
+	 * @since 0.12.0 Adds `meta_skipped` for the meta values that were not saved.
 	 * @since 0.11.1 Adds the run ID the client sends back on later batches.
 	 *
 	 * @param array       $results         The generation results.
@@ -231,18 +265,23 @@ trait Handles_Batching {
 	 * @param float       $generation_time Time taken for generation.
 	 * @param string|null $item_type       Type of item (post, user, term, comment or attachment), to describe each one.
 	 * @param array[]     $errors          Failed items from get_batched_errors().
+	 * @param array[]     $warnings        What the request asked for and was left out, from Warnings::get().
 	 * @param string|null $run_id          The run ID the generated items belong to.
+	 *
+	 * @since 0.12.0 Adds `warnings`.
 	 *
 	 * @return array
 	 */
-	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [], $run_id = null ) {
+	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [], $warnings = [], $run_id = null ) {
 		$response_data = [
-			'generated' => count( $results ),
-			'failed'    => count( $errors ),
-			'errors'    => $errors,
-			'ids'       => $results,
-			'links'     => $formatted_links,
-			'time'      => round( $generation_time, 3 ),
+			'generated'    => count( $results ),
+			'failed'       => count( $errors ),
+			'errors'       => $errors,
+			'meta_skipped' => array_values( $this->meta_skipped ),
+			'warnings'     => $warnings,
+			'ids'          => $results,
+			'links'        => $formatted_links,
+			'time'         => round( $generation_time, 3 ),
 		];
 
 		if ( null !== $run_id ) {
@@ -269,15 +308,19 @@ trait Handles_Batching {
 	 *
 	 * @since 0.9.0
 	 * @since 0.11.0 Adds how many items failed and why.
+	 * @since 0.12.0 Adds which meta values were not saved and why.
 	 *
 	 * @param int     $generated_count Number of items generated in this batch.
 	 * @param string  $item_type       Type of items (posts, users, etc.).
 	 * @param array   $batch_info      Batching information.
 	 * @param array[] $errors          Failed items from get_batched_errors().
+	 * @param array[] $warnings        What the request asked for and was left out, from Warnings::get().
+	 *
+	 * @since 0.12.0 Adds how many values of the request were left out.
 	 *
 	 * @return string
 	 */
-	protected function format_batched_success_message( $generated_count, $item_type, $batch_info, $errors = [] ) {
+	protected function format_batched_success_message( $generated_count, $item_type, $batch_info, $errors = [], $warnings = [] ) {
 		$message = sprintf(
 			/* translators: 1: Number of items generated, 2: Item type label (singular or plural). */
 			__( 'Successfully generated %1$d %2$s.', 'fakerpress' ),
@@ -302,6 +345,23 @@ trait Handles_Batching {
 				_n( '%1$d failed: %2$s', '%1$d failed, first error: %2$s', count( $errors ), 'fakerpress' ),
 				count( $errors ),
 				$errors[0]['message']
+			);
+		}
+
+		foreach ( $this->meta_skipped as $skipped ) {
+			$message .= ' ' . sprintf(
+				/* translators: 1: Meta key, 2: Reason the value was not saved. */
+				__( 'The meta "%1$s" was not saved: %2$s.', 'fakerpress' ),
+				$skipped['key'],
+				$skipped['message']
+			);
+		}
+
+		if ( $warnings ) {
+			$message .= ' ' . sprintf(
+				/* translators: %d: Number of values in the request that were left out. */
+				_n( '%d value in the request was left out, see "warnings".', '%d values in the request were left out, see "warnings".', count( $warnings ), 'fakerpress' ),
+				count( $warnings )
 			);
 		}
 

@@ -5,10 +5,17 @@ on:
       - main
     paths:
       - 'readme.txt'
+
+# Read-only by default; a job that writes asks for it.
+permissions:
+  contents: read
+
 jobs:
   run:
     runs-on: ubuntu-latest
     name: Generate Readme
+    permissions:
+      contents: write # Commits the generated readme files to main.
     steps:
     - uses: actions/checkout@v6
       with:
@@ -18,6 +25,7 @@ jobs:
       uses: oven-sh/setup-bun@v2
       with:
         bun-version: latest
+        no-cache: true
 
     - name: Generate readme files
       run: bun run dev/generate-readme.ts

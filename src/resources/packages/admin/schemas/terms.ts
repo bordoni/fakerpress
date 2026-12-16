@@ -11,6 +11,7 @@ export const termsSchema = z.object( {
 		max: z.number().min( 1 ).default( 5 ),
 	} ),
 	taxonomies: z.array( z.string() ).min( 1 ),
+	locale: z.string().default( 'en_US' ),
 	meta: z.array( metaRuleSchema ).default( [] ),
 } );
 

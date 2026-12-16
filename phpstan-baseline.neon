@@ -253,12 +253,6 @@ parameters:
 			path: src/FakerPress/Provider/WP_Meta.php
 
 		-
-			message: '#^Call to function is_array\(\) with list\<mixed\> will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/FakerPress/Provider/WP_Meta.php
-
-		-
 			message: '#^Cannot access property \$id on array\|object\.$#'
 			identifier: property.nonObject
 			count: 1
@@ -301,12 +295,6 @@ parameters:
 			path: src/FakerPress/REST/Abstract_Endpoint.php
 
 		-
-			message: '#^Offset ''example'' on array\{\}\|array\{type\?\: mixed, description\?\: mixed, default\?\: mixed, enum\?\: mixed, minimum\?\: mixed, maximum\?\: mixed, items\?\: mixed, properties\?\: mixed, \.\.\.\} in isset\(\) does not exist\.$#'
-			identifier: isset.offset
-			count: 1
-			path: src/FakerPress/REST/Abstract_Endpoint.php
-
-		-
 			message: '#^Parameter \#2 \$param_name of method FakerPress\\REST\\Abstract_Endpoint\:\:sanitize_array_parameter\(\) expects string, null given\.$#'
 			identifier: argument.type
 			count: 1
@@ -341,18 +329,6 @@ parameters:
 			identifier: assign.propertyType
 			count: 2
 			path: src/FakerPress/Template.php
-
-		-
-			message: '#^Strict comparison using \!\=\= between true and true will always evaluate to false\.$#'
-			identifier: notIdentical.alwaysFalse
-			count: 1
-			path: src/FakerPress/Utils.php
-
-		-
-			message: '#^Variable \$code might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: src/FakerPress/Utils.php
 
 		-
 			message: '#^Variable \$max might not be defined\.$#'

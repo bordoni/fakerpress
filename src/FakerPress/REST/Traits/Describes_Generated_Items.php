@@ -11,6 +11,8 @@
 
 namespace FakerPress\REST\Traits;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Trait Describes_Generated_Items
  *
@@ -164,7 +166,7 @@ trait Describes_Generated_Items {
 					'value' => size_format( $metadata['filesize'] ),
 				];
 			}
-			if ( $post->post_parent ) {
+			if ( $post->post_parent && current_user_can( 'read_post', $post->post_parent ) ) {
 				$summary[] = [
 					'label' => __( 'Attached to', 'fakerpress' ),
 					'value' => get_the_title( $post->post_parent ),
@@ -367,7 +369,7 @@ trait Describes_Generated_Items {
 						],
 						[
 							'label' => __( 'On', 'fakerpress' ),
-							'value' => get_the_title( (int) $comment->comment_post_ID ),
+							'value' => current_user_can( 'read_post', (int) $comment->comment_post_ID ) ? get_the_title( (int) $comment->comment_post_ID ) : '',
 						],
 						[
 							'label' => __( 'Status', 'fakerpress' ),
