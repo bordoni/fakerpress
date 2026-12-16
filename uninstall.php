@@ -6,132 +6,163 @@
  * run index from every site. Generated content and the flags on it are left
  * alone, so leftover fake data can still be erased after a reinstall.
  *
- * @since 0.11.1
+ * @since 0.12.1
  *
  * @package FakerPress
  */
 
+use FakerPress\Module\Abstract_Module;
+use FakerPress\Module\Term;
+use FakerPress\Provider\Lorem_Text;
+
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 /**
- * Deletes the FakerPress options of the current site.
+ * The options FakerPress stores, by name.
  *
- * Option names are matched by prefix so legacy keys, the plugin options and
- * the run index are all covered. The activation error keys end with the PHP
- * plugin version, so a prefix is also the only reliable way to match them.
+ * Listed one by one, not by prefix, so options an add-on keeps under a similar name survive.
  *
- * The term index option is copied to term meta before it is deleted, so
- * generated terms can still be erased after a reinstall.
+ * @since 0.12.1
  *
- * @since 0.11.1
- *
- * @return void
+ * @return string[]
  */
-function _fp_uninstall_site() {
-	global $wpdb;
+function _fp_uninstall_option_names(): array {
+	return [
+		'fakerpress-plugin-options',
+		'fakerpress_generate_capability',
+		'fakerpress.module_flag.terms',
+		// The term list's name in older releases.
+		'fakerpress.module_flag.term',
+	];
+}
 
-	// The term index is an option, so move its IDs to the term flag meta first.
-	$term_index_keys = [ 'fakerpress.module_flag.terms', 'fakerpress.module_flag.term' ];
-	$migrated_all    = true;
+/**
+ * Marks the listed terms erase would still take, so they are not lost with the list.
+ *
+ * A term on the list alone is not proof FakerPress made it: only terms whose name is
+ * Faker's words get the module meta, the same check erase makes before 0.12.0's meta.
+ *
+ * @since 0.12.1
+ *
+ * @param array $listed Term IDs grouped by taxonomy, as stored in the term list option.
+ *
+ * @return bool Whether every term erase would take carries the meta now.
+ */
+function _fp_uninstall_mark_terms( array $listed ): bool {
+	$marked_all = true;
 
-	foreach ( $term_index_keys as $index_key ) {
-		$term_index = get_option( $index_key, [] );
+	foreach ( $listed as $taxonomy => $term_ids ) {
+		$term_ids = array_filter( array_map( 'intval', (array) $term_ids ) );
 
-		if ( ! is_array( $term_index ) ) {
-			continue;
-		}
+		foreach ( array_chunk( $term_ids, 500 ) as $chunk ) {
+			// Loads the terms and their meta in two queries, whether or not the taxonomy is registered now.
+			_prime_term_caches( $chunk );
 
-		foreach ( $term_index as $taxonomy => $term_ids ) {
-			foreach ( (array) $term_ids as $term_id ) {
-				$term_id = (int) $term_id;
+			foreach ( $chunk as $term_id ) {
+				$term = WP_Term::get_instance( $term_id );
 
-				if ( ! $term_id ) {
+				if (
+					! $term instanceof WP_Term
+					|| $term->taxonomy !== (string) $taxonomy
+					|| get_term_meta( $term_id, Abstract_Module::META_KEY_MODULE, true ) === Term::get_slug()
+					|| ! Lorem_Text::matches_words( $term->name )
+				) {
 					continue;
 				}
 
-				// The taxonomy may not be registered on uninstall, so check the stored row.
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- There is no API to check a term and taxonomy without registration.
-				$stored = $wpdb->get_var(
-					$wpdb->prepare(
-						"SELECT term_id FROM {$wpdb->term_taxonomy} WHERE term_id = %d AND taxonomy = %s",
-						$term_id,
-						(string) $taxonomy
-					)
-				);
-
-				if ( $wpdb->last_error ) {
-					$migrated_all = false;
-					continue;
-				}
-
-				if ( ! $stored || get_term_meta( $term_id, 'fakerpress_flag', true ) ) {
-					continue;
-				}
-
-				$added = add_term_meta( $term_id, 'fakerpress_flag', 1, true );
-
-				if ( is_wp_error( $added ) || ! $added ) {
-					$migrated_all = false;
+				if ( ! add_term_meta( $term_id, Abstract_Module::META_KEY_MODULE, Term::get_slug(), true ) ) {
+					$marked_all = false;
 				}
 			}
 		}
 	}
 
+	return $marked_all;
+}
+
+/**
+ * Deletes the FakerPress options of the current site.
+ *
+ * @since 0.12.1
+ *
+ * @return void
+ */
+function _fp_uninstall_site(): void {
+	global $wpdb;
+
+	$term_lists = [ 'fakerpress.module_flag.terms', 'fakerpress.module_flag.term' ];
+	$keep_lists = false;
+
+	foreach ( $term_lists as $option ) {
+		$listed = get_option( $option, [] );
+
+		if ( is_array( $listed ) && ! _fp_uninstall_mark_terms( $listed ) ) {
+			$keep_lists = true;
+		}
+	}
+
+	foreach ( _fp_uninstall_option_names() as $option ) {
+		// A term that could not be marked keeps the list, so erase can still find it.
+		if ( $keep_lists && in_array( $option, $term_lists, true ) ) {
+			continue;
+		}
+
+		delete_option( $option );
+	}
+
+	// The activation error keys end with the plugin version, so only their prefix is known.
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- There is no API to list option names by prefix.
-	$option_names = $wpdb->get_col(
+	$errors = $wpdb->get_col(
 		$wpdb->prepare(
-			"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
-			$wpdb->esc_like( 'fakerpress' ) . '%',
+			"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",
 			$wpdb->esc_like( '_fp_activation_error_' ) . '%'
 		)
 	);
 
-	foreach ( (array) $option_names as $option_name ) {
-		// Keep the index when a term flag could not be written, so its IDs are not lost.
-		if ( ! $migrated_all && in_array( $option_name, $term_index_keys, true ) ) {
-			continue;
-		}
-
-		delete_option( $option_name );
+	foreach ( (array) $errors as $option ) {
+		delete_option( $option );
 	}
 }
 
 /**
  * Runs the cleanup on every site.
  *
- * @since 0.11.1
+ * @since 0.12.1
  *
  * @return void
  */
-function _fp_uninstall() {
-	if ( is_multisite() ) {
-		$offset = 0;
+function _fp_uninstall(): void {
+	// The plugin is not loaded on uninstall; its classes are needed to mark the listed terms.
+	require_once __DIR__ . '/vendor/autoload.php';
 
-		do {
-			/** @var int[] $site_ids */
-			$site_ids = get_sites(
-				[
-					'fields' => 'ids',
-					'number' => 100,
-					'offset' => $offset,
-				]
-			);
-
-			$found = count( $site_ids );
-
-			foreach ( $site_ids as $site_id ) {
-				switch_to_blog( $site_id );
-				_fp_uninstall_site();
-				restore_current_blog();
-			}
-
-			$offset += 100;
-		} while ( $found === 100 );
+	if ( ! is_multisite() ) {
+		_fp_uninstall_site();
 
 		return;
 	}
 
-	_fp_uninstall_site();
+	$offset = 0;
+
+	do {
+		/** @var int[] $site_ids */
+		$site_ids = get_sites(
+			[
+				'fields' => 'ids',
+				'number' => 100,
+				'offset' => $offset,
+			]
+		);
+
+		$found = count( $site_ids );
+
+		foreach ( $site_ids as $site_id ) {
+			switch_to_blog( $site_id );
+			_fp_uninstall_site();
+			restore_current_blog();
+		}
+
+		$offset += 100;
+	} while ( $found === 100 );
 }
 
 _fp_uninstall();
