@@ -17,6 +17,8 @@ use FakerPress\Admin\Menu;
 use FakerPress\Admin\View\Factory as View_Factory;
 use FakerPress\Contracts\Service_Provider;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Hooks.
  *

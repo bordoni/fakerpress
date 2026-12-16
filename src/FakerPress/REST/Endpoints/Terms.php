@@ -12,6 +12,8 @@ namespace FakerPress\REST\Endpoints;
 
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Traits\Handles_Batching;
+use FakerPress\REST\Warnings;
+use FakerPress\Module\Term;
 use FakerPress\Module\Factory;
 use FakerPress\Admin\View\Factory as View_Factory;
 use WP_REST_Request;
@@ -19,6 +21,8 @@ use WP_REST_Response;
 use WP_REST_Server;
 
 use function FakerPress\make;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Class Terms
@@ -184,9 +188,40 @@ class Terms extends Abstract_Endpoint {
 	}
 
 	/**
+	 * Says why the terms generator cannot use a taxonomy for the current user.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param string $taxonomy Taxonomy name.
+	 *
+	 * @return ?array{string, string} The warning code and message, or null when the taxonomy can be used.
+	 */
+	protected function get_taxonomy_refusal( string $taxonomy ): ?array {
+		if ( in_array( $taxonomy, Term::get_allowed_taxonomies(), true ) ) {
+			return null;
+		}
+
+		$taxonomy_object = get_taxonomy( $taxonomy );
+
+		if ( ! $taxonomy_object ) {
+			/* translators: %s: taxonomy slug */
+			return [ 'fakerpress_unknown_taxonomy', sprintf( __( 'Skipped taxonomy "%s": it does not exist.', 'fakerpress' ), $taxonomy ) ];
+		}
+
+		if ( ! $taxonomy_object->public ) {
+			/* translators: %s: taxonomy slug */
+			return [ 'fakerpress_taxonomy_not_allowed', sprintf( __( 'Skipped taxonomy "%s": it is not public.', 'fakerpress' ), $taxonomy ) ];
+		}
+
+		/* translators: %s: taxonomy slug */
+		return [ 'fakerpress_taxonomy_not_allowed', sprintf( __( 'Skipped taxonomy "%s": you can\'t manage its terms.', 'fakerpress' ), $taxonomy ) ];
+	}
+
+	/**
 	 * Generate fake terms.
 	 *
 	 * @since 0.9.0
+	 * @since 0.12.0 Leaves out the taxonomies the user cannot use, and says so under `warnings`.
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
@@ -220,6 +255,17 @@ class Terms extends Abstract_Endpoint {
 			$params['taxonomies'] = implode( ',', array_map( 'sanitize_key', explode( ',', (string) $taxonomies_value ) ) );
 			unset( $params['taxonomy'] );
 		}
+
+		// Only the taxonomies the module accepts: the others are left out, and with none named the module picks.
+		$warnings             = new Warnings();
+		$requested_taxonomies = array_filter( explode( ',', (string) ( $params['taxonomies'] ?? '' ) ), static fn( $taxonomy ) => $taxonomy !== '' );
+		$taxonomies           = $this->keep_usable( 'taxonomies', $requested_taxonomies, [ $this, 'get_taxonomy_refusal' ], $warnings );
+
+		if ( $requested_taxonomies && ! $taxonomies ) {
+			return $this->nothing_left_response( 'fakerpress_no_taxonomy', __( 'Nothing was generated: none of the taxonomies in the request can be used.', 'fakerpress' ), $warnings );
+		}
+
+		$params['taxonomies'] = implode( ',', $taxonomies );
 
 		// Get the module.
 		$module = make( Factory::class )->get( 'terms' );
@@ -282,14 +328,16 @@ class Terms extends Abstract_Endpoint {
 			$formatted_links,
 			$end_time - $start_time,
 			'term',
-			$errors
+			$errors,
+			$warnings->get()
 		);
 
 		$message = $this->format_batched_success_message(
 			count( $results ),
 			'term',
 			$batch_info,
-			$errors
+			$errors,
+			$warnings->get()
 		);
 
 		return $this->success_response( $response_data, $message );
@@ -331,16 +379,14 @@ class Terms extends Abstract_Endpoint {
 						],
 					],
 				],
+				'size'       => $this->get_size_arg( __( 'Number of words in the term name: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ) ),
 				'taxonomies' => $this->get_list_arg( __( 'Taxonomies to generate terms for. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
 				'taxonomy'   => [
 					'description' => __( 'Deprecated singular alias for taxonomies — accepts a single taxonomy slug.', 'fakerpress' ),
 					'type'        => 'string',
 				],
-				'meta'       => [
-					'description' => __( 'Meta data to assign to generated terms.', 'fakerpress' ),
-					'type'        => 'object',
-				],
 			],
+			$this->get_meta_args( __( 'Meta data to assign to generated terms.', 'fakerpress' ) ),
 			$this->get_batching_args(),
 			$this->get_locale_args()
 		);

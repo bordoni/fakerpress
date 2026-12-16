@@ -166,6 +166,7 @@ class AttachmentEraseTest extends \Codeception\TestCase\WPTestCase {
 		$fake_id      = $this->create_attachment( true );
 		$fake_comment = static::factory()->comment->create( [ 'comment_post_ID' => $fake_id ] );
 		update_comment_meta( $fake_comment, Comment::get_flag(), 1 );
+		update_comment_meta( $fake_comment, Comment::META_KEY_MODULE, Comment::get_slug() );
 
 		$this->assertInstanceOf( \WP_Post::class, Attachment::delete( $fake_id ), 'Only generated comments: the attachment goes.' );
 

@@ -20,6 +20,8 @@ use WP_REST_Server;
 
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Users
  *
@@ -180,7 +182,7 @@ class Users extends Abstract_Endpoint {
 	protected function get_endpoint_args(): array {
 		return array_merge(
 			[
-				'quantity'  => [
+				'quantity'         => [
 					'description'       => __( 'Number of users to generate.', 'fakerpress' ),
 					'type'              => 'integer',
 					'minimum'           => 1,
@@ -191,7 +193,7 @@ class Users extends Abstract_Endpoint {
 						return null === $value ? null : absint( $value );
 					},
 				],
-				'qty'       => [
+				'qty'              => [
 					'description' => __( 'Quantity range with min/max values.', 'fakerpress' ),
 					'type'        => 'object',
 					'properties'  => [
@@ -205,17 +207,15 @@ class Users extends Abstract_Endpoint {
 						],
 					],
 				],
-				'roles'     => $this->get_list_arg( __( 'User roles to sample from. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
-				'html_tags' => $this->get_list_arg( __( 'HTML tags to use in the description when use_html is on. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
-				'role'      => [
+				'roles'            => $this->get_list_arg( __( 'User roles to sample from. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
+				'description_size' => $this->get_size_arg( __( 'Number of paragraphs, or of HTML elements when use_html is on, in the description: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ) ),
+				'html_tags'        => $this->get_list_arg( __( 'HTML tags to use in the description when use_html is on. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'role'             => [
 					'description' => __( 'Deprecated singular alias for roles — accepts a single role slug.', 'fakerpress' ),
 					'type'        => 'string',
 				],
-				'meta'      => [
-					'description' => __( 'Meta data to assign to generated users.', 'fakerpress' ),
-					'type'        => 'object',
-				],
 			],
+			$this->get_meta_args( __( 'Meta data to assign to generated users.', 'fakerpress' ) ),
 			$this->get_batching_args(),
 			$this->get_locale_args()
 		);

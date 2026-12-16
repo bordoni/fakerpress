@@ -62,6 +62,47 @@ describe( 'useGenerateModule', () => {
 		);
 	} );
 
+	it( 'adds up the meta that was not saved across batches', async () => {
+		const skipped = ( key: string, count: number ) => ( {
+			key,
+			message: 'its file path leaves the uploads folder',
+			count,
+		} );
+		mockApiFetch
+			.mockResolvedValueOnce( {
+				generated: 2,
+				ids: [ 1, 2 ],
+				links: [],
+				time: 0.5,
+				is_capped: true,
+				total: 3,
+				meta_skipped: [ skipped( '_wp_attached_file', 2 ) ],
+			} )
+			.mockResolvedValueOnce( {
+				generated: 1,
+				ids: [ 3 ],
+				links: [],
+				time: 0.5,
+				is_capped: false,
+				total: 3,
+				meta_skipped: [
+					skipped( '_wp_attached_file', 1 ),
+					skipped( '_wp_attachment_metadata', 1 ),
+				],
+			} );
+
+		const { result } = renderHook( () => useGenerateModule( 'posts' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 3 } );
+		} );
+
+		expect( result.current.results?.metaSkipped ).toEqual( [
+			skipped( '_wp_attached_file', 3 ),
+			skipped( '_wp_attachment_metadata', 1 ),
+		] );
+	} );
+
 	it( 'sets error on failure', async () => {
 		mockApiFetch.mockRejectedValueOnce( new Error( 'Server error' ) );
 
@@ -318,6 +359,99 @@ describe( 'useGenerateModule', () => {
 		expect( results.batches ).toHaveLength( 2 );
 		expect( results.batches[ 1 ].request ).toEqual(
 			expect.objectContaining( { offset: 1, total: 2 } )
+		);
+	} );
+
+	it( 'collects the warnings of every batch, once each', async () => {
+		const skipped = {
+			code: 'fakerpress_post_type_not_allowed',
+			message:
+				'Skipped post type "product": you can\'t create and publish Products.',
+			data: { field: 'post_types', value: 'product' },
+		};
+		const unknown = {
+			code: 'fakerpress_unknown_post_type',
+			message: 'Skipped post type "prodcut": it does not exist.',
+			data: { field: 'post_types', value: 'prodcut' },
+		};
+		mockApiFetch
+			.mockResolvedValueOnce( {
+				generated: 15,
+				ids: [],
+				links: [],
+				time: 1,
+				is_capped: true,
+				total: 20,
+				warnings: [ skipped, unknown ],
+			} )
+			.mockResolvedValueOnce( {
+				generated: 5,
+				ids: [],
+				links: [],
+				time: 1,
+				is_capped: false,
+				total: 20,
+				warnings: [ skipped, unknown ],
+			} );
+
+		const { result } = renderHook( () => useGenerateModule( 'posts' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 20 } );
+		} );
+
+		expect( mockApiFetch ).toHaveBeenCalledTimes( 2 );
+		expect( result.current.results?.warnings ).toEqual( [
+			skipped,
+			unknown,
+		] );
+	} );
+
+	it( 'has no warnings when the response has none', async () => {
+		mockApiFetch.mockResolvedValueOnce( {
+			generated: 1,
+			ids: [ 1 ],
+			links: [],
+			time: 1,
+			is_capped: false,
+			total: 1,
+		} );
+
+		const { result } = renderHook( () => useGenerateModule( 'posts' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 1 } );
+		} );
+
+		expect( result.current.results?.warnings ).toEqual( [] );
+	} );
+
+	it( 'keeps what a refused request left out', async () => {
+		const warning = {
+			code: 'fakerpress_unknown_taxonomy',
+			message: 'Skipped taxonomy "tgas": it does not exist.',
+			data: { field: 'taxonomies', value: 'tgas' },
+		};
+		mockApiFetch.mockRejectedValueOnce( {
+			success: false,
+			code: 'fakerpress_no_taxonomy',
+			message:
+				'Nothing was generated: none of the taxonomies in the request can be used. Skipped taxonomy "tgas": it does not exist.',
+			data: { status: 400, warnings: [ warning ] },
+		} );
+
+		const { result } = renderHook( () => useGenerateModule( 'terms' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 1 } );
+		} );
+
+		expect( result.current.errorDetails ).toEqual(
+			expect.objectContaining( {
+				code: 'fakerpress_no_taxonomy',
+				status: 400,
+				warnings: [ warning ],
+			} )
 		);
 	} );
 

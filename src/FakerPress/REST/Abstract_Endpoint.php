@@ -16,6 +16,9 @@ use WP_REST_Server;
 use WP_Error;
 
 use function FakerPress\get_available_locales;
+use function FakerPress\get_generate_capability;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Abstract class Abstract_Endpoint
@@ -108,9 +111,10 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Check if the current user has permission to access this endpoint.
 	 *
 	 * Endpoints without a required permission are open; otherwise the user must be logged in and
-	 * have the endpoint's capability.
+	 * have the endpoint's capability and the one get_access_capability() returns.
 	 *
 	 * @since 0.9.0
+	 * @since 0.12.0 Also requires the access capability: the FakerPress setting, `manage_options` by default.
 	 *
 	 * @param WP_REST_Request $request The current request. Not used by the default check.
 	 *
@@ -128,7 +132,23 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 			return new WP_Error( 'rest_not_logged_in', __( 'You must be logged in to access this endpoint.', 'fakerpress' ), [ 'status' => 401 ] );
 		}
 
-		return current_user_can( $permission );
+		return current_user_can( $this->get_access_capability() ) && current_user_can( $permission );
+	}
+
+	/**
+	 * Get the capability every endpoint that requires a permission asks for, on top of its own.
+	 *
+	 * It is the one get_generate_capability() returns, which the FakerPress admin pages ask for too. A site
+	 * that lets other roles generate can lower it: each endpoint's own capability still applies, and the
+	 * posts and attachments endpoints check the post types, authors and parents a request asks for
+	 * against the user.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @return string
+	 */
+	public function get_access_capability(): string {
+		return get_generate_capability( $this );
 	}
 
 	/**
@@ -166,6 +186,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 			}
 
 			$valid = rest_validate_value_from_schema( $value, $schema, $param );
+
 			if ( is_wp_error( $valid ) ) {
 				$errors[ $param ] = $valid->get_error_message();
 			}
@@ -193,7 +214,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Validate a parameter type.
 	 *
 	 * @since 0.9.0
-	 * @deprecated 0.11.0 Use rest_validate_value_from_schema(). Will be removed in 0.12.
+	 * @deprecated 0.11.0 Use rest_validate_value_from_schema(). Will be removed in 0.13.
 	 *
 	 * @param mixed  $value The parameter value.
 	 * @param string $type  The expected type.
@@ -276,6 +297,37 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	}
 
 	/**
+	 * Build the arg for a size parameter: how many paragraphs, words or HTML elements a generated value has.
+	 *
+	 * Accepts an exact number, a [ min, max ] pair or a { min, max } range.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param string $description The parameter description.
+	 *
+	 * @return array
+	 */
+	protected function get_size_arg( string $description ): array {
+		$size = [
+			'type'    => 'integer',
+			'minimum' => 0,
+		];
+
+		return [
+			'description'          => $description,
+			'type'                 => [ 'integer', 'array', 'object' ],
+			'minimum'              => 0,
+			'items'                => $size,
+			'maxItems'             => 2,
+			'properties'           => [
+				'min' => $size,
+				'max' => $size,
+			],
+			'additionalProperties' => false,
+		];
+	}
+
+	/**
 	 * Whether a schema property is a list argument built by get_list_arg().
 	 *
 	 * @since 0.11.0
@@ -299,7 +351,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * - string: Sanitizes using sanitize_text_field()
 	 *
 	 * @since 0.9.0
-	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.12.
+	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.13.
 	 *
 	 * @param mixed   $value      The parameter value to sanitize.
 	 * @param string  $type       The parameter type (integer, boolean, array, object, string).
@@ -331,7 +383,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Sanitize an array parameter with proper chaining.
 	 *
 	 * @since 0.9.0
-	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.12.
+	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.13.
 	 *
 	 * @param mixed  $value      The array value to sanitize.
 	 * @param string $param_name The parameter name for context.
@@ -368,7 +420,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	 * Sanitize an object parameter with proper chaining.
 	 *
 	 * @since 0.9.0
-	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.12.
+	 * @deprecated 0.11.0 Use rest_sanitize_value_from_schema(). Will be removed in 0.13.
 	 *
 	 * @param mixed  $value      The object value to sanitize.
 	 * @param string $param_name The parameter name for context.
@@ -464,6 +516,248 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 				'type'        => 'string',
 				'enum'        => array_keys( get_available_locales() ),
 				'default'     => 'en_US',
+			],
+		];
+	}
+
+	/**
+	 * Keeps the values of a request field the user may use, and adds a warning for each one left out.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param string                 $field    The request field the values came in.
+	 * @param array<int, int|string> $values   The values asked for.
+	 * @param callable               $refusal  Called with a value: gives the warning code and message when it cannot be used, null when it can.
+	 * @param Warnings               $warnings Collects the warnings.
+	 *
+	 * @return array<int, int|string> The values that can be used.
+	 */
+	protected function keep_usable( string $field, array $values, callable $refusal, Warnings $warnings ): array {
+		$kept = [];
+
+		foreach ( $values as $value ) {
+			$refused = $refusal( $value );
+
+			if ( $refused === null ) {
+				$kept[] = $value;
+				continue;
+			}
+
+			$warnings->add( $refused[0], $refused[1], $field, $value );
+		}
+
+		return $kept;
+	}
+
+	/**
+	 * Keeps the authors the current user may create content as: itself, and with the post types'
+	 * `edit_others_posts` capability any user of the site.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param int[]    $authors    Author user IDs asked for.
+	 * @param string[] $post_types Post types the content is created in.
+	 * @param Warnings $warnings   Collects a warning for each author left out.
+	 *
+	 * @return int[] The authors that can be used.
+	 */
+	protected function keep_usable_authors( array $authors, array $post_types, Warnings $warnings ): array {
+		$can_edit_others = $this->can_edit_others( $post_types );
+		$site_users      = $authors && $can_edit_others
+			? array_map(
+				'intval',
+				get_users(
+					[
+						'include' => $authors,
+						'fields'  => 'ID',
+					]
+				)
+			)
+			: [];
+
+		return $this->keep_usable(
+			'author',
+			$authors,
+			static function ( int $author ) use ( $can_edit_others, $site_users ): ?array {
+				if ( $author === get_current_user_id() ) {
+					return null;
+				}
+
+				if ( ! $can_edit_others ) {
+					/* translators: %d: user ID */
+					return [ 'fakerpress_author_not_allowed', sprintf( __( 'Skipped author %d: you can only generate content as yourself.', 'fakerpress' ), $author ) ];
+				}
+
+				if ( ! in_array( $author, $site_users, true ) ) {
+					/* translators: %d: user ID */
+					return [ 'fakerpress_unknown_author', sprintf( __( 'Skipped author %d: no user of this site has that ID.', 'fakerpress' ), $author ) ];
+				}
+
+				return null;
+			},
+			$warnings
+		);
+	}
+
+	/**
+	 * Keeps the parent posts the current user can edit, and zero, which means no parent.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param int[]    $parents  Parent post IDs asked for.
+	 * @param Warnings $warnings Collects a warning for each parent left out.
+	 *
+	 * @return int[] The parents that can be used.
+	 */
+	protected function keep_usable_parents( array $parents, Warnings $warnings ): array {
+		return $this->keep_usable(
+			'post_parent',
+			$parents,
+			// One message for both cases, so the response does not tell which post IDs exist.
+			/* translators: %d: post ID */
+			static fn( int $parent_id ): ?array => $parent_id === 0 || current_user_can( 'edit_post', $parent_id ) ? null : [ 'fakerpress_parent_not_allowed', sprintf( __( 'Skipped parent %d: no post has that ID, or you can\'t edit it.', 'fakerpress' ), $parent_id ) ],
+			$warnings
+		);
+	}
+
+	/**
+	 * Create the 400 response for a request with nothing left to generate from, listing what was left out and why.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param string   $code     Error code, such as `fakerpress_no_post_type`.
+	 * @param string   $summary  What the request has nothing left of.
+	 * @param Warnings $warnings The warnings collected so far.
+	 *
+	 * @return WP_REST_Response
+	 */
+	protected function nothing_left_response( string $code, string $summary, Warnings $warnings ): WP_REST_Response {
+		return $this->error_response(
+			$summary . ' ' . implode( ' ', array_column( $warnings->get(), 'message' ) ),
+			$code,
+			400,
+			[
+				'status'   => 400,
+				'warnings' => $warnings->get(),
+			]
+		);
+	}
+
+	/**
+	 * Whether the current user may edit other users' content in every one of these post types.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param string[] $post_types Post type names.
+	 *
+	 * @return bool
+	 */
+	protected function can_edit_others( array $post_types ): bool {
+		if ( ! $post_types ) {
+			return false;
+		}
+
+		foreach ( $post_types as $post_type ) {
+			if ( ! current_user_can( get_post_type_object( $post_type )->cap->edit_others_posts ?? 'do_not_allow' ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Create the 400 response for one invalid parameter, in the shape validate_request() errors have.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param string $param   The parameter name.
+	 * @param string $message Why it is invalid.
+	 *
+	 * @return WP_REST_Response
+	 */
+	protected function invalid_param_response( string $param, string $message ): WP_REST_Response {
+		return $this->error_response(
+			/* translators: %s: comma-separated list of parameter names */
+			sprintf( __( 'Invalid parameter(s): %s', 'fakerpress' ), $param ),
+			'rest_invalid_param',
+			400,
+			[
+				'status' => 400,
+				'params' => [ $param => $message ],
+			]
+		);
+	}
+
+	/**
+	 * Get the `meta` argument definition shared across all generation endpoints.
+	 *
+	 * A list of rules, each naming a meta key and the meta type that generates its value. The settings the
+	 * built-in meta types read are typed; a setting only another meta type reads is passed along as sent.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param string $description The parameter description.
+	 *
+	 * @return array
+	 */
+	protected function get_meta_args( string $description ): array {
+		$text  = [ 'type' => 'string' ];
+		$plain = [ 'type' => [ 'string', 'integer', 'number', 'boolean', 'null' ] ];
+		$any   = [ 'type' => [ 'string', 'integer', 'number', 'boolean', 'array', 'object', 'null' ] ];
+		$range = [
+			'type'                 => [ 'integer', 'string', 'array', 'object', 'null' ],
+			'items'                => $plain,
+			'additionalProperties' => $plain,
+		];
+		$rule  = [
+			'type'       => 'object',
+			'properties' => [
+				'type'      => [
+					'description' => __( 'Meta type that generates the value, such as numbers, text, date or attachment.', 'fakerpress' ),
+					'type'        => 'string',
+					'pattern'     => '^[a-z0-9_]*$',
+				],
+				'name'      => [
+					'description' => __( 'Meta key to save the value under. Any key works; values for attachment file records, user roles and sessions, and HTML are checked before they are saved.', 'fakerpress' ),
+					'type'        => 'string',
+					'maxLength'   => 255,
+				],
+				'weight'    => [
+					'description' => __( 'Percentage of items that get a value. Anything above 100 counts as 100.', 'fakerpress' ),
+					'type'        => 'number',
+					'minimum'     => 0,
+				],
+				'value'     => $any,
+				'default'   => $any,
+				'template'  => $text,
+				'elements'  => $text,
+				'separator' => $text,
+				'text_type' => $text,
+				'format'    => $text,
+				'store'     => $text,
+				'providers' => $text,
+				'gender'    => $text,
+				'query'     => [ 'type' => [ 'string', 'object' ] ],
+				'number'    => $range,
+				'qty'       => $range,
+				'width'     => $range,
+				'height'    => $range,
+				'interval'  => [
+					'type'                 => [ 'object', 'array' ],
+					'items'                => $plain,
+					'additionalProperties' => $plain,
+				],
+			],
+		];
+
+		return [
+			'meta' => [
+				'description'          => $description,
+				// A list of rules; an object keyed by anything is read the same way.
+				'type'                 => [ 'array', 'object' ],
+				'items'                => $rule,
+				'additionalProperties' => $rule,
 			],
 		];
 	}

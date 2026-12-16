@@ -50,10 +50,34 @@ class PostEraseTest extends \Codeception\TestCase\WPTestCase {
 		$post_id    = $this->create_flagged_post();
 		$comment_id = static::factory()->comment->create( [ 'comment_post_ID' => $post_id ] );
 		update_comment_meta( $comment_id, Comment::get_flag(), 1 );
+		update_comment_meta( $comment_id, Comment::META_KEY_MODULE, Comment::get_slug() );
 
 		$this->assertInstanceOf( \WP_Post::class, Post::delete( $post_id ) );
 		$this->assertNull( get_post( $post_id ) );
 		$this->assertNull( get_comment( $comment_id ) );
+	}
+
+	/**
+	 * A generated post whose only comment is a generated note is deleted with it.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @test
+	 */
+	public function it_should_delete_generated_posts_with_only_generated_notes(): void {
+		$post_id = $this->create_flagged_post();
+		$note_id = static::factory()->comment->create(
+			[
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+			]
+		);
+		update_comment_meta( $note_id, Comment::get_flag(), 1 );
+		update_comment_meta( $note_id, Comment::META_KEY_MODULE, Comment::get_slug() );
+
+		$this->assertInstanceOf( \WP_Post::class, Post::delete( $post_id ) );
+		$this->assertNull( get_post( $post_id ) );
+		$this->assertNull( get_comment( $note_id ) );
 	}
 
 	/**

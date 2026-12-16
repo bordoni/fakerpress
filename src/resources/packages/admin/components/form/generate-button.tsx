@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { AlertTriangle, Check, ChevronRight, Loader2, X } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
 import { Button } from '../ui/button';
 import { cn } from '../../lib/utils';
 import {
@@ -57,6 +58,8 @@ function useElapsed( running: boolean ): number {
  * On wide screens the status sits to the right of the button as one control; on narrow
  * screens it hangs below the full-width button.
  *
+ * What the request asked for and was left out is listed in a notice below, one line each.
+ *
  * @param props              Component props.
  * @param props.onClick
  * @param props.isGenerating
@@ -84,7 +87,10 @@ export function GenerateButton( {
 		isGenerating
 			? 'generating'
 			: ( error && 'error' ) ||
-			  ( results && ( results.failed > 0 ? 'partial' : 'success' ) ) ||
+			  ( results &&
+					( results.failed > 0 || results.metaSkipped.length > 0
+						? 'partial'
+						: 'success' ) ) ||
 			  null;
 	const done = status === 'success' || status === 'partial';
 
@@ -98,6 +104,11 @@ export function GenerateButton( {
 		( sum, batch ) => sum + batch.generated,
 		0
 	);
+	const warnings =
+		( ! isGenerating && ( results?.warnings ?? errorDetails?.warnings ) ) ||
+		[];
+	// A run that stopped after generating something was not refused: its warnings are only warnings.
+	const refused = status === 'error' && ! partial;
 
 	return (
 		<div className="fp:pt-4">
@@ -233,18 +244,30 @@ export function GenerateButton( {
 									{ status === 'partial' ? (
 										<span className="fp:text-amber-900/80">
 											{ ' · ' }
-											{ sprintf(
-												/* translators: 1: Number of items that failed, 2: Error message of the first one. */
-												_n(
-													'%1$d failed: %2$s',
-													'%1$d failed, first error: %2$s',
-													results.failed,
-													'fakerpress'
-												),
-												results.failed,
-												results.errors[ 0 ]?.message ??
-													''
-											) }
+											{ results.failed > 0
+												? sprintf(
+														/* translators: 1: Number of items that failed, 2: Error message of the first one. */
+														_n(
+															'%1$d failed: %2$s',
+															'%1$d failed, first error: %2$s',
+															results.failed,
+															'fakerpress'
+														),
+														results.failed,
+														results.errors[ 0 ]
+															?.message ?? ''
+												  )
+												: sprintf(
+														/* translators: 1: Meta key, 2: Reason its value was not saved. */
+														__(
+															'The meta "%1$s" was not saved: %2$s',
+															'fakerpress'
+														),
+														results.metaSkipped[ 0 ]
+															?.key ?? '',
+														results.metaSkipped[ 0 ]
+															?.message ?? ''
+												  ) }
 										</span>
 									) : (
 										<span className="fp:hidden fp:text-emerald-900/70 fp:sm:inline">
@@ -321,6 +344,48 @@ export function GenerateButton( {
 					</div>
 				) }
 			</div>
+
+			{ warnings.length > 0 && (
+				<Alert
+					variant={ refused ? 'destructive' : 'default' }
+					data-warnings={ refused ? 'error' : 'warning' }
+					className={ cn(
+						'fp:mt-3',
+						! refused &&
+							'fp:border-amber-700/25 fp:bg-amber-50 fp:text-amber-950'
+					) }
+				>
+					<AlertTriangle />
+					<AlertTitle className="fp:line-clamp-none">
+						{ refused
+							? __(
+									'Nothing in your request could be used',
+									'fakerpress'
+							  )
+							: _n(
+									'One value in your request was left out',
+									'Some values in your request were left out',
+									warnings.length,
+									'fakerpress'
+							  ) }
+					</AlertTitle>
+					<AlertDescription
+						className={ cn( ! refused && 'fp:text-amber-950/80' ) }
+					>
+						{ warnings.map( ( warning ) => (
+							<p
+								key={ [
+									warning.code,
+									warning.data?.field,
+									warning.data?.value,
+								].join( '|' ) }
+							>
+								{ warning.message }
+							</p>
+						) ) }
+					</AlertDescription>
+				</Alert>
+			) }
 
 			{ ( results || errorDetails ) && (
 				<GenerateDetailsDialog

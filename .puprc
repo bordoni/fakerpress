@@ -2,13 +2,13 @@
 	"build": [
 		"@composer install --no-dev --no-scripts",
 		"@composer run strauss-release",
-		"bun install",
+		"bun install --frozen-lockfile",
 		"bun run build"
 	],
 	"build_dev": [
 		"@composer install --no-scripts",
 		"@composer run strauss-release",
-		"bun install",
+		"bun install --frozen-lockfile",
 		"bun run build"
 	],
 	"checks": {
