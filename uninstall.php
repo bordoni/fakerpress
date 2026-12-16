@@ -40,7 +40,7 @@ $fakerpress_other_copy_active = static function ( array $plugins ): bool {
 };
 
 /**
- * Deletes the FakerPress options of the current site, unless another copy of FakerPress is active there.
+ * Deletes the FakerPress options of the current site, unless another copy of FakerPress is active on it or on its network.
  *
  * The options are listed one by one, not by prefix, so options an add-on keeps under a similar name survive.
  *
@@ -51,7 +51,15 @@ $fakerpress_other_copy_active = static function ( array $plugins ): bool {
 $fakerpress_uninstall_site = static function () use ( $fakerpress_other_copy_active ): void {
 	global $wpdb;
 
-	if ( $fakerpress_other_copy_active( (array) get_option( 'active_plugins', [] ) ) ) {
+	$active = (array) get_option( 'active_plugins', [] );
+
+	if ( is_multisite() ) {
+		// The network this site belongs to, which is not always the one the request runs on.
+		$network_id = (int) ( get_site()->network_id ?? get_current_network_id() );
+		$active     = array_merge( $active, array_keys( (array) get_network_option( $network_id, 'active_sitewide_plugins', [] ) ) );
+	}
+
+	if ( $fakerpress_other_copy_active( $active ) ) {
 		return;
 	}
 
@@ -93,11 +101,6 @@ $fakerpress_uninstall_site = static function () use ( $fakerpress_other_copy_act
 if ( ! is_multisite() ) {
 	$fakerpress_uninstall_site();
 
-	return;
-}
-
-// A copy active on the whole network uses the options of every site.
-if ( $fakerpress_other_copy_active( array_keys( (array) get_site_option( 'active_sitewide_plugins', [] ) ) ) ) {
 	return;
 }
 

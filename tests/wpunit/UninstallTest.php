@@ -131,6 +131,41 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A copy active on a second network keeps the options of that network's sites only.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_check_each_site_against_its_own_network(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Runs on a multisite install only.' );
+		}
+
+		$network = (int) self::factory()->network->create( [ 'domain' => 'second.test', 'path' => '/' ] );
+		$there   = (int) self::factory()->blog->create( [ 'domain' => 'second.test', 'path' => '/', 'network_id' => $network ] );
+		$here    = (int) self::factory()->blog->create();
+
+		update_network_option( $network, 'active_sitewide_plugins', [ 'fakerpress-dev/fakerpress.php' => time() ] );
+
+		foreach ( [ $there, $here ] as $site_id ) {
+			switch_to_blog( $site_id );
+			update_option( 'fakerpress-plugin-options', [ 'key' => 'value' ] );
+			restore_current_blog();
+		}
+
+		$this->uninstall();
+
+		switch_to_blog( $there );
+		$this->assertSame( [ 'key' => 'value' ], get_option( 'fakerpress-plugin-options' ), 'The second network uses another copy.' );
+		restore_current_blog();
+
+		switch_to_blog( $here );
+		$this->assertFalse( get_option( 'fakerpress-plugin-options' ) );
+		restore_current_blog();
+	}
+
+	/**
 	 * An empty term list is removed with the other options.
 	 *
 	 * @since 0.12.1
@@ -209,6 +244,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		$main  = get_current_blog_id();
 		$sites = array_merge( [ $main ], self::factory()->blog->create_many( 100 ) );
 		$last  = end( $sites );
+		$other = $sites[1]; // Another copy of FakerPress is active on this site only.
 
 		foreach ( $sites as $site_id ) {
 			switch_to_blog( $site_id );
@@ -216,6 +252,10 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 			update_option( Run_Index::OPTION, [ 'run' => [] ], false );
 			restore_current_blog();
 		}
+
+		switch_to_blog( $other );
+		update_option( 'active_plugins', [ 'fakerpress-dev/fakerpress.php' ] );
+		restore_current_blog();
 
 		switch_to_blog( $last );
 		update_option( 'fakerpress_addon_settings', 'keep' );
@@ -229,6 +269,13 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 
 		foreach ( $sites as $site_id ) {
 			switch_to_blog( $site_id );
+
+			if ( $site_id === $other ) {
+				$this->assertSame( [ 'key' => 'value' ], get_option( 'fakerpress-plugin-options' ), 'The site using another copy keeps its options.' );
+				restore_current_blog();
+				continue;
+			}
+
 			$this->assertFalse( get_option( 'fakerpress-plugin-options' ), "Site {$site_id}" );
 			$this->assertFalse( get_option( Run_Index::OPTION ), "Site {$site_id}" );
 			restore_current_blog();
