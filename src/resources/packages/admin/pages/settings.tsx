@@ -179,12 +179,13 @@ export default function SettingsPage() {
 		? { type: 'error' as const, message: error }
 		: notice;
 
-	const percent = progress
-		? Math.min(
-				100,
-				Math.round( ( progress.current / progress.total ) * 100 )
-		  )
-		: 0;
+	const percent =
+		progress && progress.total > 0
+			? Math.min(
+					100,
+					Math.round( ( progress.current / progress.total ) * 100 )
+			  )
+			: 0;
 
 	const handleSave = useCallback( () => {
 		setIsSaving( true );

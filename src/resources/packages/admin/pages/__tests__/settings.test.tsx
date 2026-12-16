@@ -411,10 +411,20 @@ describe( 'SettingsPage', () => {
 		).toBeInTheDocument();
 	} );
 
-	it( 'says there was nothing to erase without posting a batch', async () => {
-		apiFetchMock.mockResolvedValueOnce( {
-			data: { counts: {}, total: 0 },
-		} );
+	it( 'still erases when the status counts nothing', async () => {
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: {}, total: 0 },
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: true,
+					next: null,
+					batch: [],
+					deleted: 0,
+					failed: 0,
+				},
+			} );
 
 		render( <SettingsPage /> );
 		await openConfirmDialog();
@@ -422,7 +432,7 @@ describe( 'SettingsPage', () => {
 		expect(
 			await screen.findByText( 'There was nothing to erase.' )
 		).toBeInTheDocument();
-		expect( apiFetchMock ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetchMock ).toHaveBeenCalledTimes( 2 );
 	} );
 
 	it( 'reports a malformed batch response', async () => {

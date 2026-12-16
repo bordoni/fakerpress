@@ -117,10 +117,6 @@ export function useEraseData(): UseEraseDataReturn {
 			const failedIds = new Set< string >();
 			let next: EraseCursor | null = null;
 
-			if ( total < 1 ) {
-				return { deleted, kept: 0, unconfirmed: 0, failed: 0 };
-			}
-
 			setProgress( { current: 0, total } );
 
 			let done = false;
@@ -199,7 +195,11 @@ export function useEraseData(): UseEraseDataReturn {
 				next = result.next ?? null;
 				done = result.done;
 
-				setProgress( { current: Math.min( total, deleted ), total } );
+				// The total only drives the bar: a replacement module may count fewer items than it erases.
+				setProgress( {
+					current: deleted,
+					total: Math.max( total, deleted ),
+				} );
 			}
 
 			return {
