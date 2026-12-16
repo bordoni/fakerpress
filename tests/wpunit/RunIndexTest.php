@@ -9,6 +9,7 @@
 
 namespace FakerPress\Tests;
 
+use FakerPress\Run;
 use FakerPress\Run_Index;
 use FakerPress\UUID;
 
@@ -44,13 +45,13 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 
 		$run = make( Run_Index::class )->record( $run_id, 'posts', 15, 1 );
 
-		$this->assertIsArray( $run );
-		$this->assertSame( $run_id, $run['run_id'] );
-		$this->assertSame( 'posts', $run['module'] );
-		$this->assertSame( 15, $run['items'] );
-		$this->assertSame( 1, $run['batches'] );
-		$this->assertSame( gmdate( 'Y-m-d\TH:i:s', 1725000000 ) . '.123Z', $run['started'] );
-		$this->assertNull( $run['finished'] );
+		$this->assertInstanceOf( Run::class, $run );
+		$this->assertSame( $run_id, $run->run_id );
+		$this->assertSame( 'posts', $run->module );
+		$this->assertSame( 15, $run->items );
+		$this->assertSame( 1, $run->batches );
+		$this->assertSame( gmdate( 'Y-m-d\TH:i:s', 1725000000 ) . '.123Z', $run->started );
+		$this->assertNull( $run->finished );
 	}
 
 	/**
@@ -65,8 +66,8 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 		$index->record( $run_id, 'posts', 15, 1 );
 		$run = $index->record( $run_id, 'posts', 5, 1 );
 
-		$this->assertSame( 20, $run['items'] );
-		$this->assertSame( 2, $run['batches'] );
+		$this->assertSame( 20, $run->items );
+		$this->assertSame( 2, $run->batches );
 		$this->assertCount( 1, $index->get_recent() );
 	}
 
@@ -121,8 +122,8 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 		// Adding a run old enough to be dropped still returns its entry instead of an unset key.
 		$dropped = $index->record( $ids[0], 'posts', 1, 1 );
 
-		$this->assertIsArray( $dropped );
-		$this->assertSame( $ids[0], $dropped['run_id'] );
+		$this->assertInstanceOf( Run::class, $dropped );
+		$this->assertSame( $ids[0], $dropped->run_id );
 	}
 
 	/**
@@ -169,14 +170,14 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 		$index->record( $run_id, 'posts', 3, 1 );
 		$run = $index->finish( $run_id );
 
-		$this->assertIsArray( $run );
-		$this->assertNotEmpty( $run['finished'] );
+		$this->assertInstanceOf( Run::class, $run );
+		$this->assertNotEmpty( $run->finished );
 
 		// Finishing again is harmless and keeps the entry.
 		$again = $index->finish( $run_id );
 
-		$this->assertIsArray( $again );
-		$this->assertSame( $run['finished'], $again['finished'] );
+		$this->assertInstanceOf( Run::class, $again );
+		$this->assertSame( $run->finished, $again->finished );
 	}
 
 	/**
@@ -196,7 +197,7 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_store_the_user_who_started_the_run(): void {
 		$run = make( Run_Index::class )->record( UUID::v7(), 'posts', 1, 42 );
 
-		$this->assertSame( 42, $run['user_id'] );
+		$this->assertSame( 42, $run->user_id );
 	}
 
 	/**
@@ -228,5 +229,40 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertArrayHasKey( $second, $stored );
 		$this->assertSame( 2, $stored[ $first ]['batches'] );
+	}
+
+	/**
+	 * Verify that get_recent() returns at most the number of runs asked for, newest first.
+	 *
+	 * @test
+	 */
+	public function it_should_limit_the_recent_runs(): void {
+		$index = make( Run_Index::class );
+		$ids   = [];
+
+		for ( $i = 0; $i < 3; $i++ ) {
+			$ids[] = UUID::v7( 1725000000000 + $i );
+			$index->record( $ids[ $i ], 'posts', 1, 1 );
+		}
+
+		$this->assertSame( [ $ids[2], $ids[1] ], array_keys( $index->get_recent( 2 ) ) );
+		$this->assertSame( [ $ids[2] ], array_keys( $index->get_recent( 0 ) ), 'A limit below one returns one run.' );
+	}
+
+	/**
+	 * Verify that the start and finish times share the millisecond format.
+	 *
+	 * @test
+	 */
+	public function it_should_store_start_and_finish_with_milliseconds(): void {
+		$index  = make( Run_Index::class );
+		$run_id = UUID::v7();
+
+		$index->record( $run_id, 'posts', 1, 1 );
+		$run = $index->finish( $run_id );
+
+		$this->assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/', $run->started );
+		$this->assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/', $run->finished );
+		$this->assertGreaterThanOrEqual( 0, strcmp( $run->finished, $run->started ) );
 	}
 }

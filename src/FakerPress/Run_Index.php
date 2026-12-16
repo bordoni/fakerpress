@@ -46,21 +46,21 @@ class Run_Index {
 	 *
 	 * @since 0.12.1
 	 *
-	 * @param string $run_id The run ID.
-	 * @param string $module The module slug that generated the batch.
+	 * @param string $run_id  The run ID.
+	 * @param string $module  The module slug that generated the batch.
 	 * @param int    $items   How many items the batch generated.
 	 * @param int    $user_id The user who started the run. Only they can add batches to it or finish it.
 	 *
-	 * @return array|null The run entry, or null when the ID is not a version 7 UUID.
+	 * @return ?Run The run, or null when the ID is not a version 7 UUID or the index could not be read.
 	 */
-	public function record( string $run_id, string $module, int $items, int $user_id ): ?array {
+	public function record( string $run_id, string $module, int $items, int $user_id ): ?Run {
 		$run_id = strtolower( $run_id );
 
 		if ( ! UUID::is_v7( $run_id ) ) {
 			return null;
 		}
 
-		return $this->locked( fn() => $this->add_batch( $run_id, $module, $items, $user_id ) );
+		return $this->locked( fn(): ?Run => $this->add_batch( $run_id, $module, $items, $user_id ) );
 	}
 
 	/**
@@ -73,27 +73,19 @@ class Run_Index {
 	 * @param int    $items   How many items the batch generated.
 	 * @param int    $user_id The user who started the run.
 	 *
-	 * @return array The run entry.
+	 * @return ?Run The run, or null when the index could not be read.
 	 */
-	protected function add_batch( string $run_id, string $module, int $items, int $user_id ): array {
+	protected function add_batch( string $run_id, string $module, int $items, int $user_id ): ?Run {
 		$runs = $this->read_fresh();
 
-		if ( ! isset( $runs[ $run_id ] ) || ! is_array( $runs[ $run_id ] ) ) {
-			$runs[ $run_id ] = [
-				'run_id'   => $run_id,
-				'module'   => sanitize_key( $module ),
-				'user_id'  => $user_id,
-				'started'  => $this->format_started( $run_id ),
-				'items'    => 0,
-				'batches'  => 0,
-				'finished' => null,
-			];
+		if ( null === $runs ) {
+			return null;
 		}
 
-		$runs[ $run_id ]['items']   = (int) $runs[ $run_id ]['items'] + max( 0, $items );
-		$runs[ $run_id ]['batches'] = (int) $runs[ $run_id ]['batches'] + 1;
+		$run = Run::from_array( $runs[ $run_id ] ?? null ) ?? new Run( $run_id, sanitize_key( $module ), $user_id, $this->format_time( (int) UUID::timestamp_ms( $run_id ) ), 0, 0, null );
+		$run = new Run( $run->run_id, $run->module, $run->user_id, $run->started, $run->items + max( 0, $items ), $run->batches + 1, $run->finished );
 
-		$entry = $runs[ $run_id ];
+		$runs[ $run_id ] = $run->to_array();
 
 		// Newest last, so the cap and the reads can drop the oldest entries.
 		ksort( $runs, SORT_STRING );
@@ -104,7 +96,7 @@ class Run_Index {
 
 		$this->write( $runs );
 
-		return $entry;
+		return $run;
 	}
 
 	/**
@@ -116,12 +108,12 @@ class Run_Index {
 	 *
 	 * @param string $run_id The run ID.
 	 *
-	 * @return array|null The run entry, or null when no run with that ID is in the index.
+	 * @return ?Run The run, or null when no run with that ID is in the index.
 	 */
-	public function finish( string $run_id ): ?array {
+	public function finish( string $run_id ): ?Run {
 		$run_id = strtolower( $run_id );
 
-		return $this->locked( fn() => $this->mark_finished( $run_id ) );
+		return $this->locked( fn(): ?Run => $this->mark_finished( $run_id ) );
 	}
 
 	/**
@@ -131,21 +123,22 @@ class Run_Index {
 	 *
 	 * @param string $run_id The lowercase run ID.
 	 *
-	 * @return array|null The run entry, or null when no run with that ID is in the index.
+	 * @return ?Run The run, or null when no run with that ID is in the index or the index could not be read.
 	 */
-	protected function mark_finished( string $run_id ): ?array {
+	protected function mark_finished( string $run_id ): ?Run {
 		$runs = $this->read_fresh();
+		$run  = Run::from_array( $runs[ $run_id ] ?? null );
 
-		if ( ! isset( $runs[ $run_id ] ) || ! is_array( $runs[ $run_id ] ) ) {
-			return null;
+		if ( null === $run || null !== $run->finished ) {
+			return $run;
 		}
 
-		if ( empty( $runs[ $run_id ]['finished'] ) ) {
-			$runs[ $run_id ]['finished'] = gmdate( 'c' );
-			$this->write( $runs );
-		}
+		$run             = new Run( $run->run_id, $run->module, $run->user_id, $run->started, $run->items, $run->batches, $this->format_time( (int) floor( microtime( true ) * 1000 ) ) );
+		$runs[ $run_id ] = $run->to_array();
 
-		return $runs[ $run_id ];
+		$this->write( $runs );
+
+		return $run;
 	}
 
 	/**
@@ -155,13 +148,10 @@ class Run_Index {
 	 *
 	 * @param string $run_id The run ID.
 	 *
-	 * @return array|null The run entry, or null when it is not in the index.
+	 * @return ?Run The run, or null when it is not in the index.
 	 */
-	public function get( string $run_id ): ?array {
-		$runs = $this->read();
-		$run  = $runs[ strtolower( $run_id ) ] ?? null;
-
-		return is_array( $run ) ? $run : null;
+	public function get( string $run_id ): ?Run {
+		return Run::from_array( $this->read()[ strtolower( $run_id ) ] ?? null );
 	}
 
 	/**
@@ -169,20 +159,16 @@ class Run_Index {
 	 *
 	 * @since 0.12.1
 	 *
-	 * @param int $limit Optional. How many runs to return. Defaults to every run the index keeps.
+	 * @param int $limit Optional. How many runs to return, at least one. Defaults to every run the index keeps.
 	 *
-	 * @return array Run entries keyed by run ID, newest first.
+	 * @return array<string, Run> Runs keyed by run ID, newest first.
 	 */
 	public function get_recent( int $limit = self::MAX_RUNS ): array {
-		$runs = $this->read();
+		$runs = array_filter( array_map( [ Run::class, 'from_array' ], $this->read() ) );
 
 		krsort( $runs, SORT_STRING );
 
-		if ( $limit > 0 && count( $runs ) > $limit ) {
-			$runs = array_slice( $runs, 0, $limit, true );
-		}
-
-		return $runs;
+		return array_slice( $runs, 0, max( 1, $limit ), true );
 	}
 
 	/**
@@ -205,13 +191,18 @@ class Run_Index {
 	 *
 	 * @since 0.12.1
 	 *
-	 * @return array
+	 * @return ?array The stored entries, or null when the query failed, so the caller does not overwrite them.
 	 */
-	protected function read_fresh(): array {
+	protected function read_fresh(): ?array {
 		global $wpdb;
 
 		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", self::OPTION ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- The cached copy may be stale, see above.
-		$runs  = null === $value ? [] : maybe_unserialize( $value );
+
+		if ( '' !== $wpdb->last_error ) {
+			return null;
+		}
+
+		$runs = null === $value ? [] : maybe_unserialize( $value );
 
 		return is_array( $runs ) ? $runs : [];
 	}
@@ -221,7 +212,8 @@ class Run_Index {
 	 *
 	 * Two runs can save a batch at the same time; without the lock the second write would drop the first run's
 	 * entry and its next batch would be refused. When the database has no named locks, or the wait times out,
-	 * the write goes ahead unlocked: the index is history, not content.
+	 * the write goes ahead unlocked: the index is history, not content, and refusing would not save the entry
+	 * either.
 	 *
 	 * @since 0.12.1
 	 *
@@ -229,7 +221,7 @@ class Run_Index {
 	 *
 	 * @return mixed What the callback returns.
 	 */
-	protected function locked( callable $callback ) {
+	protected function locked( callable $callback ): mixed {
 		global $wpdb;
 
 		// The table prefix keeps sites that share a database, and the sites of a network, apart.
@@ -259,21 +251,17 @@ class Run_Index {
 	}
 
 	/**
-	 * Formats the start of a run from the timestamp in its UUID.
+	 * Formats a Unix time in milliseconds the way the index stores times.
+	 *
+	 * Start and finish use the same precision, so a run never seems to finish before it started.
 	 *
 	 * @since 0.12.1
 	 *
-	 * @param string $run_id The run ID.
+	 * @param int $timestamp_ms Unix time in milliseconds.
 	 *
-	 * @return string ISO 8601 date in UTC.
+	 * @return string ISO 8601 date in UTC with milliseconds.
 	 */
-	protected function format_started( string $run_id ): string {
-		$timestamp_ms = UUID::timestamp_ms( $run_id );
-
-		if ( null === $timestamp_ms ) {
-			return gmdate( 'c' );
-		}
-
+	protected function format_time( int $timestamp_ms ): string {
 		return gmdate( 'Y-m-d\TH:i:s', intdiv( $timestamp_ms, 1000 ) ) . sprintf( '.%03dZ', $timestamp_ms % 1000 );
 	}
 }

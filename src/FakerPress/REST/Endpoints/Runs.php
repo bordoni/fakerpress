@@ -9,16 +9,12 @@
 
 namespace FakerPress\REST\Endpoints;
 
-use FakerPress\Module\Factory;
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\Run_Index;
 use FakerPress\UUID;
-use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
-
-use function FakerPress\make;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -40,13 +36,36 @@ class Runs extends Abstract_Endpoint {
 	protected string $base_route = '/runs';
 
 	/**
-	 * The permission used when the run is not in the index and its module is unknown.
+	 * The capability asked for on top of the access capability.
+	 *
+	 * A user only finishes a run they started, and starting it already took the generator's own permissions,
+	 * so finishing asks for nothing more than any signed-in user has.
 	 *
 	 * @since 0.12.1
 	 *
-	 * @var string
+	 * @var ?string
 	 */
-	protected ?string $permission_required = 'publish_posts';
+	protected ?string $permission_required = 'read';
+
+	/**
+	 * The index the runs are kept in.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @var Run_Index
+	 */
+	protected Run_Index $runs;
+
+	/**
+	 * Builds the endpoint.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param Run_Index $runs The index the runs are kept in.
+	 */
+	public function __construct( Run_Index $runs ) {
+		$this->runs = $runs;
+	}
 
 	/**
 	 * Get the routes configuration for this endpoint.
@@ -55,12 +74,12 @@ class Runs extends Abstract_Endpoint {
 	 *
 	 * @return array
 	 */
-	protected function get_routes() {
+	protected function get_routes(): array {
 		return [
 			'/finish' => [
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => [ $this, 'finish_run' ],
-				'permission_callback' => [ $this, 'check_finish_permission' ],
+				'permission_callback' => [ $this, 'check_permission' ],
 				'args'                => $this->get_endpoint_args(),
 				'summary'             => 'Finish a generation run',
 				'description'         => 'Marks a run as finished once the client has sent every batch.',
@@ -71,19 +90,19 @@ class Runs extends Abstract_Endpoint {
 	/**
 	 * Marks a run as finished.
 	 *
+	 * Only the user who started a run can finish it. Another user's run answers like a missing one, so a
+	 * request cannot tell the two apart.
+	 *
 	 * @since 0.12.1
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
 	 * @return WP_REST_Response
 	 */
-	public function finish_run( $request ) {
+	public function finish_run( WP_REST_Request $request ): WP_REST_Response {
 		$run_id = strtolower( (string) $request->get_param( 'run_id' ) );
-		$index  = make( Run_Index::class );
-		$run    = $index->get( $run_id );
-
-		// Another user's run answers like a missing one.
-		$run = null !== $run && (int) ( $run['user_id'] ?? 0 ) === get_current_user_id() ? $index->finish( $run_id ) : null;
+		$run    = $this->runs->get( $run_id );
+		$run    = $run && $run->is_owned_by( get_current_user_id() ) ? $this->runs->finish( $run_id ) : null;
 
 		if ( null === $run ) {
 			return $this->error_response(
@@ -94,37 +113,9 @@ class Runs extends Abstract_Endpoint {
 		}
 
 		return $this->success_response(
-			$run,
+			$run->to_array(),
 			__( 'Run finished.', 'fakerpress' )
 		);
-	}
-
-	/**
-	 * Checks that the current user can finish the run.
-	 *
-	 * The run index knows which module started the run, so the permission is the one that module asks
-	 * for, on top of the access capability every generate endpoint asks for. Unknown runs fall back to the
-	 * default permission, and the handler answers 404 for them and for runs another user started.
-	 *
-	 * @since 0.12.1
-	 *
-	 * @param WP_REST_Request $request The REST request object.
-	 *
-	 * @return bool|WP_Error True or false from the capability check, or a 401 error for logged-out users.
-	 */
-	public function check_finish_permission( WP_REST_Request $request ) {
-		if ( ! is_user_logged_in() ) {
-			return new WP_Error( 'rest_not_logged_in', __( 'You must be logged in to access this endpoint.', 'fakerpress' ), [ 'status' => 401 ] );
-		}
-
-		$run_id      = strtolower( (string) $request->get_param( 'run_id' ) );
-		$run         = UUID::is_v7( $run_id ) ? make( Run_Index::class )->get( $run_id ) : null;
-		$module_slug = is_array( $run ) ? (string) ( $run['module'] ?? '' ) : '';
-		$module      = '' !== $module_slug ? make( Factory::class )->get( $module_slug ) : null;
-
-		$permission = $module ? $module::get_permission_required() : (string) $this->get_permission_required();
-
-		return current_user_can( $this->get_access_capability() ) && current_user_can( $permission );
 	}
 
 	/**
@@ -141,22 +132,9 @@ class Runs extends Abstract_Endpoint {
 				'type'              => 'string',
 				'required'          => true,
 				'sanitize_callback' => 'sanitize_text_field',
-				'validate_callback' => static function ( $value ) {
-					return UUID::is_v7( (string) $value );
-				},
+				'validate_callback' => static fn( $value ): bool => is_string( $value ) && UUID::is_v7( $value ),
 			],
 		];
-	}
-
-	/**
-	 * Get the schema for request parameters.
-	 *
-	 * @since 0.12.1
-	 *
-	 * @return array
-	 */
-	public function get_request_schema() {
-		return [];
 	}
 
 	/**
@@ -166,7 +144,7 @@ class Runs extends Abstract_Endpoint {
 	 *
 	 * @return array
 	 */
-	public function get_response_schema() {
+	public function get_response_schema(): array {
 		return [
 			'type'       => 'object',
 			'properties' => [
@@ -186,6 +164,10 @@ class Runs extends Abstract_Endpoint {
 						'module'   => [
 							'type'     => 'string',
 							'examples' => [ 'posts' ],
+						],
+						'user_id'  => [
+							'type'     => 'integer',
+							'examples' => [ 1 ],
 						],
 						'started'  => [
 							'type'     => 'string',

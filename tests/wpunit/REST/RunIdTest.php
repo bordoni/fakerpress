@@ -11,6 +11,7 @@ namespace FakerPress\Tests\REST;
 
 use FakerPress\Module\Abstract_Module;
 use FakerPress\Module\Factory;
+use FakerPress\Run;
 use FakerPress\Run_Index;
 use FakerPress\Tests\Traits\REST_Test_Case;
 use FakerPress\UUID;
@@ -165,12 +166,12 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 
 		$run = make( Run_Index::class )->get( $data['run_id'] );
 
-		$this->assertIsArray( $run );
-		$this->assertSame( 'posts', $run['module'] );
-		$this->assertSame( 2, $run['items'] );
-		$this->assertSame( 1, $run['batches'] );
-		$this->assertNotEmpty( $run['started'] );
-		$this->assertNull( $run['finished'] );
+		$this->assertInstanceOf( Run::class, $run );
+		$this->assertSame( 'posts', $run->module );
+		$this->assertSame( 2, $run->items );
+		$this->assertSame( 1, $run->batches );
+		$this->assertNotEmpty( $run->started );
+		$this->assertNull( $run->finished );
 	}
 
 	/**
@@ -209,9 +210,9 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 
 		$run = make( Run_Index::class )->get( $first['run_id'] );
 
-		$this->assertIsArray( $run );
-		$this->assertSame( 20, $run['items'] );
-		$this->assertSame( 2, $run['batches'] );
+		$this->assertInstanceOf( Run::class, $run );
+		$this->assertSame( 20, $run->items );
+		$this->assertSame( 2, $run->batches );
 	}
 
 	/**
@@ -298,7 +299,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 		);
 
 		$this->assert_error_response( $response, 'fakerpress_run_not_found', 400 );
-		$this->assertSame( 1, make( Run_Index::class )->get( $data['run_id'] )['items'] );
+		$this->assertSame( 1, make( Run_Index::class )->get( $data['run_id'] )->items );
 	}
 
 	/**
@@ -346,7 +347,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( 2, $data['generated'] );
 		$this->assertSame( 1, $data['failed'] );
-		$this->assertSame( 2, make( Run_Index::class )->get( $data['run_id'] )['items'] );
+		$this->assertSame( 2, make( Run_Index::class )->get( $data['run_id'] )->items );
 
 		$stamped = get_posts(
 			[
@@ -453,7 +454,7 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 			$data['run_id'],
 			get_post_meta( $data['ids'][0], Abstract_Module::RUN_ID_META_KEY, true )
 		);
-		$this->assertSame( 'attachments', make( Run_Index::class )->get( $data['run_id'] )['module'] );
+		$this->assertSame( 'attachments', make( Run_Index::class )->get( $data['run_id'] )->module );
 	}
 
 	/**
@@ -616,6 +617,88 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 		$response = $this->dispatch_rest_request( 'POST', $this->finish_route, [ 'run_id' => $data['run_id'] ] );
 
 		$this->assert_error_response( $response, 'fakerpress_run_not_found', 404 );
-		$this->assertNull( make( Run_Index::class )->get( $data['run_id'] )['finished'] );
+		$this->assertNull( make( Run_Index::class )->get( $data['run_id'] )->finished );
+	}
+
+	/**
+	 * Verify that a run ID that is not a string is refused on both routes, without a PHP warning.
+	 *
+	 * @test
+	 */
+	public function it_should_reject_a_run_id_that_is_not_a_string(): void {
+		$this->set_admin_user();
+
+		$array = [ UUID::v7() ];
+
+		$generate = $this->dispatch_rest_request(
+			'POST',
+			$this->posts_route,
+			[
+				'quantity' => 1,
+				'run_id'   => $array,
+			]
+		);
+		$finish   = $this->dispatch_rest_request( 'POST', $this->finish_route, [ 'run_id' => $array ] );
+
+		$this->assertSame( 400, $generate->get_status() );
+		$this->assertSame( 400, $finish->get_status() );
+	}
+
+	/**
+	 * Verify that another user's run and a missing one get the same answer, whatever the module.
+	 *
+	 * @test
+	 */
+	public function it_should_answer_the_same_for_another_users_run_and_a_missing_one(): void {
+		$this->set_admin_user();
+		$data = $this->generate( [ 'quantity' => 1 ], '/fakerpress/v1/attachments/generate' );
+
+		// A user who may generate, but not publish posts.
+		add_role( 'fakerpress_uploader', 'FakerPress Uploader', [ 'read' => true, 'upload_files' => true ] );
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'fakerpress_uploader' ] ) );
+		$access = static fn() => 'upload_files';
+		add_filter( 'fakerpress.rest.access_capability', $access );
+
+		$foreign = $this->dispatch_rest_request( 'POST', $this->finish_route, [ 'run_id' => $data['run_id'] ] );
+		$missing = $this->dispatch_rest_request( 'POST', $this->finish_route, [ 'run_id' => UUID::v7() ] );
+
+		remove_filter( 'fakerpress.rest.access_capability', $access );
+		remove_role( 'fakerpress_uploader' );
+
+		$this->assert_error_response( $foreign, 'fakerpress_run_not_found', 404 );
+		$this->assert_error_response( $missing, 'fakerpress_run_not_found', 404 );
+	}
+
+	/**
+	 * Verify that a batch puts back the run ID the module had before it, for a batch started inside another.
+	 *
+	 * @test
+	 */
+	public function it_should_restore_the_previous_run_id_after_a_batch(): void {
+		$this->set_admin_user();
+
+		$module = make( Factory::class )->get( 'posts' );
+		$outer  = UUID::v7();
+		$module->set_run_id( $outer );
+
+		$data = $this->generate( [ 'quantity' => 1 ] );
+
+		$this->assertNotSame( $outer, $data['run_id'] );
+		$this->assertSame( $outer, $module->get_run_id() );
+
+		$module->set_run_id( '' );
+	}
+
+	/**
+	 * Verify that the OpenAPI document lists run_id as the required body of the finish route.
+	 *
+	 * @test
+	 */
+	public function it_should_document_the_finish_request_body(): void {
+		$schema = make( \FakerPress\REST\Endpoints\Runs::class )->get_openapi_schema()['/runs/finish']['post']['requestBody']['content']['application/json']['schema'];
+
+		$this->assertSame( 'object', $schema['type'] );
+		$this->assertArrayHasKey( 'run_id', $schema['properties'] );
+		$this->assertContains( 'run_id', $schema['required'] ?? [] );
 	}
 }

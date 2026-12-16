@@ -130,6 +130,7 @@ trait Handles_Batching {
 		wp_defer_comment_counting( true );
 
 		// Modules are singletons, so the run ID only lives on the module while the batch runs.
+		$previous_run_id = $module->get_run_id();
 		$module->set_run_id( $run_id );
 
 		$this->meta_skipped = [];
@@ -157,7 +158,8 @@ trait Handles_Batching {
 				[ 'status' => 500 ]
 			);
 		} finally {
-			$module->set_run_id( '' );
+			// Put back what was there, so a batch started from inside another one does not unstamp the outer one.
+			$module->set_run_id( $previous_run_id );
 			remove_action( 'fakerpress.module.meta.value_refused', $collect );
 
 			// Turning deferral off updates the counts queued during the batch.
@@ -210,8 +212,8 @@ trait Handles_Batching {
 	 *
 	 * @return string|\WP_Error The run ID, or the error when the sent one is not usable.
 	 */
-	protected function resolve_run_id( array $params, string $module ) {
-		$sent = isset( $params['run_id'] ) ? strtolower( (string) $params['run_id'] ) : '';
+	protected function resolve_run_id( array $params, string $module ): string|\WP_Error {
+		$sent = is_string( $params['run_id'] ?? null ) ? strtolower( $params['run_id'] ) : '';
 
 		if ( '' === $sent ) {
 			return UUID::v7();
@@ -227,12 +229,7 @@ trait Handles_Batching {
 
 		$run = make( Run_Index::class )->get( $sent );
 
-		if (
-			null === $run
-			|| ( $run['module'] ?? '' ) !== $module
-			|| (int) ( $run['user_id'] ?? 0 ) !== get_current_user_id()
-			|| ! empty( $run['finished'] )
-		) {
+		if ( null === $run || ! $run->accepts_batch( $module, get_current_user_id() ) ) {
 			return new \WP_Error(
 				'fakerpress_run_not_found',
 				__( 'No run matches this ID.', 'fakerpress' ),
@@ -280,7 +277,7 @@ trait Handles_Batching {
 	 *
 	 * @return array
 	 */
-	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [], $warnings = [], $run_id = null ) {
+	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [], $warnings = [], ?string $run_id = null ) {
 		$response_data = [
 			'generated'    => count( $results ),
 			'failed'       => count( $errors ),
