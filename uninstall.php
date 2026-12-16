@@ -8,6 +8,7 @@
  *
  * Plain WordPress functions only: the plugin is not loaded here, and this file
  * also has to run where the plugin never could (an older PHP, no `vendor/`).
+ * It declares nothing global, so two copies of the plugin can be deleted in one request.
  *
  * @since 0.12.1
  *
@@ -17,34 +18,25 @@
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 /**
- * The options FakerPress stores, by name.
- *
- * Listed one by one, not by prefix, so options an add-on keeps under a similar name survive.
- *
- * @since 0.12.1
- *
- * @return string[]
- */
-function _fp_uninstall_option_names(): array {
-	return [
-		'fakerpress-plugin-options',
-		'fakerpress_generate_capability',
-		// The term list's name in older releases, which erase no longer reads.
-		'fakerpress.module_flag.term',
-	];
-}
-
-/**
  * Deletes the FakerPress options of the current site.
+ *
+ * The options are listed one by one, not by prefix, so options an add-on keeps under a similar name survive.
  *
  * @since 0.12.1
  *
  * @return void
  */
-function _fp_uninstall_site(): void {
+$fakerpress_uninstall_site = static function (): void {
 	global $wpdb;
 
-	foreach ( _fp_uninstall_option_names() as $option ) {
+	$options = [
+		'fakerpress-plugin-options',
+		'fakerpress_generate_capability',
+		// The term list's name in older releases, which erase no longer reads.
+		'fakerpress.module_flag.term',
+	];
+
+	foreach ( $options as $option ) {
 		delete_option( $option );
 	}
 
@@ -68,44 +60,33 @@ function _fp_uninstall_site(): void {
 	foreach ( (array) $errors as $option ) {
 		delete_option( $option );
 	}
+};
+
+if ( ! is_multisite() ) {
+	$fakerpress_uninstall_site();
+
+	return;
 }
 
-/**
- * Runs the cleanup on every site.
- *
- * @since 0.12.1
- *
- * @return void
- */
-function _fp_uninstall(): void {
-	if ( ! is_multisite() ) {
-		_fp_uninstall_site();
+$fakerpress_offset = 0;
 
-		return;
+do {
+	/** @var int[] $fakerpress_site_ids */
+	$fakerpress_site_ids = get_sites(
+		[
+			'fields' => 'ids',
+			'number' => 100,
+			'offset' => $fakerpress_offset,
+		]
+	);
+
+	$fakerpress_found = count( $fakerpress_site_ids );
+
+	foreach ( $fakerpress_site_ids as $fakerpress_site_id ) {
+		switch_to_blog( $fakerpress_site_id );
+		$fakerpress_uninstall_site();
+		restore_current_blog();
 	}
 
-	$offset = 0;
-
-	do {
-		/** @var int[] $site_ids */
-		$site_ids = get_sites(
-			[
-				'fields' => 'ids',
-				'number' => 100,
-				'offset' => $offset,
-			]
-		);
-
-		$found = count( $site_ids );
-
-		foreach ( $site_ids as $site_id ) {
-			switch_to_blog( $site_id );
-			_fp_uninstall_site();
-			restore_current_blog();
-		}
-
-		$offset += 100;
-	} while ( $found === 100 );
-}
-
-_fp_uninstall();
+	$fakerpress_offset += 100;
+} while ( $fakerpress_found === 100 );

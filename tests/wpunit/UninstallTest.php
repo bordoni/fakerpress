@@ -13,7 +13,7 @@ use FakerPress\Module\Abstract_Module;
 use FakerPress\Module\Term;
 
 /**
- * Class UninstallTest
+ * Tests the uninstall cleanup.
  *
  * Covers issue #265: deleting the plugin leaves its options behind. The
  * uninstall file must remove those options on every site and leave generated
@@ -24,27 +24,20 @@ use FakerPress\Module\Term;
 class UninstallTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
-	 * Loads the uninstall file once, the way WordPress does when deleting the plugin.
+	 * Includes the uninstall file the way WordPress does when deleting the plugin.
 	 *
-	 * Loading it runs one cleanup, before any test adds its data, so each test then runs exactly one of its own.
-	 * An option seeded first shows whether that load ran it.
+	 * `include`, not `require_once`: each call is one deletion, and a second copy of the plugin includes it again.
 	 *
 	 * @since 0.12.1
 	 *
 	 * @return void
 	 */
-	public static function setUpBeforeClass(): void {
-		parent::setUpBeforeClass();
-
+	private function uninstall(): void {
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 			define( 'WP_UNINSTALL_PLUGIN', true );
 		}
 
-		update_option( 'fakerpress-plugin-options', [ 'seeded' => true ] );
-
-		require_once dirname( __DIR__, 2 ) . '/uninstall.php';
-
-		self::assertFalse( get_option( 'fakerpress-plugin-options' ), 'Loading the file runs the cleanup, as WordPress expects when it includes it.' );
+		include dirname( __DIR__, 2 ) . '/uninstall.php';
 	}
 
 	/**
@@ -85,7 +78,8 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		update_option( 'fakerpress_addon_settings', 'keep' );
 		update_option( 'unrelated_option', 'keep' );
 
-		\_fp_uninstall();
+		$this->uninstall();
+		$this->uninstall(); // A second copy of the plugin deleted in the same request.
 
 		$this->assertFalse( get_option( 'fakerpress-plugin-options' ) );
 		$this->assertFalse( get_option( 'fakerpress_generate_capability' ) );
@@ -105,11 +99,11 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_remove_an_empty_term_list(): void {
 		update_option( 'fakerpress.module_flag.terms', [] );
-		\_fp_uninstall();
+		$this->uninstall();
 		$this->assertFalse( get_option( 'fakerpress.module_flag.terms' ) );
 
 		update_option( 'fakerpress.module_flag.terms', [ 'category' => [], 'post_tag' => [] ] );
-		\_fp_uninstall();
+		$this->uninstall();
 		$this->assertFalse( get_option( 'fakerpress.module_flag.terms' ), 'A list whose taxonomies have no IDs is empty too.' );
 	}
 
@@ -126,7 +120,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 
 		$term_id = $this->generated_term( 'Dolorum quia nulla' );
 
-		\_fp_uninstall();
+		$this->uninstall();
 
 		$this->assertInstanceOf( \WP_Post::class, get_post( $post_id ) );
 		$this->assertSame( '1', get_post_meta( $post_id, 'fakerpress_flag', true ) );
@@ -153,7 +147,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertIsArray( $term );
 		update_option( 'fakerpress.module_flag.terms', [ 'category' => [ (int) $term['term_id'] ] ] );
 
-		\_fp_uninstall();
+		$this->uninstall();
 
 		$this->assertSame( [], get_term_meta( (int) $term['term_id'] ) );
 	}
@@ -186,7 +180,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		add_post_meta( $post_id, 'fakerpress_flag', 1 );
 		restore_current_blog();
 
-		\_fp_uninstall();
+		$this->uninstall();
 
 		$this->assertSame( $main, get_current_blog_id() );
 
