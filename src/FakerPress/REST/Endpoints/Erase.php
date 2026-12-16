@@ -267,7 +267,9 @@ class Erase extends Abstract_Endpoint {
 				// Such a module hands back what was already walked once only kept items are left: the end of its list.
 				if ( $slug !== 'terms' ) {
 					if ( $items && ! array_diff( $items, $walked ) ) {
-						$count = 0;
+						// Counted as a pass, so what the earlier ones found is still reported.
+						$scanned += $size;
+						$count    = 0;
 						break;
 					}
 
@@ -306,8 +308,7 @@ class Erase extends Abstract_Endpoint {
 				// What stayed is still in place ahead of the rest, so skip past it.
 				$offset += max( 0, $count - $left );
 
-				// A short page is the end of the list, which also keeps a module that ignores paging from being walked again.
-				if ( $tally['count']->deleted > 0 || $count < $size ) {
+				if ( $tally['count']->deleted > 0 ) {
 					break;
 				}
 			}

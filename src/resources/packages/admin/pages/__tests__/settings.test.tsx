@@ -609,6 +609,69 @@ describe( 'SettingsPage', () => {
 		expect( screen.getByText( '75%' ) ).toBeInTheDocument();
 	} );
 
+	it( 'grows the bar when the status counted fewer items than the run walks', async () => {
+		let finishBatch: ( value: unknown ) => void = () => {};
+		const line = ( deleted: number, keptIds: number[] ) => ( {
+			type: 'posts',
+			deleted,
+			kept: keptIds.length,
+			unconfirmed: 0,
+			kept_ids: keptIds,
+			unconfirmed_ids: [],
+			failed: 0,
+			failed_ids: [],
+		} );
+
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: {}, total: 0 },
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: false,
+					next: { module: 'posts', offset: 1 },
+					batch: [ line( 2, [ 7 ] ) ],
+					deleted: 2,
+					kept: 1,
+					unconfirmed: 0,
+					failed: 0,
+				},
+			} )
+			.mockReturnValueOnce(
+				new Promise( ( resolve ) => {
+					finishBatch = resolve;
+				} )
+			);
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText( 'Erasing 2 of 3…' )
+		).toBeInTheDocument();
+		expect( screen.getByText( '67%' ) ).toBeInTheDocument();
+
+		finishBatch( {
+			data: {
+				done: true,
+				next: null,
+				batch: [ line( 1, [ 7 ] ) ],
+				deleted: 1,
+				kept: 1,
+				unconfirmed: 0,
+				failed: 0,
+			},
+		} );
+
+		expect(
+			await screen.findByText(
+				'3 items erased. 1 item kept because it has comments FakerPress did not create.'
+			)
+		).toBeInTheDocument();
+		expect( screen.getByText( 'Erased 3 of 4' ) ).toBeInTheDocument();
+		expect( screen.getByText( '75%' ) ).toBeInTheDocument();
+	} );
+
 	it( 'reports a cursor it cannot use', async () => {
 		apiFetchMock
 			.mockResolvedValueOnce( {

@@ -195,10 +195,16 @@ export function useEraseData(): UseEraseDataReturn {
 				next = result.next ?? null;
 				done = result.done;
 
-				// The total only drives the bar: a replacement module may count fewer items than it erases.
+				// The total only drives the bar: a replacement module may count fewer items than it walks.
 				setProgress( {
 					current: deleted,
-					total: Math.max( total, deleted ),
+					total: Math.max(
+						total,
+						deleted +
+							keptIds.size +
+							unconfirmedIds.size +
+							failedIds.size
+					),
 				} );
 			}
 

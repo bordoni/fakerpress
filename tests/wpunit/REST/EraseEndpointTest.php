@@ -873,6 +873,60 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A module that ignores paging and lists only what it keeps still reports it.
+	 *
+	 * @test
+	 */
+	public function it_should_report_what_a_module_that_ignores_paging_keeps(): void {
+		$kept = $this->flag_post();
+		static::factory()->comment->create( [ 'comment_post_ID' => $kept ] );
+
+		$replace = static function ( array $modules ): array {
+			return array_map(
+				static function ( $module ) {
+					return $module::get_slug() === Post::get_slug() ? new Unpaged_Post() : $module;
+				},
+				$modules
+			);
+		};
+		add_filter( 'fakerpress.modules', $replace );
+
+		$counts = $this->erase_all( [ 'batch_size' => 1 ] );
+
+		remove_filter( 'fakerpress.modules', $replace );
+
+		$this->assertEquals( new Erase_Count( 0, 1, 0, 0 ), $counts['posts'] );
+	}
+
+	/**
+	 * A module that hands back smaller pages than asked for is walked to the end, not stopped at a short page.
+	 *
+	 * @test
+	 */
+	public function it_should_walk_past_a_short_page(): void {
+		$kept = $this->flag_post( '2026-01-02 00:00:00' );
+		static::factory()->comment->create( [ 'comment_post_ID' => $kept ] );
+		$this->flag_post( '2026-01-01 00:00:00' );
+
+		$replace = static function ( array $modules ): array {
+			return array_map(
+				static function ( $module ) {
+					return $module::get_slug() === Post::get_slug() ? new One_Per_Page_Post() : $module;
+				},
+				$modules
+			);
+		};
+		add_filter( 'fakerpress.modules', $replace );
+
+		$counts = $this->erase_all( [ 'batch_size' => 2 ] );
+
+		remove_filter( 'fakerpress.modules', $replace );
+
+		$this->assertEquals( new Erase_Count( 1, 1, 0, 0 ), $counts['posts'] );
+		$this->assertSame( [ $kept ], Post::fetch() );
+	}
+
+	/**
 	 * Terms are walked in the same order on every request, even when a taxonomy loses its last flagged term
 	 * and only the legacy list still names one of its terms.
 	 *
@@ -1020,5 +1074,29 @@ class Unpaged_Post extends Post {
 	 */
 	public static function fetch( array $args = [] ): array {
 		return parent::fetch();
+	}
+}
+
+/**
+ * Posts module that hands back one post per page, whatever page size it is asked for.
+ *
+ * @since 0.12.1
+ */
+class One_Per_Page_Post extends Post {
+	/**
+	 * Lists one flagged post from the requested offset.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param array $args Query arguments.
+	 *
+	 * @return int[]
+	 */
+	public static function fetch( array $args = [] ): array {
+		if ( isset( $args['posts_per_page'] ) ) {
+			$args['posts_per_page'] = 1;
+		}
+
+		return parent::fetch( $args );
 	}
 }
