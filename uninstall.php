@@ -46,17 +46,17 @@ $fakerpress_other_copy_active = static function ( array $plugins ): bool {
  *
  * @since 0.12.1
  *
+ * @param int|null $network_id The network the site belongs to, which is not always the one the request runs on. Null on a single site.
+ *
  * @return void
  */
-$fakerpress_uninstall_site = static function () use ( $fakerpress_other_copy_active ): void {
+$fakerpress_uninstall_site = static function ( ?int $network_id = null ) use ( $fakerpress_other_copy_active ): void {
 	global $wpdb;
 
 	$active = (array) get_option( 'active_plugins', [] );
 
-	if ( is_multisite() ) {
-		// The network this site belongs to, which is not always the one the request runs on.
-		$network_id = (int) ( get_site()->network_id ?? get_current_network_id() );
-		$active     = array_merge( $active, array_keys( (array) get_network_option( $network_id, 'active_sitewide_plugins', [] ) ) );
+	if ( $network_id !== null ) {
+		$active = array_merge( $active, array_keys( (array) get_network_option( $network_id, 'active_sitewide_plugins', [] ) ) );
 	}
 
 	if ( $fakerpress_other_copy_active( $active ) ) {
@@ -107,20 +107,19 @@ if ( ! is_multisite() ) {
 $fakerpress_offset = 0;
 
 do {
-	/** @var int[] $fakerpress_site_ids */
-	$fakerpress_site_ids = get_sites(
+	/** @var WP_Site[] $fakerpress_sites */
+	$fakerpress_sites = get_sites(
 		[
-			'fields' => 'ids',
 			'number' => 100,
 			'offset' => $fakerpress_offset,
 		]
 	);
 
-	$fakerpress_found = count( $fakerpress_site_ids );
+	$fakerpress_found = count( $fakerpress_sites );
 
-	foreach ( $fakerpress_site_ids as $fakerpress_site_id ) {
-		switch_to_blog( $fakerpress_site_id );
-		$fakerpress_uninstall_site();
+	foreach ( $fakerpress_sites as $fakerpress_site ) {
+		switch_to_blog( (int) $fakerpress_site->blog_id );
+		$fakerpress_uninstall_site( (int) $fakerpress_site->network_id );
 		restore_current_blog();
 	}
 
