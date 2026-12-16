@@ -813,4 +813,31 @@ class RunIdTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( make( \FakerPress\Module\Attachment::class ), $property->getValue( $endpoint ) );
 		$this->assertInstanceOf( Run_Index::class, ( new \ReflectionProperty( $endpoint, 'run_index' ) )->getValue( $endpoint ) );
 	}
+
+	/**
+	 * Verify that a save filter that deletes the inserted post leaves no run ID behind.
+	 *
+	 * @test
+	 */
+	public function it_should_leave_no_run_id_on_a_post_a_filter_deletes(): void {
+		global $wpdb;
+
+		$this->set_admin_user();
+
+		$deleted = [];
+		$delete  = static function ( $response ) use ( &$deleted ) {
+			$deleted[] = $response;
+			wp_delete_post( $response, true );
+
+			return new \WP_Error( 'deleted', 'Deleted by the test.' );
+		};
+		add_filter( 'fakerpress.module.posts.save', $delete, 20 );
+
+		$data = $this->generate( [ 'quantity' => 1 ] );
+
+		remove_filter( 'fakerpress.module.posts.save', $delete, 20 );
+
+		$this->assertSame( 1, $data['failed'] );
+		$this->assertSame( '0', $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE post_id = %d", $deleted[0] ) ) );
+	}
 }

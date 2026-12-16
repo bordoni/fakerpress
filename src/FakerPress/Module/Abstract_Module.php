@@ -498,8 +498,9 @@ abstract class Abstract_Module implements Interface_Module {
 
 		$response = $this->filter_save_response( false, $data, $this );
 
-		// The run ID goes on the item this module inserted, whatever the filters below return.
-		$inserted = $response;
+		// The run ID goes on the item this module inserted, before the filters below: whatever they return, and if
+		// one deletes the item, its meta goes with it.
+		$this->store_run_id( $response );
 
 		/**
 		 * Allows the modification of the response for modules.
@@ -524,8 +525,6 @@ abstract class Abstract_Module implements Interface_Module {
 		 * @param self  $this     Module we are currently saving.
 		 */
 		$response = apply_filters( "fakerpress.module.{$slug}.save", $response, $data, $reset, $this );
-
-		$this->store_run_id( $inserted );
 
 		if ( $reset ) {
 			$this->reset();
@@ -558,7 +557,7 @@ abstract class Abstract_Module implements Interface_Module {
 	/**
 	 * Stores the run ID on the item that was just saved.
 	 *
-	 * Gets the ID `filter_save_response()` returned, before the save filters, so the item this module inserted is
+	 * Runs on the ID `filter_save_response()` returned, before the save filters, so the item this module inserted is
 	 * the one stamped: a filter that returns another item cannot pull it into the run. An item that already
 	 * belongs to a run keeps it. Items without meta, and modules that return no ID, are left alone.
 	 *
