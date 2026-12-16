@@ -15,6 +15,7 @@ use FakerPress\Exceptions\Meta_Value_Refused;
 use FakerPress\Module\Comment;
 use FakerPress\Module\Post;
 use FakerPress\Module\Term;
+use FakerPress\Module\Term_Migration;
 use FakerPress\Module\User;
 use FakerPress\Tests\Traits\Erases_Over_REST;
 use function FakerPress\guard_meta_value;
@@ -281,6 +282,73 @@ class GeneratedProofTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertEquals( new Erase_Count( 0, 0, 0, 1 ), $counts['terms'] );
 		$this->assertInstanceOf( \WP_Term::class, get_term( $term_id ) );
 		$this->assertSame( [ 'category' => [ $term_id ] ], Term::fetch() );
+	}
+
+	/**
+	 * Copying the legacy list into term meta does not make a listed term someone made erasable.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_keep_a_migrated_term_fakerpress_did_not_generate(): void {
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$term_id = static::factory()->category->create( [ 'name' => 'Pricing' ] );
+		update_option( Term::get_legacy_option_name(), [ 'category' => [ $term_id ] ] );
+
+		make( Term_Migration::class )->run_step( 10 );
+		$this->assertSame( '1', get_term_meta( $term_id, Term::get_flag(), true ) );
+
+		$counts = make( Settings_View::class )->erase();
+
+		$this->assertEquals( new Erase_Count( 0, 0, 0, 1 ), $counts['terms'] );
+		$this->assertInstanceOf( \WP_Term::class, get_term( $term_id ) );
+	}
+
+	/**
+	 * Once the old list is gone, the flag the migration copied still needs a name made of Faker's words.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_tell_migrated_terms_apart_once_the_list_is_gone(): void {
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$generated = static::factory()->category->create( [ 'name' => 'Voluptatem quia' ] );
+		$person    = static::factory()->category->create( [ 'name' => 'Pricing' ] );
+		update_option( Term::get_legacy_option_name(), [ 'category' => [ $generated, $person ] ] );
+
+		make( Term_Migration::class )->run_step( 10 );
+		delete_option( Term::get_legacy_option_name() );
+
+		$this->assertSame( '1', get_term_meta( $generated, Term::get_flag(), true ) );
+		$this->assertSame( '1', get_term_meta( $person, Term::get_flag(), true ) );
+		$this->assertSame( '', get_term_meta( $generated, Term::META_KEY_MODULE, true ) );
+
+		$counts = make( Settings_View::class )->erase();
+
+		$this->assertEquals( new Erase_Count( 1, 0, 0, 1 ), $counts['terms'] );
+		$this->assertNull( get_term( $generated ) );
+		$this->assertInstanceOf( \WP_Term::class, get_term( $person ) );
+	}
+
+	/**
+	 * Only the flag value FakerPress writes counts, the same one fetch() looks for.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_only_take_the_flag_value_fakerpress_writes(): void {
+		$term = get_term( static::factory()->category->create( [ 'name' => 'Voluptatem quia' ] ) );
+
+		update_term_meta( $term->term_id, Term::get_flag(), 'false' );
+		$this->assertFalse( Term::is_generated( $term, [] ) );
+
+		update_term_meta( $term->term_id, Term::get_flag(), 1 );
+		$this->assertTrue( Term::is_generated( $term, [] ) );
 	}
 
 	/**
