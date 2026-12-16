@@ -162,7 +162,7 @@ class Term extends Abstract_Module {
 		}
 
 		$listed = array_map( 'intval', (array) ( $listed[ $term->taxonomy ] ?? [] ) );
-		$known  = in_array( $term->term_id, $listed, true ) || get_term_meta( $term->term_id, static::get_flag(), true );
+		$known  = in_array( $term->term_id, $listed, true ) || get_term_meta( $term->term_id, static::get_flag(), true ) === '1';
 
 		// Terms generated before 0.12.0 have no module meta, but they are flagged or listed and their name is Faker's Latin words.
 		return $known && Lorem_Text::matches_words( $term->name );

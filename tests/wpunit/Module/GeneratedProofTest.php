@@ -334,6 +334,23 @@ class GeneratedProofTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Only the flag value FakerPress writes counts, the same one fetch() looks for.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_only_take_the_flag_value_fakerpress_writes(): void {
+		$term = get_term( static::factory()->category->create( [ 'name' => 'Voluptatem quia' ] ) );
+
+		update_term_meta( $term->term_id, Term::get_flag(), 'false' );
+		$this->assertFalse( Term::is_generated( $term, [] ) );
+
+		update_term_meta( $term->term_id, Term::get_flag(), 1 );
+		$this->assertTrue( Term::is_generated( $term, [] ) );
+	}
+
+	/**
 	 * Generator meta rules cannot write the marks FakerPress keeps on what it generated.
 	 *
 	 * @test
