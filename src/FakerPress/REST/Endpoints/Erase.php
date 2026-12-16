@@ -334,8 +334,8 @@ class Erase extends Abstract_Endpoint {
 				break;
 			}
 
-			// The budget ran out on a full page, so more items may follow: hand back a cursor.
-			if ( $scanned >= static::SCAN_ITEM_LIMIT && $count >= $size ) {
+			// The budget ran out on a page that still had items, so more may follow: hand back a cursor.
+			if ( $scanned >= static::SCAN_ITEM_LIMIT && $count > 0 ) {
 				$next = [
 					'module' => $slug,
 					'offset' => $offset,

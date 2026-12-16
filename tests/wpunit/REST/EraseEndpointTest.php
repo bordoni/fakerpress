@@ -927,6 +927,50 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A scan budget spent on short pages hands back a cursor, so what follows is still reached.
+	 *
+	 * @test
+	 */
+	public function it_should_hand_back_a_cursor_when_short_pages_spend_the_budget(): void {
+		$this->set_admin_user();
+
+		foreach ( [ '2026-01-03 00:00:00', '2026-01-02 00:00:00' ] as $date ) {
+			static::factory()->comment->create( [ 'comment_post_ID' => $this->flag_post( $date ) ] );
+		}
+
+		$deletable = $this->flag_post( '2026-01-01 00:00:00' );
+
+		$replace = static function ( array $modules ): array {
+			return array_map(
+				static function ( $module ) {
+					return $module::get_slug() === Post::get_slug() ? new One_Per_Page_Post() : $module;
+				},
+				$modules
+			);
+		};
+		add_filter( 'fakerpress.modules', $replace );
+
+		$endpoint = new Erase_With_Small_Scan( make( Factory::class ) );
+		$request  = new WP_REST_Request( 'POST', $this->route );
+		$request->set_param( 'force', true );
+		$request->set_param( 'batch_size', 2 );
+		$data = [ 'done' => false ];
+
+		for ( $i = 0; $i < 10 && ! $data['done']; $i++ ) {
+			$data = $endpoint->erase_batch( $request )->get_data()['data'];
+
+			if ( $data['next'] ) {
+				$request->set_param( 'next_module', $data['next']['module'] );
+				$request->set_param( 'next_offset', $data['next']['offset'] );
+			}
+		}
+
+		remove_filter( 'fakerpress.modules', $replace );
+
+		$this->assertNull( get_post( $deletable ) );
+	}
+
+	/**
 	 * Terms are walked in the same order on every request, even when a taxonomy loses its last flagged term
 	 * and only the legacy list still names one of its terms.
 	 *
