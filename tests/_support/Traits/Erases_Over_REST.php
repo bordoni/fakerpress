@@ -42,7 +42,7 @@ trait Erases_Over_REST {
 		$data    = [ 'done' => false ];
 
 		for ( $request = 0; $request < 1000 && ! $data['done']; $request++ ) {
-			$body = $params;
+			$body = [ 'force' => true ] + $params;
 
 			if ( $next ) {
 				$body['next_module'] = $next['module'];

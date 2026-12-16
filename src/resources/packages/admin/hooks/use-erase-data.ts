@@ -111,6 +111,7 @@ export function useEraseData(): UseEraseDataReturn {
 			// Keyed by type and ID: a post and a user can share an ID.
 			const keptIds = new Set< string >();
 			const unconfirmedIds = new Set< string >();
+			const failedIds = new Set< string >();
 			let deleted = 0;
 			let next: EraseCursor | null = null;
 
@@ -134,10 +135,11 @@ export function useEraseData(): UseEraseDataReturn {
 				}
 
 				const data: {
+					force: true;
 					batch_size: number;
 					next_module?: string;
 					next_offset?: number;
-				} = { batch_size: BATCH_SIZE };
+				} = { force: true, batch_size: BATCH_SIZE };
 
 				if ( next ) {
 					data.next_module = next.module;
@@ -163,14 +165,19 @@ export function useEraseData(): UseEraseDataReturn {
 
 				deleted += result.deleted ?? 0;
 
-				// A resumed run sees the same kept items again, so count unique IDs
+				// Later requests can walk past the same items again, so count unique IDs
 				// instead of adding the per-request numbers up.
 				( result.batch ?? [] ).forEach( ( line ) => {
-					( line.kept_ids ?? [] ).forEach( ( id ) =>
-						keptIds.add( `${ line.type }:${ id }` )
-					);
-					( line.unconfirmed_ids ?? [] ).forEach( ( id ) =>
-						unconfirmedIds.add( `${ line.type }:${ id }` )
+					(
+						[
+							[ line.kept_ids, keptIds ],
+							[ line.unconfirmed_ids, unconfirmedIds ],
+							[ line.failed_ids, failedIds ],
+						] as const
+					 ).forEach( ( [ ids, seen ] ) =>
+						( ids ?? [] ).forEach( ( id ) =>
+							seen.add( `${ line.type }:${ id }` )
+						)
 					);
 				} );
 
@@ -180,31 +187,11 @@ export function useEraseData(): UseEraseDataReturn {
 				setProgress( { current: Math.min( total, deleted ), total } );
 			}
 
-			const kept = keptIds.size;
-			const unconfirmed = unconfirmedIds.size;
-
-			let remaining = Math.max( 0, total - deleted );
-
-			// Another admin may have erased some items meanwhile, so ask for the real
-			// remaining count instead of inferring it from the first total.
-			try {
-				const recount = await apiFetch< { data: EraseStatus } >( {
-					path: '/fakerpress/v1/erase/status',
-					method: 'GET',
-				} );
-
-				remaining = recount.data?.total ?? remaining;
-			} catch {
-				// Keep the inferred count when the recount cannot be read.
-			}
-
-			// Items kept on purpose are still counted by the status endpoint, so they are
-			// not failures. Anything else left over could not be erased.
 			return {
 				deleted,
-				kept,
-				unconfirmed,
-				failed: Math.max( 0, remaining - kept - unconfirmed ),
+				kept: keptIds.size,
+				unconfirmed: unconfirmedIds.size,
+				failed: failedIds.size,
 			};
 		} catch ( err: unknown ) {
 			setProgress( null );

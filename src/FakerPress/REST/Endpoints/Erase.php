@@ -202,6 +202,11 @@ class Erase extends Abstract_Endpoint {
 	 * @return WP_REST_Response
 	 */
 	public function erase_batch( WP_REST_Request $request ): WP_REST_Response {
+		// Erasing skips the trash, so callers say so, the way WordPress asks for `force` on permanent deletes.
+		if ( $request->get_param( 'force' ) !== true ) {
+			return $this->error_response( __( 'Erasing deletes permanently, so it needs force set to true.', 'fakerpress' ), 'rest_erase_requires_force', 400 );
+		}
+
 		$batch_size = (int) $request->get_param( 'batch_size' );
 
 		if ( $batch_size < 1 ) {
@@ -222,9 +227,6 @@ class Erase extends Abstract_Endpoint {
 		$progressed  = false;
 		$next        = null;
 
-		// How many pages of one module to try when nothing can be deleted.
-		$max_scans = max( 1, (int) ceil( static::SCAN_ITEM_LIMIT / $batch_size ) );
-
 		foreach ( array_slice( self::TARGETS, $start_index ) as $slug ) {
 			$module = $this->modules->get( $slug );
 
@@ -244,16 +246,19 @@ class Erase extends Abstract_Endpoint {
 			];
 			$offset = $next_module === $slug ? $next_offset : 0;
 
-			// Terms are listed in an option that delete() edits, so counting it shows whether
-			// removing stale IDs made progress even when nothing was erased.
-			$listed = $slug === 'terms' ? $this->count_items( $slug ) : 0;
-			$scans  = 0;
-			$count  = 0;
+			// Terms are listed in an option that delete() edits, so counting it shows how many
+			// left the list, stale IDs included, which have no deletion result.
+			$listed  = $slug === 'terms' ? $this->count_items( $slug ) : 0;
+			$scanned = 0;
+			$size    = 0;
+			$count   = 0;
 
-			for ( $scan = 0; $scan < $max_scans; $scan++ ) {
-				$items = $this->fetch_batch( $slug, $module, $batch_size, $offset );
-				$scans = $scan + 1;
-				$count = $this->count_batch( $slug, $items );
+			// One request walks at most SCAN_ITEM_LIMIT items of a module that deletes nothing.
+			while ( $scanned < static::SCAN_ITEM_LIMIT ) {
+				$size     = min( $batch_size, static::SCAN_ITEM_LIMIT - $scanned );
+				$items    = $this->fetch_batch( $slug, $module, $size, $offset );
+				$count    = $this->count_batch( $slug, $items );
+				$scanned += $size;
 
 				if ( $count === 0 ) {
 					break;
@@ -270,30 +275,27 @@ class Erase extends Abstract_Endpoint {
 				$line['unconfirmed_ids'] = array_merge( $line['unconfirmed_ids'], $tally['unconfirmed_ids'] );
 				$line['failed_ids']      = array_merge( $line['failed_ids'], $tally['failed_ids'] );
 
+				$left = $tally['count']->deleted;
+
+				if ( $slug === 'terms' ) {
+					$now_listed = $this->count_items( $slug );
+					$left       = $listed - $now_listed;
+					$listed     = $now_listed;
+
+					// Stale IDs dropped from the list are progress, even with nothing erased.
+					$progressed = $progressed || $left > 0;
+				}
+
+				// What stayed is still in place ahead of the rest, so skip past it.
+				$offset += max( 0, $count - $left );
+
 				if ( $tally['count']->deleted > 0 ) {
 					break;
 				}
-
-				$stayed = $count;
-
-				// Gone terms are dropped from the option without a deletion result, so the list
-				// shrinking is progress, and only the terms that stayed are skipped.
-				if ( $slug === 'terms' ) {
-					$now_listed = $this->count_items( $slug );
-
-					if ( $now_listed < $listed ) {
-						$stayed    -= $listed - $now_listed;
-						$listed     = $now_listed;
-						$progressed = true;
-					}
-				}
-
-				// Items that stayed are still first in the list, so skip past them.
-				$offset += $stayed;
 			}
 
 			// Nothing listed for this module.
-			if ( $scans === 1 && $count === 0 ) {
+			if ( $scanned <= $size && $count === 0 ) {
 				continue;
 			}
 
@@ -303,17 +305,18 @@ class Erase extends Abstract_Endpoint {
 			$unconfirmed += $line['unconfirmed'];
 			$failed      += $line['failed'];
 
-			// Items before the offset stay, so the next request starts there instead of walking them again.
+			// The modules before this one were walked to the end, and what this one skipped stays in
+			// place, so the next request starts here instead of walking any of that again.
 			if ( $line['deleted'] > 0 ) {
-				$next = $offset > 0 ? [
+				$next = [
 					'module' => $slug,
 					'offset' => $offset,
-				] : null;
+				];
 				break;
 			}
 
 			// The budget ran out on a full page, so more items may follow: hand back a cursor.
-			if ( $scans >= $max_scans && $count >= $batch_size ) {
+			if ( $scanned >= static::SCAN_ITEM_LIMIT && $count >= $size ) {
 				$next = [
 					'module' => $slug,
 					'offset' => $offset,
@@ -450,23 +453,30 @@ class Erase extends Abstract_Endpoint {
 	 * @return array Term IDs grouped by taxonomy.
 	 */
 	private function fetch_term_batch( Abstract_Module $module, int $batch_size, int $offset = 0 ): array {
-		$flagged = $module::fetch();
-		$flat    = [];
+		$batch = [];
 
-		foreach ( $flagged as $taxonomy => $term_ids ) {
+		foreach ( $module::fetch() as $taxonomy => $term_ids ) {
 			if ( ! is_array( $term_ids ) ) {
 				continue;
 			}
 
-			foreach ( $term_ids as $term_id ) {
-				$flat[] = [ $taxonomy, (int) $term_id ];
+			// Skip whole taxonomies before the offset, then take what is left of the batch.
+			if ( $offset >= count( $term_ids ) ) {
+				$offset -= count( $term_ids );
+				continue;
 			}
-		}
 
-		$batch = [];
+			$slice  = array_slice( array_values( $term_ids ), $offset, $batch_size );
+			$offset = 0;
 
-		foreach ( array_slice( $flat, $offset, $batch_size ) as [ $taxonomy, $term_id ] ) {
-			$batch[ $taxonomy ][] = $term_id;
+			if ( $slice ) {
+				$batch[ $taxonomy ] = array_map( 'intval', $slice );
+				$batch_size        -= count( $slice );
+			}
+
+			if ( $batch_size < 1 ) {
+				break;
+			}
 		}
 
 		return $batch;
@@ -588,6 +598,13 @@ class Erase extends Abstract_Endpoint {
 	 */
 	protected function get_endpoint_args(): array {
 		return [
+			'force'       => [
+				'description'       => __( 'Must be true: erased items skip the trash and cannot be restored.', 'fakerpress' ),
+				'type'              => 'boolean',
+				'required'          => true,
+				'validate_callback' => 'rest_validate_request_arg',
+				'sanitize_callback' => 'rest_sanitize_boolean',
+			],
 			'batch_size'  => [
 				'description'       => __( 'Maximum number of items to erase in this request.', 'fakerpress' ),
 				'type'              => 'integer',

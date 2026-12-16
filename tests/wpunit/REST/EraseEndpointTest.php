@@ -69,7 +69,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 	 * @return int Post ID.
 	 */
 	private function flag_post( string $date = '' ): int {
-		$post_id = static::factory()->post->create( '' === $date ? [] : [ 'post_date' => $date ] );
+		$post_id = static::factory()->post->create( $date === '' ? [] : [ 'post_date' => $date ] );
 
 		update_post_meta( $post_id, Post::get_flag(), 1 );
 		update_post_meta( $post_id, Post::META_KEY_MODULE, Post::get_slug() );
@@ -174,7 +174,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$term = static::factory()->category->create( [ 'name' => 'Pricing' ] );
 		update_option( 'fakerpress.module_flag.' . Term::get_slug(), [ 'category' => [ $term ] ] );
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true ] );
 
 		$this->assert_success_response( $response );
 
@@ -215,6 +215,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 
 		$endpoint = new Erase_With_Small_Scan( make( Factory::class ) );
 		$request  = new WP_REST_Request( 'POST', $this->route );
+		$request->set_param( 'force', true );
 		$seen     = [];
 		$request->set_param( 'batch_size', 1 );
 
@@ -243,14 +244,14 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$term = static::factory()->category->create( [ 'name' => 'Pricing' ] );
 		update_option( 'fakerpress.module_flag.' . Term::get_slug(), [ 'category' => [ 999998, $term, 999999 ] ] );
 
-		$data = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 10 ] )->get_data()['data'];
+		$data = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 10 ] )->get_data()['data'];
 
 		$this->assertSame( 1, $data['unconfirmed'] );
 		$this->assertSame( [ $term ], $data['batch'][0]['unconfirmed_ids'] );
 		$this->assertFalse( $data['done'], 'Clearing the stale IDs was progress.' );
 		$this->assertSame( [ 'category' => [ $term ] ], Term::fetch() );
 
-		$data = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 10 ] )->get_data()['data'];
+		$data = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 10 ] )->get_data()['data'];
 
 		$this->assertTrue( $data['done'] );
 		$this->assertSame( 1, $data['unconfirmed'] );
@@ -271,11 +272,11 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		add_filter( 'fakerpress.rest.access_capability', $custom );
 
 		$this->assert_success_response( $this->dispatch_rest_request( 'GET', $this->status_route ) );
-		$this->assert_success_response( $this->dispatch_rest_request( 'POST', $this->route ) );
+		$this->assert_success_response( $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true ] ) );
 		$this->assertNull( get_post( $post_id ) );
 
 		$this->set_user_with_role( 'editor' );
-		$this->assertSame( 403, $this->dispatch_rest_request( 'POST', $this->route )->get_status() );
+		$this->assertSame( 403, $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true ] )->get_status() );
 
 		remove_filter( 'fakerpress.rest.access_capability', $custom );
 	}
@@ -325,7 +326,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$second = $this->flag_post();
 		$keep   = static::factory()->post->create();
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 1 ] );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 1 ] );
 		$this->assert_success_response( $response );
 
 		$batch = $response->get_data()['data'];
@@ -338,20 +339,20 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$remaining = array_filter(
 			[ $first, $second ],
 			static function ( $post_id ) {
-				return null !== get_post( $post_id );
+				return get_post( $post_id ) !== null;
 			}
 		);
 
 		$this->assertCount( 1, $remaining );
 
-		$response     = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 1 ] );
+		$response     = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 1 ] );
 		$second_batch = $response->get_data()['data'];
 
 		$this->assertSame( 1, $second_batch['deleted'] );
 		$this->assertNull( get_post( $first ) );
 		$this->assertNull( get_post( $second ) );
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 1 ] );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 1 ] );
 		$last     = $response->get_data()['data'];
 
 		$this->assertTrue( $last['done'] );
@@ -370,7 +371,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 
 		$user_id = $this->flag_user();
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 10 ] );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 10 ] );
 		$this->assert_success_response( $response );
 
 		$data = $response->get_data()['data'];
@@ -392,7 +393,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$category_b = $this->flag_term( 'category' );
 		$tag        = $this->flag_term( 'post_tag' );
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 2 ] );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 2 ] );
 		$this->assert_success_response( $response );
 
 		$this->assertSame( 2, $response->get_data()['data']['deleted'] );
@@ -405,7 +406,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertArrayNotHasKey( 'category', $flagged );
 		$this->assertContains( $tag, $flagged['post_tag'] );
 
-		$this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 2 ] );
+		$this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 2 ] );
 
 		$this->assertNull( get_term( $tag ) );
 		$this->assertEmpty( Term::fetch() );
@@ -419,7 +420,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_report_done_when_nothing_is_flagged(): void {
 		$this->set_admin_user();
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true ] );
 		$this->assert_success_response( $response );
 
 		$data = $response->get_data()['data'];
@@ -440,7 +441,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 
 		$comment_id = $this->flag_comment();
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 10 ] );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 10 ] );
 		$this->assert_success_response( $response );
 
 		$this->assertSame( 1, $response->get_data()['data']['deleted'] );
@@ -457,7 +458,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 
 		$attachment_id = $this->flag_attachment();
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 10 ] );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 10 ] );
 		$this->assert_success_response( $response );
 
 		$data = $response->get_data()['data'];
@@ -478,7 +479,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$post_id    = $this->flag_post();
 		$comment_id = static::factory()->comment->create( [ 'comment_post_ID' => $post_id ] );
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 10 ] );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 10 ] );
 		$this->assert_success_response( $response );
 
 		$data = $response->get_data()['data'];
@@ -513,6 +514,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$endpoint = new Erase_With_Small_Scan( make( Factory::class ) );
 
 		$request = new WP_REST_Request( 'POST', $this->route );
+		$request->set_param( 'force', true );
 		$request->set_param( 'batch_size', 1 );
 
 		$data = $endpoint->erase_batch( $request )->get_data()['data'];
@@ -567,7 +569,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$post_id = static::factory()->post->create();
 		update_post_meta( $post_id, Post::get_flag(), 1 );
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 10 ] );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 10 ] );
 		$this->assert_success_response( $response );
 
 		$data = $response->get_data()['data'];
@@ -603,7 +605,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		add_filter( 'pre_delete_post', $block, 10, 2 );
 
 		try {
-			$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 1 ] );
+			$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 1 ] );
 			$this->assert_success_response( $response );
 
 			$data = $response->get_data()['data'];
@@ -613,7 +615,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertFalse( $data['done'] );
 			$this->assertNull( get_post( $healthy ), 'The erase should walk past the blocked post.' );
 
-			$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 1 ] );
+			$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 1 ] );
 			$data     = $response->get_data()['data'];
 
 			$this->assertSame( 0, $data['deleted'] );
@@ -646,23 +648,155 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 
 		update_option( 'fakerpress.module_flag.terms', $flagged );
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 100 ] );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 100 ] );
 		$data     = $response->get_data()['data'];
 
 		$this->assertSame( 0, $data['deleted'] );
 		$this->assertFalse( $data['done'], 'Clearing stale IDs is progress, not the end of the run.' );
 		$this->assertNotNull( get_term( $term_id ) );
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 100 ] );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 100 ] );
 		$data     = $response->get_data()['data'];
 
 		$this->assertSame( 1, $data['deleted'] );
 		$this->assertNull( get_term( $term_id ) );
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true ] );
 		$data     = $response->get_data()['data'];
 
 		$this->assertTrue( $data['done'] );
+	}
+
+	/**
+	 * Erasing deletes permanently, so the request has to say so with `force`.
+	 *
+	 * @test
+	 */
+	public function it_should_require_force(): void {
+		$this->set_admin_user();
+		$post_id = $this->flag_post();
+
+		$this->assertSame( 400, $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 10 ] )->get_status() );
+
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => false ] );
+
+		$this->assert_error_response( $response, 'rest_erase_requires_force', 400 );
+		$this->assertNotNull( get_post( $post_id ) );
+	}
+
+	/**
+	 * A batch that erases some items and keeps others hands back a cursor past the kept ones.
+	 *
+	 * @test
+	 */
+	public function it_should_step_past_kept_items_in_a_mixed_batch(): void {
+		$this->set_admin_user();
+
+		$first  = $this->flag_post( '2024-01-01 00:00:00' );
+		$second = $this->flag_post( '2024-01-02 00:00:00' );
+		$kept   = $this->flag_post( '2024-01-03 00:00:00' );
+		static::factory()->comment->create( [ 'comment_post_ID' => $kept ] );
+
+		$data = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 2 ] )->get_data()['data'];
+
+		$this->assertSame( 1, $data['deleted'] );
+		$this->assertSame( [ $kept ], $data['batch'][0]['kept_ids'] );
+		$this->assertSame(
+			[
+				'module' => 'posts',
+				'offset' => 1,
+			],
+			$data['next']
+		);
+		$this->assertNull( get_post( $second ) );
+
+		$data = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'force'       => true,
+				'batch_size'  => 2,
+				'next_module' => 'posts',
+				'next_offset' => 1,
+			]
+		)->get_data()['data'];
+
+		$this->assertSame( 1, $data['deleted'] );
+		$this->assertSame( [], $data['batch'][0]['kept_ids'], 'The kept post is not walked again.' );
+		$this->assertNull( get_post( $first ) );
+	}
+
+	/**
+	 * After a later module erases items, the next request starts there, not back at the first module.
+	 *
+	 * @test
+	 */
+	public function it_should_not_walk_an_earlier_module_again_after_erasing(): void {
+		$this->set_admin_user();
+
+		$comment = static::factory()->comment->create(
+			[
+				'comment_post_ID'      => static::factory()->post->create(),
+				'comment_author_email' => 'reader@company.test',
+			]
+		);
+		update_comment_meta( $comment, Comment::get_flag(), 1 );
+		$this->flag_post();
+		$this->flag_post();
+
+		$data = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 1 ] )->get_data()['data'];
+
+		$this->assertSame( [ 'comments', 'posts' ], array_column( $data['batch'], 'type' ) );
+		$this->assertSame(
+			[
+				'module' => 'posts',
+				'offset' => 0,
+			],
+			$data['next']
+		);
+
+		$data = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'force'       => true,
+				'batch_size'  => 1,
+				'next_module' => 'posts',
+				'next_offset' => 0,
+			]
+		)->get_data()['data'];
+
+		$this->assertSame( [ 'posts' ], array_column( $data['batch'], 'type' ) );
+		$this->assertSame( 1, $data['deleted'] );
+	}
+
+	/**
+	 * A batch size that does not divide the scan limit still walks no more than the limit.
+	 *
+	 * @test
+	 */
+	public function it_should_walk_no_more_than_the_scan_limit(): void {
+		$this->set_admin_user();
+
+		for ( $i = 0; $i < 4; $i++ ) {
+			$post_id = $this->flag_post();
+			static::factory()->comment->create( [ 'comment_post_ID' => $post_id ] );
+		}
+
+		$request = new WP_REST_Request( 'POST', $this->route );
+		$request->set_param( 'force', true );
+		$request->set_param( 'batch_size', 2 );
+
+		$data = ( new Erase_With_Odd_Scan( make( Factory::class ) ) )->erase_batch( $request )->get_data()['data'];
+
+		$this->assertCount( 3, $data['batch'][0]['kept_ids'] );
+		$this->assertSame(
+			[
+				'module' => 'posts',
+				'offset' => 3,
+			],
+			$data['next']
+		);
 	}
 
 	/**
@@ -673,7 +807,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_reject_a_batch_size_below_one(): void {
 		$this->set_admin_user();
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'batch_size' => 0 ] );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true, 'batch_size' => 0 ] );
 
 		$this->assert_error_response( $response, 'rest_invalid_param', 400 );
 	}
@@ -712,7 +846,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_reject_users_without_manage_options(): void {
 		$this->set_user_with_role( 'author' );
 
-		$response = $this->dispatch_rest_request( 'POST', $this->route );
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'force' => true ] );
 
 		$this->assert_error_response( $response, 'rest_forbidden', 403 );
 	}
@@ -732,4 +866,20 @@ class Erase_With_Small_Scan extends Erase {
 	 * @var int
 	 */
 	protected const SCAN_ITEM_LIMIT = 2;
+}
+
+/**
+ * Erase endpoint with a scan limit the test batch size does not divide.
+ *
+ * @since 0.12.1
+ */
+class Erase_With_Odd_Scan extends Erase {
+	/**
+	 * Items one module may walk when nothing can be erased.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @var int
+	 */
+	protected const SCAN_ITEM_LIMIT = 3;
 }
