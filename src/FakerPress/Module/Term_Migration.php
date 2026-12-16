@@ -131,7 +131,11 @@ class Term_Migration extends Service_Provider {
 		}
 
 		$existing = $this->get_existing_terms( array_column( $chunk, 1 ) );
-		$flag     = Term::get_flag();
+		if ( $existing === null ) {
+			return 0; // The lookup failed: keep the cursor, the next run tries the same chunk.
+		}
+
+		$flag = Term::get_flag();
 
 		foreach ( $chunk as [ $taxonomy, $term_id ] ) {
 			// Only a term that is still in the taxonomy it was listed under, registered or not, gets the flag.
@@ -198,9 +202,9 @@ class Term_Migration extends Service_Provider {
 	 *
 	 * @param int[] $term_ids Term IDs.
 	 *
-	 * @return array<int, array<string, true>> Taxonomy names keyed by term ID.
+	 * @return array<int, array<string, true>>|null Taxonomy names keyed by term ID, null when the query failed.
 	 */
-	protected function get_existing_terms( array $term_ids ): array {
+	protected function get_existing_terms( array $term_ids ): ?array {
 		global $wpdb;
 
 		$term_ids = array_values( array_unique( array_map( 'intval', $term_ids ) ) );
@@ -213,8 +217,12 @@ class Term_Migration extends Service_Provider {
 			$wpdb->prepare( "SELECT term_id, taxonomy FROM {$wpdb->term_taxonomy} WHERE term_id IN ($placeholders)", $term_ids ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The interpolated part is only %d placeholders, one per ID.
 		);
 
+		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) {
+			return null;
+		}
+
 		$existing = [];
-		foreach ( (array) $rows as $row ) {
+		foreach ( $rows as $row ) {
 			$existing[ (int) $row->term_id ][ $row->taxonomy ] = true;
 		}
 

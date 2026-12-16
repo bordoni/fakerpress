@@ -312,6 +312,40 @@ class TermMigrationTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * When the lookup of a chunk's terms fails, the run saves no progress and the next one copies the same terms.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_retry_a_chunk_when_the_term_lookup_fails(): void {
+		global $wpdb;
+
+		$term_id = $this->create_flagged_term( 'category' );
+		delete_term_meta( $term_id, Term::get_flag() );
+		$this->store_legacy_terms( [ 'category' => [ $term_id ] ] );
+
+		$break_lookup = static function ( string $query ) use ( $wpdb ): string {
+			return strpos( $query, "FROM {$wpdb->term_taxonomy} WHERE term_id IN" ) !== false ? 'SELECT * FROM fakerpress_no_such_table' : $query;
+		};
+		add_filter( 'query', $break_lookup );
+		$suppressed = $wpdb->suppress_errors( true );
+
+		$migration = make( Term_Migration::class );
+		$processed = $migration->run_step( 10 );
+
+		$wpdb->suppress_errors( $suppressed );
+		remove_filter( 'query', $break_lookup );
+
+		$this->assertSame( 0, $processed );
+		$this->assertFalse( $migration->is_done() );
+		$this->assertFalse( get_option( Term_Migration::STATE_OPTION ) );
+
+		$this->assertSame( 1, $migration->run_step( 10 ) );
+		$this->assertSame( '1', get_term_meta( $term_id, Term::get_flag(), true ) );
+	}
+
+	/**
 	 * Entries of the legacy list that are not positive whole numbers never point at another term.
 	 *
 	 * @since 0.12.1

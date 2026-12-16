@@ -306,6 +306,34 @@ class GeneratedProofTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Once the old list is gone, the flag the migration copied still needs a name made of Faker's words.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_tell_migrated_terms_apart_once_the_list_is_gone(): void {
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$generated = static::factory()->category->create( [ 'name' => 'Voluptatem quia' ] );
+		$person    = static::factory()->category->create( [ 'name' => 'Pricing' ] );
+		update_option( Term::get_legacy_option_name(), [ 'category' => [ $generated, $person ] ] );
+
+		make( Term_Migration::class )->run_step( 10 );
+		delete_option( Term::get_legacy_option_name() );
+
+		$this->assertSame( '1', get_term_meta( $generated, Term::get_flag(), true ) );
+		$this->assertSame( '1', get_term_meta( $person, Term::get_flag(), true ) );
+		$this->assertSame( '', get_term_meta( $generated, Term::META_KEY_MODULE, true ) );
+
+		$counts = make( Settings_View::class )->erase();
+
+		$this->assertEquals( new Erase_Count( 1, 0, 0, 1 ), $counts['terms'] );
+		$this->assertNull( get_term( $generated ) );
+		$this->assertInstanceOf( \WP_Term::class, get_term( $person ) );
+	}
+
+	/**
 	 * Generator meta rules cannot write the marks FakerPress keeps on what it generated.
 	 *
 	 * @test
