@@ -57,6 +57,8 @@ class TermMigrationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Copy legacy term IDs into term meta, in chunks, and finish when the list runs out.
 	 *
+	 * @since 0.12.1
+	 *
 	 * @test
 	 */
 	public function it_should_copy_legacy_terms_in_chunks(): void {
@@ -122,6 +124,8 @@ class TermMigrationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A later admin request must continue where the last run stopped.
 	 *
+	 * @since 0.12.1
+	 *
 	 * @test
 	 */
 	public function it_should_continue_where_it_left_off(): void {
@@ -151,6 +155,8 @@ class TermMigrationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Users who cannot manage the site must not trigger the migration.
 	 *
+	 * @since 0.12.1
+	 *
 	 * @test
 	 */
 	public function it_should_not_run_for_users_without_the_capability(): void {
@@ -170,6 +176,8 @@ class TermMigrationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Terms deleted before the migration must be skipped without stopping it.
 	 *
+	 * @since 0.12.1
+	 *
 	 * @test
 	 */
 	public function it_should_skip_terms_that_no_longer_exist(): void {
@@ -188,11 +196,11 @@ class TermMigrationTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * The legacy option is kept for one release but stops autoloading once the migration is done.
 	 *
+	 * @since 0.12.1
+	 *
 	 * @test
 	 */
 	public function it_should_turn_off_autoload_for_the_legacy_option(): void {
-		global $wpdb;
-
 		$term_id = $this->create_flagged_term( 'category' );
 		delete_term_meta( $term_id, Term::get_flag() );
 
@@ -204,14 +212,53 @@ class TermMigrationTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertTrue( $migration->is_done() );
 		$this->assertSame( $legacy, get_option( Term::get_legacy_option_name() ) );
+		$this->assertArrayNotHasKey( Term::get_legacy_option_name(), wp_load_alloptions( true ) );
+	}
 
-		$autoload = $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT autoload FROM {$wpdb->options} WHERE option_name = %s",
-				Term::get_legacy_option_name()
-			)
-		);
+	/**
+	 * When the legacy option still autoloads after the change, the migration stays pending and tries again.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_stay_pending_until_the_legacy_option_stops_autoloading(): void {
+		$this->store_legacy_terms( [ 'category' => [ $this->create_flagged_term( 'category' ) ] ] );
 
-		$this->assertSame( 'off', $autoload );
+		$still_autoloaded = static function () {
+			return [ Term::get_legacy_option_name() => 'a:0:{}' ];
+		};
+		add_filter( 'pre_wp_load_alloptions', $still_autoloaded );
+
+		$migration = make( Term_Migration::class );
+		$migration->run_step( 10 );
+
+		remove_filter( 'pre_wp_load_alloptions', $still_autoloaded );
+
+		$this->assertFalse( $migration->is_done() );
+
+		$migration->run_step( 10 );
+
+		$this->assertTrue( $migration->is_done() );
+	}
+
+	/**
+	 * Entries of the legacy list that are not positive whole numbers never point at another term.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_ignore_malformed_legacy_entries(): void {
+		$term_id = static::factory()->category->create( [ 'name' => 'Voluptatem quia' ] );
+
+		$this->store_legacy_terms( [ 'category' => [ - $term_id, (string) - $term_id, 'abc', 0 ] ] );
+
+		$this->assertSame( [], Term::get_legacy_list() );
+		$this->assertSame( [], Term::fetch() );
+
+		make( Term_Migration::class )->run_step( 10 );
+
+		$this->assertEmpty( get_term_meta( $term_id, Term::get_flag(), true ) );
 	}
 }

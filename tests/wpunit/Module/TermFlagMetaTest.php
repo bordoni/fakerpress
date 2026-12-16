@@ -46,6 +46,8 @@ class TermFlagMetaTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Generation must store the flag in term meta and leave the legacy option untouched.
 	 *
+	 * @since 0.12.1
+	 *
 	 * @test
 	 */
 	public function it_should_store_the_flag_in_term_meta(): void {
@@ -63,6 +65,8 @@ class TermFlagMetaTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * fetch() must find flagged terms through the meta and group them by taxonomy.
 	 *
+	 * @since 0.12.1
+	 *
 	 * @test
 	 */
 	public function it_should_fetch_terms_grouped_by_taxonomy(): void {
@@ -75,5 +79,22 @@ class TermFlagMetaTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertArrayHasKey( 'post_tag', $flagged );
 		$this->assertContains( $category_id, $flagged['category'] );
 		$this->assertContains( $tag_id, $flagged['post_tag'] );
+	}
+
+	/**
+	 * fetch() limits both the flagged and the legacy listed terms to the taxonomies it is given.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_fetch_only_the_given_taxonomies(): void {
+		$category_id = $this->create_flagged_term( 'category' );
+		$tag_id      = $this->create_flagged_term( 'post_tag' );
+		$legacy_id   = static::factory()->tag->create();
+		update_option( Term::get_legacy_option_name(), [ 'post_tag' => [ $legacy_id ] ] );
+
+		$this->assertSame( [ 'category' => [ $category_id ] ], Term::fetch( [ 'taxonomy' => 'category' ] ) );
+		$this->assertSame( [ 'post_tag' => [ $tag_id, $legacy_id ] ], Term::fetch( [ 'taxonomy' => [ 'post_tag' ] ] ) );
 	}
 }

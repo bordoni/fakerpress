@@ -95,6 +95,8 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 	 * Terms created before the upgrade only exist in the legacy option; fetch() and delete() must
 	 * still find and remove them.
 	 *
+	 * @since 0.12.1
+	 *
 	 * @test
 	 */
 	public function it_should_delete_terms_tracked_only_in_the_legacy_option(): void {
@@ -138,9 +140,12 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertNull( get_term( $deleted_id ) );
 		$this->assertSame(
-			[ 'category' => [ $default_id ] ],
+			[
+				'category'      => [ $default_id ],
+				'fp_plugin_tax' => [ $plugin_id ],
+			],
 			Term::fetch(),
-			'Only the terms that still exist stay flagged; the unregistered taxonomy waits until it is back.'
+			'Only the terms that still exist stay listed.'
 		);
 
 		update_option( 'default_category', $original );

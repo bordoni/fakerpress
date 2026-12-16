@@ -188,10 +188,7 @@ class Term_Migration extends Service_Provider {
 		$pairs = [];
 		foreach ( Term::get_legacy_list() as $taxonomy => $term_ids ) {
 			foreach ( $term_ids as $term_id ) {
-				$term_id = absint( $term_id );
-				if ( $term_id > 0 ) {
-					$pairs[] = [ (string) $taxonomy, $term_id ];
-				}
+				$pairs[] = [ (string) $taxonomy, $term_id ];
 			}
 		}
 

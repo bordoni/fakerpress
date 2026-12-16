@@ -71,72 +71,70 @@ class Term extends Abstract_Module {
 	/**
 	 * Returns the term IDs older versions listed in the legacy option, grouped by taxonomy.
 	 *
+	 * Only positive whole numbers are kept, so a malformed entry never points at another term.
+	 *
 	 * @since 0.12.1
 	 *
-	 * @return array<string, array<int, int|string>> Term IDs grouped by taxonomy, empty when there is no list.
+	 * @return array<string, int[]> Term IDs grouped by taxonomy, empty when there is no list.
 	 */
 	public static function get_legacy_list(): array {
 		$listed = get_option( static::get_legacy_option_name(), [] );
+		if ( ! is_array( $listed ) ) {
+			return [];
+		}
 
-		return is_array( $listed ) ? array_filter( $listed, 'is_array' ) : [];
+		$valid = [];
+		foreach ( $listed as $taxonomy => $term_ids ) {
+			foreach ( (array) $term_ids as $term_id ) {
+				if ( ( is_int( $term_id ) || ( is_string( $term_id ) && ctype_digit( $term_id ) ) ) && (int) $term_id > 0 ) {
+					$valid[ (string) $taxonomy ][] = (int) $term_id;
+				}
+			}
+		}
+
+		return array_map( static fn( array $ids ): array => array_values( array_unique( $ids ) ), $valid );
 	}
 
 	/**
 	 * Fetches the terms created by FakerPress.
 	 *
-	 * Terms are found through the flag term meta. While the legacy option that older versions
-	 * filled with generated term IDs still exists, its entries are merged in so terms created
-	 * before the upgrade stay erasable.
+	 * Terms are found through the flag term meta, in registered taxonomies or not, so terms of a taxonomy whose
+	 * plugin is off are still listed and `delete()` reports them as failed. While the legacy option that older
+	 * versions filled with generated term IDs still exists, its entries are merged in so terms created before
+	 * the upgrade stay erasable.
 	 *
-	 * @param array $args Overwrite the default arguments used to query the terms.
+	 * @since 0.12.1 Finds terms by their flag term meta, and only reads the `taxonomy` argument.
 	 *
-	 * @return array Term IDs grouped by taxonomy.
+	 * @param array $args Only `taxonomy` is read: a taxonomy name or a list of them to limit the result to.
+	 *
+	 * @return array<string, int[]> Term IDs grouped by taxonomy.
 	 */
 	public static function fetch( array $args = [] ): array {
-		$defaults = [
-			'taxonomy'   => array_values( get_taxonomies() ),
-			'hide_empty' => false,
-			'fields'     => 'all',
-			'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Lists every term FakerPress generated, found by its flag meta (bulk delete).
-				[
-					'key'   => static::get_flag(),
-					'value' => true,
-					'type'  => 'BINARY',
-				],
-			],
-		];
+		global $wpdb;
 
-		$query_args           = wp_parse_args( $args, $defaults );
-		$query_args['fields'] = 'all'; // The IDs are grouped by taxonomy below, which needs the term objects.
-		$terms                = get_terms( $query_args );
+		$taxonomies = isset( $args['taxonomy'] ) ? array_map( 'strval', (array) $args['taxonomy'] ) : null;
 
-		$flagged = [];
-		$seen    = [];
-		if ( ! is_wp_error( $terms ) ) {
-			foreach ( $terms as $term ) {
-				$taxonomy = $term->taxonomy;
-				$term_id  = (int) $term->term_id;
+		// get_terms() skips taxonomies that are not registered, so the flag is read from the tables.
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Lists every flagged term for a bulk delete, unregistered taxonomies included.
+			$wpdb->prepare(
+				"SELECT tt.term_id, tt.taxonomy FROM {$wpdb->termmeta} tm INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_id = tm.term_id WHERE tm.meta_key = %s AND tm.meta_value = '1' ORDER BY tt.term_id",
+				static::get_flag()
+			)
+		);
 
-				$flagged[ $taxonomy ][]        = $term_id;
-				$seen[ $taxonomy ][ $term_id ] = true;
-			}
+		$sources = [];
+		foreach ( (array) $rows as $row ) {
+			$sources[ $row->taxonomy ][] = (int) $row->term_id;
 		}
 
-		// Listed terms of a taxonomy that is no longer registered are kept, so delete() reports them as failed.
-		$taxonomies = isset( $args['taxonomy'] ) ? (array) $args['taxonomy'] : null;
-
 		foreach ( static::get_legacy_list() as $taxonomy => $term_ids ) {
-			if ( $taxonomies !== null && ! in_array( $taxonomy, $taxonomies, true ) ) {
-				continue;
-			}
+			$sources[ $taxonomy ] = array_merge( $sources[ $taxonomy ] ?? [], $term_ids );
+		}
 
-			foreach ( $term_ids as $term_id ) {
-				$term_id = absint( $term_id );
-
-				if ( $term_id > 0 && ! isset( $seen[ $taxonomy ][ $term_id ] ) ) {
-					$flagged[ $taxonomy ][]        = $term_id;
-					$seen[ $taxonomy ][ $term_id ] = true;
-				}
+		$flagged = [];
+		foreach ( $sources as $taxonomy => $term_ids ) {
+			if ( $taxonomies === null || in_array( (string) $taxonomy, $taxonomies, true ) ) {
+				$flagged[ $taxonomy ] = array_values( array_unique( $term_ids ) );
 			}
 		}
 
