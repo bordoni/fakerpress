@@ -94,8 +94,9 @@ export function useEraseData(): UseEraseDataReturn {
 			} );
 
 			const total = status.data?.total ?? 0;
-			const keptIds = new Set< number >();
-			const unconfirmedIds = new Set< number >();
+			// Keyed by type and ID: a post and a user can share an ID.
+			const keptIds = new Set< string >();
+			const unconfirmedIds = new Set< string >();
 			let deleted = 0;
 			let next: EraseCursor | null = null;
 
@@ -152,10 +153,10 @@ export function useEraseData(): UseEraseDataReturn {
 				// instead of adding the per-request numbers up.
 				( result.batch ?? [] ).forEach( ( line ) => {
 					( line.kept_ids ?? [] ).forEach( ( id ) =>
-						keptIds.add( id )
+						keptIds.add( `${ line.type }:${ id }` )
 					);
 					( line.unconfirmed_ids ?? [] ).forEach( ( id ) =>
-						unconfirmedIds.add( id )
+						unconfirmedIds.add( `${ line.type }:${ id }` )
 					);
 				} );
 

@@ -259,6 +259,46 @@ describe( 'SettingsPage', () => {
 		).toBeInTheDocument();
 	} );
 
+	it( 'counts kept items of different types that share an ID once each', async () => {
+		const line = ( type: string ) => ( {
+			type,
+			deleted: 0,
+			kept: 0,
+			unconfirmed: 1,
+			kept_ids: [],
+			unconfirmed_ids: [ 7 ],
+			failed: 0,
+		} );
+
+		apiFetchMock
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 1, users: 1 }, total: 2 },
+			} )
+			.mockResolvedValueOnce( {
+				data: {
+					done: true,
+					next: null,
+					batch: [ line( 'posts' ), line( 'users' ) ],
+					deleted: 0,
+					kept: 0,
+					unconfirmed: 2,
+					failed: 0,
+				},
+			} )
+			.mockResolvedValueOnce( {
+				data: { counts: { posts: 1, users: 1 }, total: 2 },
+			} );
+
+		render( <SettingsPage /> );
+		await openConfirmDialog();
+
+		expect(
+			await screen.findByText(
+				'2 items kept because FakerPress may not have generated them.'
+			)
+		).toBeInTheDocument();
+	} );
+
 	it( 'resumes from the cursor when a request runs out of its scan budget', async () => {
 		apiFetchMock
 			.mockResolvedValueOnce( {

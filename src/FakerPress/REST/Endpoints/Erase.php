@@ -4,7 +4,7 @@
  *
  * Deletes the content FakerPress generated, in batches, so large sites do not time out.
  *
- * @since TBD
+ * @since 0.12.1
  * @package FakerPress
  */
 
@@ -15,18 +15,24 @@ use FakerPress\Module\Abstract_Module;
 use FakerPress\Module\Comment;
 use FakerPress\Module\Factory;
 use FakerPress\Module\Post;
+use FakerPress\Module\Term;
+use FakerPress\Module\User;
 use FakerPress\REST\Abstract_Endpoint;
+use WP_Comment;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
+use WP_Term;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Class Erase
  *
  * Endpoint for counting and erasing flagged content.
  *
- * @since TBD
+ * @since 0.12.1
  */
 class Erase extends Abstract_Endpoint {
 
@@ -37,7 +43,7 @@ class Erase extends Abstract_Endpoint {
 	 * with their post. Attachments are their own type: `Post::fetch()` no longer returns
 	 * them, so leaving them out here would skip every generated image.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @var string[]
 	 */
@@ -46,7 +52,7 @@ class Erase extends Abstract_Endpoint {
 	/**
 	 * Fallback batch size when the request does not carry a usable one.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @var int
 	 */
@@ -60,7 +66,7 @@ class Erase extends Abstract_Endpoint {
 	 *
 	 * Protected so tests can lower it and exercise the resume cursor.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @var int
 	 */
@@ -69,7 +75,7 @@ class Erase extends Abstract_Endpoint {
 	/**
 	 * Module registry.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @var Factory
 	 */
@@ -78,7 +84,7 @@ class Erase extends Abstract_Endpoint {
 	/**
 	 * Constructor.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @param Factory $modules Module registry.
 	 */
@@ -89,7 +95,7 @@ class Erase extends Abstract_Endpoint {
 	/**
 	 * The base route for this endpoint.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @var string
 	 */
@@ -98,7 +104,7 @@ class Erase extends Abstract_Endpoint {
 	/**
 	 * The permission required to access this endpoint.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @var string
 	 */
@@ -107,7 +113,7 @@ class Erase extends Abstract_Endpoint {
 	/**
 	 * Get the routes configuration for this endpoint.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @return array
 	 */
@@ -134,7 +140,7 @@ class Erase extends Abstract_Endpoint {
 	/**
 	 * Count the items FakerPress generated for every module.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
@@ -175,7 +181,7 @@ class Erase extends Abstract_Endpoint {
 	 * response then carries a `next` cursor and the caller resumes from that module and
 	 * offset instead of stopping with deletable items still in place.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
@@ -319,7 +325,7 @@ class Erase extends Abstract_Endpoint {
 	/**
 	 * Count the items the given module holds.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @param string $slug Module slug.
 	 *
@@ -332,7 +338,7 @@ class Erase extends Abstract_Endpoint {
 			return 0;
 		}
 
-		return $this->count_batch( $slug, $module::fetch() );
+		return $module::count();
 	}
 
 	/**
@@ -340,7 +346,7 @@ class Erase extends Abstract_Endpoint {
 	 *
 	 * Terms are the only module that groups its IDs by taxonomy.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @param string $slug  Module slug.
 	 * @param array  $items Items returned by `fetch()`.
@@ -366,7 +372,7 @@ class Erase extends Abstract_Endpoint {
 	/**
 	 * Fetch the first items of a module, up to the batch size, skipping a number of them.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @param string          $slug       Module slug.
 	 * @param Abstract_Module $module     Module instance.
@@ -418,7 +424,7 @@ class Erase extends Abstract_Endpoint {
 	/**
 	 * Slice the flagged terms, grouped by taxonomy, down to the batch size.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @param Abstract_Module $module     Term module instance.
 	 * @param int             $batch_size Maximum number of terms.
@@ -453,14 +459,14 @@ class Erase extends Abstract_Endpoint {
 	 * Count how many deletions succeeded, were kept, or could not be erased.
 	 *
 	 * The modules return their results keyed by ID, some flat and some grouped by taxonomy.
-	 * Posts and attachments return false both for the ones kept because of comments
-	 * FakerPress did not create and for the ones that may not be generated at all, so the
-	 * item is checked to tell them apart. Anything else that returns false failed.
+	 * Anything they did not delete is checked: items FakerPress cannot confirm it generated
+	 * (and the account running the erase) are unconfirmed, posts and attachments with comments
+	 * FakerPress did not create are kept, and the rest failed.
 	 *
 	 * The IDs of the items that were kept are returned too: a resumed run sees the same
 	 * kept items again, so the page can count each one once instead of by request.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @param string $slug    Module slug.
 	 * @param array  $results Results from `delete()`.
@@ -477,24 +483,23 @@ class Erase extends Abstract_Endpoint {
 		$kept_ids        = [];
 		$unconfirmed_ids = [];
 		$is_post         = in_array( $slug, [ 'posts', 'attachments' ], true );
+		$listed_terms    = null;
 
 		array_walk_recursive(
 			$results,
-			static function ( $value, $id ) use ( &$count, &$kept_ids, &$unconfirmed_ids, $is_post ) {
+			function ( $value, $id ) use ( &$count, &$kept_ids, &$unconfirmed_ids, &$listed_terms, $is_post, $slug ) {
 				if ( $value && ! ( $value instanceof WP_Error ) ) {
 					++$count['deleted'];
 					return;
 				}
 
-				$post = $is_post ? get_post( (int) $id ) : null;
-
-				if ( $post && ! Post::is_generated( $post ) ) {
+				if ( $this->is_unconfirmed( $slug, (int) $id, $listed_terms ) ) {
 					++$count['unconfirmed'];
 					$unconfirmed_ids[] = (int) $id;
 					return;
 				}
 
-				if ( $post && Comment::has_unflagged( $post->ID ) ) {
+				if ( $is_post && Comment::has_unflagged( (int) $id ) ) {
 					++$count['kept'];
 					$kept_ids[] = (int) $id;
 					return;
@@ -512,9 +517,52 @@ class Erase extends Abstract_Endpoint {
 	}
 
 	/**
+	 * Whether an item erase kept still exists and is one FakerPress cannot confirm it generated.
+	 *
+	 * The account running the erase is never erased, so it counts as one too.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param string     $slug         Slug of the module the item belongs to.
+	 * @param int        $id           Item ID.
+	 * @param array|null $listed_terms The listed terms, read once per batch on the first term that needs them.
+	 *
+	 * @return bool
+	 */
+	private function is_unconfirmed( string $slug, int $id, ?array &$listed_terms ): bool {
+		switch ( $slug ) {
+			case 'users':
+				$user = get_userdata( $id );
+
+				return $user && ( $id === get_current_user_id() || ! User::is_generated( $user ) );
+			case 'comments':
+				$comment = get_comment( $id );
+
+				return $comment instanceof WP_Comment && ! Comment::is_generated( $comment );
+			case 'terms':
+				$term = get_term( $id );
+
+				if ( ! $term instanceof WP_Term ) {
+					return false;
+				}
+
+				$listed_terms ??= Term::fetch();
+
+				return ! Term::is_generated( $term, $listed_terms );
+			case 'posts':
+			case 'attachments':
+				$post = get_post( $id );
+
+				return $post && ! Post::is_generated( $post );
+		}
+
+		return false;
+	}
+
+	/**
 	 * Get endpoint arguments for validation.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @return array
 	 */
@@ -552,7 +600,7 @@ class Erase extends Abstract_Endpoint {
 	 * The request schema for that route is inherited: the base class builds it from the
 	 * endpoint args, so `batch_size`, `next_module` and `next_offset` are documented.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @return array
 	 */
@@ -620,7 +668,7 @@ class Erase extends Abstract_Endpoint {
 									],
 									'unconfirmed_ids' => [
 										'type'        => 'array',
-										'description' => 'IDs of the items kept because FakerPress may not have generated them.',
+										'description' => 'IDs of the items kept because FakerPress may not have generated them, or because they are the account running the erase. IDs are unique within one type only.',
 										'items'       => [
 											'type' => 'integer',
 										],
@@ -665,7 +713,7 @@ class Erase extends Abstract_Endpoint {
 	 * The base class uses one response schema for every route, but GET `/erase/status`
 	 * answers counts instead of a batch.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @param array $config Route configuration.
 	 *
@@ -684,7 +732,7 @@ class Erase extends Abstract_Endpoint {
 	/**
 	 * Get the schema for the counts response, used by the GET status route.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @return array
 	 */

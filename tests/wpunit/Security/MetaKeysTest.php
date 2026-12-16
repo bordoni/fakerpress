@@ -9,11 +9,11 @@
 
 namespace FakerPress\Tests\Security;
 
-use FakerPress\Admin\View\Settings_View;
 use FakerPress\Exceptions\Meta_Value_Refused;
 use FakerPress\Module\Attachment;
 use FakerPress\Module\Meta;
 use FakerPress\Module\Post;
+use FakerPress\Tests\Traits\Erases_Over_REST;
 use FakerPress\Tests\Traits\Mocks_Image_Requests;
 use FakerPress\Tests\Traits\REST_Test_Case;
 
@@ -33,6 +33,7 @@ use function FakerPress\normalize_meta_key;
 class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 	use REST_Test_Case;
 	use Mocks_Image_Requests;
+	use Erases_Over_REST;
 
 	/**
 	 * A file outside the uploads folder that must survive every test.
@@ -358,7 +359,7 @@ class MetaKeysTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( 'kept', get_post_meta( $erased, 'fp_plain', true ) );
 
 		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
-		make( Settings_View::class )->erase();
+		$this->erase_all();
 
 		$this->assertNull( get_post( $erased ) );
 		$this->assertFileExists( $this->outside_file );

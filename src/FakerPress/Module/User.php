@@ -63,6 +63,21 @@ class User extends Abstract_Module {
 	 * @return int[] User IDs.
 	 */
 	public static function fetch( array $args = [] ): array {
+		$query_users = new \WP_User_Query( static::fetch_args( $args ) );
+
+		return array_map( 'absint', $query_users->results );
+	}
+
+	/**
+	 * Builds the WP_User_Query arguments `fetch()` and `count()` use.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param array $args WP_User_Query arguments that override the defaults.
+	 *
+	 * @return array
+	 */
+	protected static function fetch_args( array $args = [] ): array {
 		$defaults = [
 			'fields'     => 'ID',
 			'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Lists every item FakerPress generated, found by its flag meta (bulk delete, reuse of generated images).
@@ -73,11 +88,28 @@ class User extends Abstract_Module {
 				],
 			],
 		];
-		$args     = wp_parse_args( $args, $defaults );
 
-		$query_users = new \WP_User_Query( $args );
+		return wp_parse_args( $args, $defaults );
+	}
 
-		return array_map( 'absint', $query_users->results );
+	/**
+	 * Counts the users `fetch()` lists, without loading their IDs.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return int
+	 */
+	public static function count(): int {
+		$query = new \WP_User_Query(
+			static::fetch_args(
+				[
+					'number'      => 1,
+					'count_total' => true,
+				]
+			)
+		);
+
+		return (int) $query->get_total();
 	}
 
 	/**
@@ -142,10 +174,10 @@ class User extends Abstract_Module {
 			return false;
 		}
 
-		// wp_delete_user() does not check capabilities itself. On Multisite that matters:
-		// a site admin has manage_options but must not delete network users. No current
-		// user means WP-CLI or cron, where the caller is trusted with the site itself.
-		if ( is_user_logged_in() && ! current_user_can( 'delete_user', $user->ID ) ) {
+		// wp_delete_user() does not check capabilities itself. On Multisite it only removes the
+		// user from this site, which site admins may do (`remove_user`); deleting the account is
+		// for super admins. No current user means WP-CLI or cron, trusted with the site itself.
+		if ( is_user_logged_in() && ! current_user_can( is_multisite() ? 'remove_user' : 'delete_user', $user->ID ) ) {
 			return false;
 		}
 

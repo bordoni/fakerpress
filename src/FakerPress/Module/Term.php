@@ -68,6 +68,17 @@ class Term extends Abstract_Module {
 	}
 
 	/**
+	 * Counts the terms `fetch()` lists, without loading their IDs.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return int
+	 */
+	public static function count(): int {
+		return array_sum( array_map( 'count', array_filter( (array) static::fetch(), 'is_array' ) ) );
+	}
+
+	/**
 	 * Whether FakerPress generated a term, which being on the list alone does not prove.
 	 *
 	 * @since 0.12.0
