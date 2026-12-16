@@ -11,6 +11,7 @@ namespace FakerPress\Tests;
 
 use FakerPress\Module\Abstract_Module;
 use FakerPress\Module\Term;
+use FakerPress\Run_Index;
 
 /**
  * Tests the uninstall cleanup.
@@ -73,6 +74,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		update_option( 'fakerpress-plugin-options', [ '500px' => [ 'key' => 'secret' ] ] );
 		update_option( 'fakerpress_generate_capability', 'manage_options' );
 		update_option( 'fakerpress.module_flag.term', [ 'category' => [ 12 ] ] );
+		update_option( Run_Index::OPTION, [ 'run' => [] ], false );
 		update_option( '_fp_activation_error_0.10.3', 'php_invalid' );
 		update_option( '_fp_activation_error_generic', 'php_invalid' );
 		update_option( 'fakerpress_addon_settings', 'keep' );
@@ -84,6 +86,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertFalse( get_option( 'fakerpress-plugin-options' ) );
 		$this->assertFalse( get_option( 'fakerpress_generate_capability' ) );
 		$this->assertFalse( get_option( 'fakerpress.module_flag.term' ) );
+		$this->assertFalse( get_option( Run_Index::OPTION ) );
 		$this->assertFalse( get_option( '_fp_activation_error_0.10.3' ) );
 		$this->assertFalse( get_option( '_fp_activation_error_generic' ) );
 		$this->assertSame( 'keep', get_option( 'fakerpress_addon_settings' ), 'An option an add-on keeps under a similar name survives.' );
@@ -117,6 +120,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 	public function it_should_keep_what_erase_needs_after_a_reinstall(): void {
 		$post_id = self::factory()->post->create();
 		add_post_meta( $post_id, 'fakerpress_flag', 1 );
+		add_post_meta( $post_id, Abstract_Module::RUN_ID_META_KEY, 'run' );
 
 		$term_id = $this->generated_term( 'Dolorum quia nulla' );
 
@@ -124,6 +128,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertInstanceOf( \WP_Post::class, get_post( $post_id ) );
 		$this->assertSame( '1', get_post_meta( $post_id, 'fakerpress_flag', true ) );
+		$this->assertSame( 'run', get_post_meta( $post_id, Abstract_Module::RUN_ID_META_KEY, true ) );
 		$this->assertInstanceOf( \WP_Term::class, get_term( $term_id ) );
 		$this->assertSame( Term::get_slug(), get_term_meta( $term_id, Abstract_Module::META_KEY_MODULE, true ) );
 		$this->assertSame( [ 'category' => [ $term_id ] ], get_option( 'fakerpress.module_flag.terms' ) );
@@ -171,6 +176,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		foreach ( $sites as $site_id ) {
 			switch_to_blog( $site_id );
 			update_option( 'fakerpress-plugin-options', [ 'key' => 'value' ] );
+			update_option( Run_Index::OPTION, [ 'run' => [] ], false );
 			restore_current_blog();
 		}
 
@@ -187,6 +193,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		foreach ( $sites as $site_id ) {
 			switch_to_blog( $site_id );
 			$this->assertFalse( get_option( 'fakerpress-plugin-options' ), "Site {$site_id}" );
+			$this->assertFalse( get_option( Run_Index::OPTION ), "Site {$site_id}" );
 			restore_current_blog();
 		}
 

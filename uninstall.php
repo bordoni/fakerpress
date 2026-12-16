@@ -2,13 +2,14 @@
 /**
  * FakerPress uninstall cleanup.
  *
- * Runs when the plugin is deleted and removes the FakerPress options from every
- * site. Generated content, the flags on it and the list of generated terms are
- * left alone, so leftover fake data can still be erased after a reinstall.
+ * Runs when the plugin is deleted and removes the FakerPress options, the run index
+ * included, from every site. Generated content, the flags and run IDs on it and the
+ * list of generated terms are left alone, so leftover fake data can still be erased
+ * after a reinstall.
  *
  * Plain WordPress functions only: the plugin is not loaded here, and this file
  * also has to run where the plugin never could (an older PHP, no `vendor/`).
- * It declares nothing global, so two copies of the plugin can be deleted in one request.
+ * It declares no functions or classes, so two copies of the plugin can be deleted in one request.
  *
  * @since 0.12.1
  *
@@ -32,6 +33,8 @@ $fakerpress_uninstall_site = static function (): void {
 	$options = [
 		'fakerpress-plugin-options',
 		'fakerpress_generate_capability',
+		// The run index; the run IDs on generated items stay.
+		'fakerpress_recent_runs',
 		// The term list's name in older releases, which erase no longer reads.
 		'fakerpress.module_flag.term',
 	];
