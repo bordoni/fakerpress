@@ -9,9 +9,9 @@
 
 namespace FakerPress\Tests\Module;
 
-use FakerPress\Admin\View\Settings_View;
 use FakerPress\Module\Attachment;
 use FakerPress\Module\Post;
+use FakerPress\Tests\Traits\Erases_Over_REST;
 use FakerPress\Tests\Traits\Mocks_Image_Requests;
 
 use function FakerPress\make;
@@ -25,6 +25,7 @@ use function FakerPress\make;
  */
 class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 	use Mocks_Image_Requests;
+	use Erases_Over_REST;
 
 	/**
 	 * Files the test wrote, removed afterwards: the database rolls back, the disk does not.
@@ -278,7 +279,7 @@ class AttachmentFilesTest extends \Codeception\TestCase\WPTestCase {
 		$id      = $this->upload();
 		$outside = $this->point_outside_uploads( $id );
 
-		$counts = make( Settings_View::class )->erase();
+		$counts = $this->erase_all();
 
 		$this->assertSame( 1, $counts[ Attachment::get_slug() ]->deleted );
 		$this->assertNull( get_post( $id ) );

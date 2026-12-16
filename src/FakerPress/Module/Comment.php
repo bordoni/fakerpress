@@ -68,6 +68,26 @@ class Comment extends Abstract_Module {
 	 * @return int[] Comment IDs.
 	 */
 	public static function fetch( array $args = [] ): array {
+		$comments       = [];
+		$query_comments = ( new \WP_Comment_Query() )->query( static::fetch_args( $args ) );
+
+		foreach ( $query_comments as $comment ) {
+			$comments[] = absint( $comment->comment_ID );
+		}
+
+		return $comments;
+	}
+
+	/**
+	 * Builds the WP_Comment_Query arguments `fetch()` and `count()` use.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param array $args WP_Comment_Query arguments that override the defaults.
+	 *
+	 * @return array
+	 */
+	protected static function fetch_args( array $args = [] ): array {
 		$defaults = [
 			'status'     => 'any',
 			'type'       => 'all', // WP 6.9+ excludes notes from default comment queries, so erasing would otherwise miss them.
@@ -79,18 +99,19 @@ class Comment extends Abstract_Module {
 				],
 			],
 		];
-		$comments = [];
 
-		$query_comments = new \WP_Comment_Query();
-		$args           = wp_parse_args( $args, $defaults );
+		return wp_parse_args( $args, $defaults );
+	}
 
-		$query_comments = $query_comments->query( $args );
-
-		foreach ( $query_comments as $comment ) {
-			$comments[] = absint( $comment->comment_ID );
-		}
-
-		return $comments;
+	/**
+	 * Counts the comments `fetch()` lists, without loading their IDs.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return int
+	 */
+	public static function count(): int {
+		return (int) ( new \WP_Comment_Query() )->query( static::fetch_args( [ 'count' => true ] ) );
 	}
 
 	/**
