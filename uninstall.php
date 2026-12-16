@@ -30,8 +30,11 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
  * @return bool
  */
 $fakerpress_other_copy_active = static function ( array $plugins ): bool {
+	// This copy's own file, not WP_UNINSTALL_PLUGIN: a bulk delete keeps that constant at the first plugin it uninstalls.
+	$self = plugin_basename( __DIR__ . '/fakerpress.php' );
+
 	foreach ( $plugins as $plugin ) {
-		if ( is_string( $plugin ) && $plugin !== WP_UNINSTALL_PLUGIN && basename( $plugin ) === 'fakerpress.php' ) {
+		if ( is_string( $plugin ) && $plugin !== $self && basename( $plugin ) === 'fakerpress.php' ) {
 			return true;
 		}
 	}

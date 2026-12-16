@@ -28,6 +28,8 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Includes the uninstall file the way WordPress does when deleting the plugin.
 	 *
+	 * The constant names another plugin, as it does when a bulk delete uninstalls one first.
+	 *
 	 * `include`, not `require_once`: each call is one deletion, and a second copy of the plugin includes it again.
 	 *
 	 * @since 0.12.1
@@ -36,7 +38,7 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	private function uninstall(): void {
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
-			define( 'WP_UNINSTALL_PLUGIN', plugin_basename( __FP_FILE__ ) );
+			define( 'WP_UNINSTALL_PLUGIN', 'hello.php' );
 		}
 
 		include dirname( __DIR__, 2 ) . '/uninstall.php';
@@ -115,7 +117,8 @@ class UninstallTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( [ '500px' => [ 'key' => 'secret' ] ], get_option( 'fakerpress-plugin-options' ) );
 		$this->assertSame( [ 'run' => [] ], get_option( Run_Index::OPTION ) );
 
-		update_option( 'active_plugins', $active );
+		// This copy's own file being active is not another copy.
+		update_option( 'active_plugins', array_merge( $active, [ plugin_basename( __FP_FILE__ ) ] ) );
 
 		if ( is_multisite() ) {
 			$network = (array) get_site_option( 'active_sitewide_plugins', [] );
