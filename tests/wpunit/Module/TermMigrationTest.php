@@ -2,7 +2,7 @@
 /**
  * Tests for the migration of the legacy term flag option to term meta.
  *
- * @since TBD
+ * @since 0.12.1
  *
  * @package FakerPress\Tests\Module
  */
@@ -17,7 +17,7 @@ use function FakerPress\make;
 /**
  * Class TermMigrationTest
  *
- * @since TBD
+ * @since 0.12.1
  */
 class TermMigrationTest extends \Codeception\TestCase\WPTestCase {
 
@@ -85,7 +85,42 @@ class TermMigrationTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A later admin request must continue from the saved offset.
+	 * Terms erased between two runs must not make the next run skip terms that were not copied yet.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_not_skip_terms_when_the_list_shrinks_between_runs(): void {
+		$first  = $this->create_flagged_term( 'category' );
+		$second = $this->create_flagged_term( 'category' );
+		$third  = $this->create_flagged_term( 'category' );
+
+		foreach ( [ $first, $second, $third ] as $term_id ) {
+			delete_term_meta( $term_id, Term::get_flag() );
+		}
+
+		$this->store_legacy_terms( [ 'category' => [ $first, $second, $third ] ] );
+
+		$migration = make( Term_Migration::class );
+		$migration->run_step( 1 );
+
+		// An erase took the first term off the list before the next admin request.
+		$this->store_legacy_terms( [ 'category' => [ $second, $third ] ] );
+		$migration->run_step( 1 );
+
+		$this->assertSame( '1', get_term_meta( $second, Term::get_flag(), true ) );
+		$this->assertEmpty( get_term_meta( $third, Term::get_flag(), true ) );
+		$this->assertFalse( $migration->is_done() );
+
+		$migration->run_step( 1 );
+
+		$this->assertSame( '1', get_term_meta( $third, Term::get_flag(), true ) );
+		$this->assertTrue( $migration->is_done() );
+	}
+
+	/**
+	 * A later admin request must continue where the last run stopped.
 	 *
 	 * @test
 	 */

@@ -12,6 +12,8 @@ use WP_Term;
 
 use function FakerPress\singleton;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Copies the terms listed in the legacy `fakerpress.module_flag.terms` option into term meta, one
  * chunk per admin request, so the option can stop autoloading on every page load.
@@ -19,14 +21,14 @@ use function FakerPress\singleton;
  * The option is kept around after the migration finishes so an older plugin version can still
  * erase the terms; it is only switched to non-autoloaded.
  *
- * @since TBD
+ * @since 0.12.1
  */
 class Term_Migration extends Service_Provider {
 
 	/**
 	 * Option that stores how far the migration got.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @var string
 	 */
@@ -35,7 +37,7 @@ class Term_Migration extends Service_Provider {
 	/**
 	 * How many terms are copied per run.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @var int
 	 */
@@ -44,7 +46,7 @@ class Term_Migration extends Service_Provider {
 	/**
 	 * Registers the migration on `admin_init`, which runs before the erase request handler.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @return void
 	 */
@@ -57,7 +59,7 @@ class Term_Migration extends Service_Provider {
 	/**
 	 * Runs one migration chunk when there is something left to migrate.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @return void
 	 */
@@ -72,7 +74,7 @@ class Term_Migration extends Service_Provider {
 	/**
 	 * Tells whether the migration finished.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @return bool
 	 */
@@ -85,7 +87,7 @@ class Term_Migration extends Service_Provider {
 	/**
 	 * Copies one chunk of legacy terms into term meta and saves the progress.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @param int $limit How many terms to copy in this run.
 	 *
@@ -96,53 +98,53 @@ class Term_Migration extends Service_Provider {
 			return 0;
 		}
 
-		$state  = get_option( static::STATE_OPTION, [] );
-		$offset = is_array( $state ) && isset( $state['offset'] ) ? max( 0, (int) $state['offset'] ) : 0;
+		$state = get_option( static::STATE_OPTION, [] );
+		$after = is_array( $state ) && isset( $state['last_term_id'] ) ? max( 0, (int) $state['last_term_id'] ) : 0;
 
-		$pairs = $this->get_legacy_terms();
-		$total = count( $pairs );
+		// Resume after the last term ID copied, not at a position, so terms erased between runs do not make it skip any.
+		$pairs = array_values(
+			array_filter(
+				$this->get_legacy_terms(),
+				static function ( array $pair ) use ( $after ): bool {
+					return $pair[1] > $after;
+				}
+			)
+		);
+		usort(
+			$pairs,
+			static function ( array $a, array $b ): int {
+				return $a[1] <=> $b[1];
+			}
+		);
 
-		if ( $offset >= $total ) {
-			$this->finish();
-
-			return 0;
-		}
-
-		$chunk = array_slice( $pairs, $offset, max( 1, $limit ) );
+		$chunk = array_slice( $pairs, 0, max( 1, $limit ) );
 		$flag  = Term::get_flag();
 
-		$processed = 0;
-		foreach ( $chunk as $pair ) {
-			[ $taxonomy, $term_id ] = $pair;
-
-			$term = get_term( $term_id, $taxonomy );
-			if ( $term instanceof WP_Term ) {
-				// Terms shared between taxonomies reject term meta; fetch() still finds them in the legacy option.
+		foreach ( $chunk as [ $taxonomy, $term_id ] ) {
+			// Terms shared between taxonomies reject term meta; fetch() still finds them in the legacy option.
+			if ( get_term( $term_id, $taxonomy ) instanceof WP_Term ) {
 				update_term_meta( $term_id, $flag, 1 );
 			}
 
-			++$processed;
+			$after = $term_id;
 		}
 
-		$offset += $processed;
-
-		if ( $offset >= $total ) {
+		if ( count( $chunk ) === count( $pairs ) ) {
 			$this->finish();
 
-			return $processed;
+			return count( $chunk );
 		}
 
 		update_option(
 			static::STATE_OPTION,
 			[
-				'offset' => $offset,
-				'total'  => $total,
-				'done'   => false,
+				'last_term_id' => $after,
+				'done'         => false,
 			],
 			false
 		);
 
-		return $processed;
+		return count( $chunk );
 	}
 
 	/**
@@ -151,7 +153,7 @@ class Term_Migration extends Service_Provider {
 	 * When the autoload change does not stick the migration stays pending, so the next
 	 * request tries again instead of leaving the option loading on every request.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @return void
 	 */
@@ -168,9 +170,8 @@ class Term_Migration extends Service_Provider {
 		update_option(
 			static::STATE_OPTION,
 			[
-				'offset' => 0,
-				'total'  => 0,
-				'done'   => true,
+				'last_term_id' => 0,
+				'done'         => true,
 			],
 			false
 		);
@@ -179,22 +180,13 @@ class Term_Migration extends Service_Provider {
 	/**
 	 * Flattens the legacy option into a list of taxonomy and term ID pairs.
 	 *
-	 * @since TBD
+	 * @since 0.12.1
 	 *
 	 * @return array<int, array{0: string, 1: int}>
 	 */
 	protected function get_legacy_terms(): array {
-		$legacy = get_option( Term::get_legacy_option_name(), [] );
-		if ( ! is_array( $legacy ) ) {
-			return [];
-		}
-
 		$pairs = [];
-		foreach ( $legacy as $taxonomy => $term_ids ) {
-			if ( ! is_array( $term_ids ) ) {
-				continue;
-			}
-
+		foreach ( Term::get_legacy_list() as $taxonomy => $term_ids ) {
 			foreach ( $term_ids as $term_id ) {
 				$term_id = absint( $term_id );
 				if ( $term_id > 0 ) {
