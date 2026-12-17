@@ -14,6 +14,7 @@ import {
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
 import { LocaleField } from '../components/form/locale-field';
+import { SeedField } from '../components/form/seed-field';
 import type { MetaRule } from '../lib/types';
 
 interface TermsFormData {
@@ -21,6 +22,7 @@ interface TermsFormData {
 	size: { min: number | undefined; max: number | undefined };
 	taxonomies: string[];
 	locale: string;
+	seed: number | null;
 	meta: MetaRule[];
 }
 
@@ -59,6 +61,7 @@ export default function TermsPage() {
 			size: { min: 2, max: 5 },
 			taxonomies: defaultTaxonomies,
 			locale: 'en_US',
+			seed: null,
 			meta: [],
 		},
 	} );
@@ -154,6 +157,17 @@ export default function TermsPage() {
 					control={ control }
 					render={ ( { field } ) => (
 						<LocaleField
+							value={ field.value }
+							onChange={ field.onChange }
+						/>
+					) }
+				/>
+
+				<Controller
+					name="seed"
+					control={ control }
+					render={ ( { field } ) => (
+						<SeedField
 							value={ field.value }
 							onChange={ field.onChange }
 						/>

@@ -20,6 +20,7 @@ final class Run {
 	 * Builds a run.
 	 *
 	 * @since 0.12.1
+	 * @since 0.12.2 Added the optional seed.
 	 *
 	 * @param string  $run_id   The run ID, a lowercase version 7 UUID.
 	 * @param string  $module   The slug of the module that started the run.
@@ -28,6 +29,7 @@ final class Run {
 	 * @param int     $items    How many items the run generated.
 	 * @param int     $batches  How many batches the run took.
 	 * @param ?string $finished When the client finished the run, in the same format, or null while it is open.
+	 * @param ?int    $seed     Optional. The seed the run was started with, or null when it was not seeded.
 	 */
 	public function __construct(
 		public readonly string $run_id,
@@ -36,7 +38,8 @@ final class Run {
 		public readonly string $started,
 		public readonly int $items,
 		public readonly int $batches,
-		public readonly ?string $finished
+		public readonly ?string $finished,
+		public readonly ?int $seed = null
 	) {}
 
 	/**
@@ -58,6 +61,7 @@ final class Run {
 			|| ! is_int( $entry['items'] ?? null )
 			|| ! is_int( $entry['batches'] ?? null )
 			|| ! ( is_string( $entry['finished'] ?? null ) || ( $entry['finished'] ?? null ) === null )
+			|| ! ( is_int( $entry['seed'] ?? null ) || ( $entry['seed'] ?? null ) === null )
 		) {
 			return null;
 		}
@@ -69,7 +73,8 @@ final class Run {
 			$entry['started'],
 			$entry['items'],
 			$entry['batches'],
-			$entry['finished'] ?? null
+			$entry['finished'] ?? null,
+			$entry['seed'] ?? null
 		);
 	}
 
@@ -77,8 +82,9 @@ final class Run {
 	 * The run as stored in the index option and returned over REST.
 	 *
 	 * @since 0.12.1
+	 * @since 0.12.2 Includes the seed the run was started with, null when it was not seeded.
 	 *
-	 * @return array{run_id: string, module: string, user_id: int, started: string, items: int, batches: int, finished: ?string}
+	 * @return array{run_id: string, module: string, user_id: int, started: string, items: int, batches: int, finished: ?string, seed: ?int}
 	 */
 	public function to_array(): array {
 		return [
@@ -89,6 +95,7 @@ final class Run {
 			'items'    => $this->items,
 			'batches'  => $this->batches,
 			'finished' => $this->finished,
+			'seed'     => $this->seed,
 		];
 	}
 

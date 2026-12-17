@@ -109,6 +109,15 @@ abstract class Abstract_Module implements Interface_Module {
 	protected $run_id = '';
 
 	/**
+	 * The seed the next generated values use, or null when they stay random.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var ?int
+	 */
+	protected ?int $seed = null;
+
+	/**
 	 * @inheritDoc
 	 */
 	abstract public static function get_slug(): string;
@@ -191,6 +200,36 @@ abstract class Abstract_Module implements Interface_Module {
 	}
 
 	/**
+	 * Sets the seed the next generated values use, or null to make them random again.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param ?int $seed The seed, or null for random values.
+	 *
+	 * @return Interface_Module
+	 */
+	public function set_seed( ?int $seed ): Interface_Module {
+		$this->seed = $seed;
+
+		if ( $this->faker ) {
+			$this->faker->seed( $seed );
+		}
+
+		return $this;
+	}
+
+	/**
+	 * Gets the seed the next generated values use.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @return ?int The seed, or null when values are random.
+	 */
+	public function get_seed(): ?int {
+		return $this->seed;
+	}
+
+	/**
 	 * Gets the meta type used to store the run ID on a saved item.
 	 *
 	 * Overridden by the modules whose items have meta. The default stores nothing, so modules without an
@@ -227,6 +266,11 @@ abstract class Abstract_Module implements Interface_Module {
 
 			foreach ( $providers as $provider_class ) {
 				$this->faker->addProvider( new $provider_class( $this->faker ) );
+			}
+
+			// The generator is rebuilt after a locale change, so the seed is applied again to keep the batch repeatable.
+			if ( null !== $this->seed ) {
+				$this->faker->seed( $this->seed );
 			}
 		}
 

@@ -55,6 +55,55 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify that the seed a run was started with is stored, kept on later batches and survives finishing it.
+	 *
+	 * @test
+	 */
+	public function it_should_store_the_seed_on_the_first_batch_and_keep_it(): void {
+		$run_id = UUID::v7( 1725000000000 );
+		$index  = make( Run_Index::class );
+
+		$this->assertNull( $index->record( UUID::v7( 1725000000001 ), 'posts', 1, 1 )->seed );
+
+		$first = $index->record( $run_id, 'posts', 15, 1, 0 );
+
+		$this->assertSame( 0, $first->seed );
+		$this->assertSame( 0, $first->to_array()['seed'] );
+
+		// A later batch cannot change the seed the run was started with.
+		$second = $index->record( $run_id, 'posts', 5, 1, 99 );
+		$run    = $index->finish( $run_id );
+
+		$this->assertSame( 0, $second->seed );
+		$this->assertSame( 0, $run->seed );
+		$this->assertSame( 0, $index->get( $run_id )->seed );
+	}
+
+	/**
+	 * Verify that a stored entry without a seed still reads as an unseeded run.
+	 *
+	 * @test
+	 */
+	public function it_should_read_an_entry_without_a_seed_as_unseeded(): void {
+		$entry = [
+			'run_id'   => UUID::v7(),
+			'module'   => 'posts',
+			'user_id'  => 1,
+			'started'  => '2026-12-01T12:00:00.000Z',
+			'items'    => 1,
+			'batches'  => 1,
+			'finished' => null,
+		];
+
+		$run = Run::from_array( $entry );
+
+		$this->assertInstanceOf( Run::class, $run );
+		$this->assertNull( $run->seed );
+		$this->assertNull( Run::from_array( array_merge( $entry, [ 'seed' => null ] ) )->seed );
+		$this->assertSame( 42, Run::from_array( array_merge( $entry, [ 'seed' => 42 ] ) )->seed );
+	}
+
+	/**
 	 * Verify that later batches add to the same entry instead of creating another one.
 	 *
 	 * @test
@@ -384,6 +433,7 @@ class RunIndexTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertInstanceOf( Run::class, Run::from_array( $entry ) );
 		$this->assertNull( Run::from_array( array_merge( $entry, [ 'module' => [ 'posts' ] ] ) ) );
 		$this->assertNull( Run::from_array( array_merge( $entry, [ 'finished' => 1 ] ) ) );
+		$this->assertNull( Run::from_array( array_merge( $entry, [ 'seed' => '42' ] ) ) );
 		$this->assertNull( Run::from_array( array_merge( $entry, [ 'items' => '1' ] ) ) );
 		$this->assertNull( Run::from_array( 'not an entry' ) );
 	}

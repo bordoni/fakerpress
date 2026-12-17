@@ -161,6 +161,87 @@ describe( 'transform', () => {
 		expect( result.taxonomy ).toBeUndefined();
 	} );
 
+	describe( 'seed', () => {
+		it( 'sends the seed when set, zero included', () => {
+			expect(
+				transformUsersForm( { ...usersForm( [] ), seed: 42 } ).seed
+			).toBe( 42 );
+			expect(
+				transformUsersForm( { ...usersForm( [] ), seed: 0 } ).seed
+			).toBe( 0 );
+		} );
+
+		it( 'leaves the seed out when empty', () => {
+			expect(
+				transformUsersForm( { ...usersForm( [] ), seed: null } )
+			).not.toHaveProperty( 'seed' );
+			expect( transformUsersForm( usersForm( [] ) ) ).not.toHaveProperty(
+				'seed'
+			);
+		} );
+
+		it( 'passes the seed to every module transform', () => {
+			const seed = 99;
+
+			expect(
+				transformUsersForm( { ...usersForm( [] ), seed } ).seed
+			).toBe( seed );
+			expect(
+				transformPostsForm( { ...postsForm( [] ), seed } ).seed
+			).toBe( seed );
+			expect(
+				transformTermsForm( {
+					qty: { min: 1, max: 1 },
+					size: { min: 1, max: 1 },
+					taxonomies: [],
+					locale: 'en_US',
+					seed,
+					meta: [],
+				} ).seed
+			).toBe( seed );
+			expect(
+				transformCommentsForm( {
+					type: [],
+					post_type: [],
+					qty: { min: 1, max: 1 },
+					date: {
+						preset: 'today',
+						start: '2026-10-17',
+						end: '2026-10-17',
+					},
+					locale: 'en_US',
+					seed,
+					content_size: { min: 1, max: 1 },
+					use_html: false,
+					html_tags: [],
+					meta: [],
+				} ).seed
+			).toBe( seed );
+			expect(
+				transformAttachmentsForm( {
+					qty: { min: 1, max: 1 },
+					date: {
+						preset: 'today',
+						start: '2026-10-17',
+						end: '2026-10-17',
+					},
+					locale: 'en_US',
+					seed,
+					provider: 'placeholder',
+					width: { min: 100, max: 100 },
+					height: { min: undefined, max: undefined },
+					aspect_ratio: 1.5,
+					parents: [],
+					author: [],
+					alt_text: false,
+					caption: false,
+					description: false,
+					meta: [],
+				} ).seed
+			).toBe( seed );
+		} );
+	} );
+
 	describe( 'module contract (keys and formats the PHP generator modules read)', () => {
 		it( 'posts', () => {
 			const result = transformPostsForm( {

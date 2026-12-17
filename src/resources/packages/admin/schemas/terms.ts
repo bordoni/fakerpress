@@ -12,6 +12,7 @@ export const termsSchema = z.object( {
 	} ),
 	taxonomies: z.array( z.string() ).min( 1 ),
 	locale: z.string().default( 'en_US' ),
+	seed: z.number().int().min( 0 ).nullable().default( null ),
 	meta: z.array( metaRuleSchema ).default( [] ),
 } );
 

@@ -57,16 +57,18 @@ class Run_Index {
 	 * A run that was finished while the batch ran still counts it: its items already carry the run ID.
 	 *
 	 * @since 0.12.1
+	 * @since 0.12.2 Stores the seed the run was started with, only on the first batch.
 	 *
 	 * @param string $run_id  The run ID.
 	 * @param string $module  The module slug that generated the batch.
 	 * @param int    $items   How many items the batch generated.
 	 * @param int    $user_id The user who started the run. Only they can add batches to it or finish it.
+	 * @param ?int   $seed    Optional. The seed the run was started with, or null when it was not seeded.
 	 *
 	 * @return ?Run The run, or null when the ID is not a version 7 UUID, the run belongs to another user or
 	 *              module, or the index could not be written.
 	 */
-	public function record( string $run_id, string $module, int $items, int $user_id ): ?Run {
+	public function record( string $run_id, string $module, int $items, int $user_id, ?int $seed = null ): ?Run {
 		$run_id = strtolower( $run_id );
 		$module = sanitize_key( $module );
 
@@ -75,15 +77,15 @@ class Run_Index {
 		}
 
 		return $this->change(
-			function ( array $runs ) use ( $run_id, $module, $items, $user_id ): array {
+			function ( array $runs ) use ( $run_id, $module, $items, $user_id, $seed ): array {
 				$run = Run::from_array( $runs[ $run_id ] ?? null );
 
 				if ( $run !== null && ( $run->module !== $module || ! $run->is_owned_by( $user_id ) ) ) {
 					return [ null, null ];
 				}
 
-				$run ??= new Run( $run_id, $module, $user_id, $this->format_time( (int) UUID::timestamp_ms( $run_id ) ), 0, 0, null );
-				$run   = new Run( $run->run_id, $run->module, $run->user_id, $run->started, $run->items + max( 0, $items ), $run->batches + 1, $run->finished );
+				$run ??= new Run( $run_id, $module, $user_id, $this->format_time( (int) UUID::timestamp_ms( $run_id ) ), 0, 0, null, $seed );
+				$run   = new Run( $run->run_id, $run->module, $run->user_id, $run->started, $run->items + max( 0, $items ), $run->batches + 1, $run->finished, $run->seed );
 
 				$runs[ $run_id ] = $run->to_array();
 
@@ -114,7 +116,7 @@ class Run_Index {
 					return [ null, $run ];
 				}
 
-				$run             = new Run( $run->run_id, $run->module, $run->user_id, $run->started, $run->items, $run->batches, $this->format_time( (int) floor( microtime( true ) * 1000 ) ) );
+				$run             = new Run( $run->run_id, $run->module, $run->user_id, $run->started, $run->items, $run->batches, $this->format_time( (int) floor( microtime( true ) * 1000 ) ), $run->seed );
 				$runs[ $run_id ] = $run->to_array();
 
 				return [ $runs, $run ];

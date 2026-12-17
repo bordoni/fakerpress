@@ -12,6 +12,7 @@ export const attachmentsSchema = z.object( {
 		end: z.string().default( '' ),
 	} ),
 	locale: z.string().default( 'en_US' ),
+	seed: z.number().int().min( 0 ).nullable().default( null ),
 	provider: z.string().default( 'placehold_co' ),
 	width: z.object( {
 		min: z.number().min( 1 ).default( 50 ),
