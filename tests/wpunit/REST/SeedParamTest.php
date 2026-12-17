@@ -319,7 +319,11 @@ class SeedParamTest extends \Codeception\TestCase\WPTestCase {
 		$schemas = \FakerPress\REST\OpenAPI::get_common_schemas();
 
 		$this->assertArrayHasKey( 'seed', $schemas['GenerationResult']['properties'] );
-		$this->assertArrayHasKey( 'seed', \FakerPress\REST\OpenAPI::get_parameter_schema( 'seed' ) );
+
+		$seed_param = \FakerPress\REST\OpenAPI::get_parameter_schema( 'seed' );
+
+		$this->assertSame( 'integer', $seed_param['type'] );
+		$this->assertSame( 0, $seed_param['minimum'] );
 	}
 
 	/**
