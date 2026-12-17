@@ -21,8 +21,8 @@ final class Seed {
 	 *
 	 * @since 0.12.2
 	 *
-	 * @param int    $seed       The run seed.
-	 * @param string ...$parts   Values that name the batch, such as `batch`, its number and the module slug.
+	 * @param int    $seed    The run seed.
+	 * @param string ...$parts Values that name the batch, such as `batch` and its number.
 	 *
 	 * @return int A non-negative seed in 0..268435455.
 	 */
