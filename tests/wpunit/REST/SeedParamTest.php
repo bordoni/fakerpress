@@ -135,27 +135,29 @@ class SeedParamTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify that seed 0 is a valid seed and is sent back and recorded on the run.
+	 * Verify that seed 0 is a valid seed, repeats the content and is recorded on the run.
 	 *
 	 * @test
 	 */
 	public function it_should_accept_zero_as_a_seed(): void {
-		$response = $this->dispatch_rest_request(
-			'POST',
-			$this->posts_route,
-			[
-				'quantity' => 1,
-				'seed'     => 0,
-			]
+		$params = [
+			'quantity' => 2,
+			'seed'     => 0,
+		];
+
+		$first = $this->generate( $params );
+
+		$this->assertArrayHasKey( 'seed', $first );
+		$this->assertSame( 0, $first['seed'] );
+		$this->assertSame( 0, make( Run_Index::class )->get( $first['run_id'] )->seed );
+
+		$second = $this->generate( $params );
+
+		$this->assertSame( 0, $second['seed'] );
+		$this->assertSame(
+			array_map( static fn( int $id ) => get_post_field( 'post_title', $id, 'raw' ), $first['ids'] ),
+			array_map( static fn( int $id ) => get_post_field( 'post_title', $id, 'raw' ), $second['ids'] )
 		);
-
-		$this->assert_success_response( $response );
-
-		$data = $response->get_data()['data'];
-
-		$this->assertArrayHasKey( 'seed', $data );
-		$this->assertSame( 0, $data['seed'] );
-		$this->assertSame( 0, make( Run_Index::class )->get( $data['run_id'] )->seed );
 	}
 
 	/**

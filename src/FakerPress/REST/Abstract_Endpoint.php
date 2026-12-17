@@ -539,7 +539,7 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	protected function get_seed_args(): array {
 		return [
 			'seed' => [
-				'description'       => __( 'Seed for reproducible generation: the same seed and settings generate the same content on the same FakerPress version and PHP version. Images from external providers such as Picsum and Unsplash are not reproducible.', 'fakerpress' ),
+				'description'       => __( 'Seed for reproducible generation: the same seed and settings generate the same content on the same FakerPress version and PHP version. Every later batch of the run must send the same seed. Images from external providers such as Picsum and Unsplash are not reproducible.', 'fakerpress' ),
 				'type'              => 'integer',
 				'minimum'           => 0,
 				'default'           => null,

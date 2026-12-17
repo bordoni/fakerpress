@@ -273,6 +273,145 @@ class SeedGenerationTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify that seeded users repeat with the run seed.
+	 *
+	 * The login is left out because WordPress keeps it unique, so a repeat run in the same site gets a
+	 * numeric suffix.
+	 *
+	 * @test
+	 */
+	public function it_should_repeat_users_when_seeded(): void {
+		$params = [
+			'quantity'         => 3,
+			'seed'             => 321,
+			'locale'           => 'en_US',
+			'roles'            => 'subscriber',
+			'description_size' => [ 1, 1 ],
+			'use_html'         => 0,
+		];
+
+		$values = static function ( array $data ): array {
+			return array_map(
+				static function ( int $id ): array {
+					$user = get_userdata( $id );
+
+					return [
+						'first_name'   => get_user_meta( $id, 'first_name', true ),
+						'last_name'    => get_user_meta( $id, 'last_name', true ),
+						'display_name' => $user->display_name,
+						'description'  => $user->description,
+						'roles'        => $user->roles,
+					];
+				},
+				$data['ids']
+			);
+		};
+
+		$one = $values( $this->generate( $params, '/fakerpress/v1/users/generate' ) );
+		$two = $values( $this->generate( $params, '/fakerpress/v1/users/generate' ) );
+
+		$this->assertCount( 3, $one );
+		$this->assertNotEmpty( $one[0]['first_name'] );
+		$this->assertSame( $one, $two );
+	}
+
+	/**
+	 * Verify that seeded terms repeat with the run seed.
+	 *
+	 * WordPress refuses a term whose name already exists in the taxonomy, so the first run's terms are
+	 * removed before the second run.
+	 *
+	 * @test
+	 */
+	public function it_should_repeat_terms_when_seeded(): void {
+		$params = [
+			'quantity'   => 3,
+			'seed'       => 321,
+			'locale'     => 'en_US',
+			'taxonomies' => 'category',
+		];
+
+		$values = static fn( array $data ): array => array_map(
+			static function ( int $id ): array {
+				$term = get_term( $id );
+
+				return [
+					'name'        => $term->name,
+					'description' => $term->description,
+				];
+			},
+			$data['ids']
+		);
+
+		$first = $this->generate( $params, '/fakerpress/v1/terms/generate' );
+		$one   = $values( $first );
+
+		$this->assertCount( 3, $one );
+		$this->assertNotEmpty( $one[0]['name'] );
+
+		foreach ( $first['ids'] as $id ) {
+			wp_delete_term( $id, 'category' );
+		}
+
+		$two = $values( $this->generate( $params, '/fakerpress/v1/terms/generate' ) );
+
+		$this->assertSame( $one, $two );
+
+		$other = $values( $this->generate( array_merge( $params, [ 'seed' => 322 ] ), '/fakerpress/v1/terms/generate' ) );
+
+		$this->assertNotSame( array_column( $one, 'name' ), array_column( $other, 'name' ) );
+	}
+
+	/**
+	 * Verify that seeded comments repeat with the run seed.
+	 *
+	 * @test
+	 */
+	public function it_should_repeat_comments_when_seeded(): void {
+		$post_id = static::factory()->post->create( [ 'post_status' => 'publish' ] );
+
+		$params = [
+			'quantity'     => 3,
+			'seed'         => 321,
+			'locale'       => 'en_US',
+			'post_types'   => 'post',
+			'post_ids'     => [ $post_id ],
+			'content_size' => [ 2, 2 ],
+			'use_html'     => 0,
+		];
+
+		$values = static function ( array $data ): array {
+			return array_map(
+				static function ( int $id ): array {
+					$comment = get_comment( $id );
+
+					return [
+						'content'  => $comment->comment_content,
+						'author'   => $comment->comment_author,
+						'email'    => $comment->comment_author_email,
+						'url'      => $comment->comment_author_url,
+						'post'     => (int) $comment->comment_post_ID,
+						'approved' => $comment->comment_approved,
+						'type'     => $comment->comment_type,
+					];
+				},
+				$data['ids']
+			);
+		};
+
+		$one = $values( $this->generate( $params, '/fakerpress/v1/comments/generate' ) );
+		$two = $values( $this->generate( $params, '/fakerpress/v1/comments/generate' ) );
+
+		$this->assertCount( 3, $one );
+		$this->assertNotEmpty( $one[0]['content'] );
+		$this->assertSame( $one, $two );
+
+		$other = $values( $this->generate( array_merge( $params, [ 'seed' => 322 ] ), '/fakerpress/v1/comments/generate' ) );
+
+		$this->assertNotSame( array_column( $one, 'content' ), array_column( $other, 'content' ) );
+	}
+
+	/**
 	 * Verify that attachments with generated text repeat with the run seed.
 	 *
 	 * @test

@@ -319,7 +319,7 @@ class OpenAPI {
 			case 'seed':
 				return [
 					'type'        => 'integer',
-					'description' => __( 'Seed for reproducible generation: the same seed and settings generate the same content on the same FakerPress version and PHP version. Omit for random content. Images from external providers such as Picsum and Unsplash are not reproducible.', 'fakerpress' ),
+					'description' => __( 'Seed for reproducible generation: the same seed and settings generate the same content on the same FakerPress version and PHP version. Omit for random content; every later batch of the run must send the same seed. Images from external providers such as Picsum and Unsplash are not reproducible.', 'fakerpress' ),
 					'minimum'     => 0,
 					'examples'    => [ 42 ],
 				];
