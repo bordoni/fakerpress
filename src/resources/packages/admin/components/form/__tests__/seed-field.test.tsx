@@ -15,9 +15,7 @@ describe( 'SeedField', () => {
 		expect( input ).toHaveValue( null );
 		expect( input ).toHaveAttribute( 'placeholder', 'Random' );
 		expect( input ).toHaveAttribute( 'min', '0' );
-		expect(
-			screen.getByText( /Picsum and Unsplash/ )
-		).toBeInTheDocument();
+		expect( screen.getByText( /Picsum and Unsplash/ ) ).toBeInTheDocument();
 	} );
 
 	it( 'shows the current seed', () => {
