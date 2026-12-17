@@ -29,17 +29,25 @@ describe( 'SeedField', () => {
 	it( 'reports a number, zero included, and null when cleared', () => {
 		const onChange = jest.fn();
 
-		render( <SeedField value={ null } onChange={ onChange } /> );
+		const { rerender } = render(
+			<SeedField value={ null } onChange={ onChange } />
+		);
 
-		const input = screen.getByRole( 'spinbutton' );
-
-		fireEvent.change( input, { target: { value: '42' } } );
+		fireEvent.change( screen.getByRole( 'spinbutton' ), {
+			target: { value: '42' },
+		} );
 		expect( onChange ).toHaveBeenLastCalledWith( 42 );
 
-		fireEvent.change( input, { target: { value: '0' } } );
+		rerender( <SeedField value={ 42 } onChange={ onChange } /> );
+		fireEvent.change( screen.getByRole( 'spinbutton' ), {
+			target: { value: '0' },
+		} );
 		expect( onChange ).toHaveBeenLastCalledWith( 0 );
 
-		fireEvent.change( input, { target: { value: '' } } );
+		rerender( <SeedField value={ 0 } onChange={ onChange } /> );
+		fireEvent.change( screen.getByRole( 'spinbutton' ), {
+			target: { value: '' },
+		} );
 		expect( onChange ).toHaveBeenLastCalledWith( null );
 	} );
 } );
