@@ -12,7 +12,6 @@
 namespace FakerPress\REST\Traits;
 
 use FakerPress\Module\Attachment;
-use FakerPress\Module\Meta;
 use FakerPress\Run_Index;
 use FakerPress\Seed;
 use FakerPress\UUID;
@@ -343,10 +342,11 @@ trait Handles_Batching {
 	}
 
 	/**
-	 * Runs one batch: works out its quantity, seeds the generators when the run is seeded, and generates.
+	 * Runs one batch: works out its quantity, seeds the generator when the run is seeded, and generates.
 	 *
-	 * A seeded run derives a seed per batch and per module, so every batch and the side items it makes repeat
-	 * when the same settings are sent again. The previous seeds are put back after the batch.
+	 * A seeded run derives a seed per batch, so every batch and the items it makes on the side repeat when the
+	 * same settings are sent again. Every module's generator draws from PHP's shared random source, so seeding
+	 * the module the batch runs seeds the whole batch. The previous seed is put back after the batch.
 	 *
 	 * @since 0.12.2
 	 *
@@ -361,32 +361,16 @@ trait Handles_Batching {
 		$batch = $run->batches ?? 0;
 		$seed  = $this->resolve_run_seed( $params, $run_id );
 
-		// Modules are singletons, so the seed only lives on them while the batch runs. Attachments made on the
-		// side and the meta module generating meta values use their own slug, so their values are unique per module.
-		$seeded = [ $module ];
-		$media  = $this->get_attachment_module();
-		if ( $media !== $module ) {
-			$seeded[] = $media;
-		}
-		$meta = make( Meta::class );
-		if ( ! in_array( $meta, $seeded, true ) ) {
-			$seeded[] = $meta;
-		}
-
-		$previous_seeds = [];
-		foreach ( $seeded as $index => $seeded_module ) {
-			$previous_seeds[ $index ] = $seeded_module->get_seed();
-			$seeded_module->set_seed( null === $seed ? null : Seed::derive( $seed, 'batch', (string) $batch, $seeded_module::get_slug() ) );
-		}
+		// Modules are singletons, so the seed only lives on the module while the batch runs.
+		$previous_seed = $module->get_seed();
+		$module->set_seed( null === $seed ? null : Seed::derive( $seed, 'batch', (string) $batch ) );
 
 		try {
 			$batch_info = $this->calculate_batched_quantity( $params, $module );
 			$results    = $this->run_batched_generation( $module, $batch_info['quantity'], $params, $run_id );
 		} finally {
 			// Put back what was there, so a batch started from inside another one does not unseed the outer one.
-			foreach ( $seeded as $index => $seeded_module ) {
-				$seeded_module->set_seed( $previous_seeds[ $index ] );
-			}
+			$module->set_seed( $previous_seed );
 		}
 
 		return [

@@ -202,6 +202,9 @@ abstract class Abstract_Module implements Interface_Module {
 	/**
 	 * Sets the seed the next generated values use, or null to make them random again.
 	 *
+	 * Faker seeds PHP's shared random source, so every generator drawing values after this call follows the
+	 * seed, including the ones the module builds when its locale changes.
+	 *
 	 * @since 0.12.2
 	 *
 	 * @param ?int $seed The seed, or null for random values.
@@ -211,9 +214,15 @@ abstract class Abstract_Module implements Interface_Module {
 	public function set_seed( ?int $seed ): Interface_Module {
 		$this->seed = $seed;
 
-		if ( $this->faker ) {
-			$this->faker->seed( $seed );
+		if ( null === $seed ) {
+			if ( $this->faker ) {
+				$this->faker->seed( null );
+			}
+
+			return $this;
 		}
+
+		$this->get_faker()->seed( $seed );
 
 		return $this;
 	}
@@ -266,11 +275,6 @@ abstract class Abstract_Module implements Interface_Module {
 
 			foreach ( $providers as $provider_class ) {
 				$this->faker->addProvider( new $provider_class( $this->faker ) );
-			}
-
-			// The generator is rebuilt after a locale change, so the seed is applied again to keep the batch repeatable.
-			if ( null !== $this->seed ) {
-				$this->faker->seed( $this->seed );
 			}
 		}
 

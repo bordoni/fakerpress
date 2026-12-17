@@ -79,40 +79,43 @@ class ModuleSeedTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify that the seed is applied when the generator is built after the seed is set.
+	 * Verify that setting a seed on a module that has no generator yet applies it right away.
 	 *
 	 * @test
 	 */
-	public function it_should_apply_the_seed_when_the_generator_is_built_later(): void {
+	public function it_should_apply_the_seed_when_the_module_has_no_generator_yet(): void {
 		$module = make( Post::class )->set_locale( null );
 		$module->set_seed( 21 );
 
 		$first = [ $module->get_faker()->sentence(), $module->get_faker()->word() ];
 
-		// Changing the locale drops the generator, so the next one is built with the seed.
-		$module->set_seed( 21 )->set_locale( 'fr_FR' )->set_locale( null );
+		$module->set_seed( 21 );
 
 		$this->assertSame( $first, [ $module->get_faker()->sentence(), $module->get_faker()->word() ] );
 	}
 
 	/**
-	 * Verify that the seed survives a locale change that rebuilds the generator.
+	 * Verify that a locale change rebuilds the generator without rewinding the seeded stream.
+	 *
+	 * A rewind would make meta values generated after a locale change start over from the batch seed and
+	 * depend on whether the meta module already had a generator from an earlier request.
 	 *
 	 * @test
 	 */
-	public function it_should_keep_the_seed_when_the_locale_rebuilds_the_generator(): void {
-		$module = make( Post::class )->set_locale( 'fr_FR' );
+	public function it_should_keep_the_stream_when_the_locale_rebuilds_the_generator(): void {
+		$module = make( Post::class )->set_locale( null )->set_seed( 7 );
+
+		$first = $module->get_faker()->word();
+
+		// Switching to the default locale rebuilds the generator; the stream carries on at the second draw.
+		$module->set_locale( 'en_US' );
+		$second = $module->get_faker()->word();
+
 		$module->set_seed( 7 );
-		$french_first = [ $module->get_faker()->sentence(), $module->get_faker()->word() ];
+		$expected = [ $module->get_faker()->word(), $module->get_faker()->word() ];
 
-		$module = $module->set_locale( 'en_US' );
-		$module->get_faker()->sentence();
-		$module->set_seed( 7 );
-
-		// The rebuild on the next call must seed the new generator again, not continue the old stream.
-		$module->set_locale( 'fr_FR' );
-
-		$this->assertSame( $french_first, [ $module->get_faker()->sentence(), $module->get_faker()->word() ] );
+		$this->assertSame( $expected[0], $first );
+		$this->assertSame( $expected[1], $second );
 	}
 
 	/**
