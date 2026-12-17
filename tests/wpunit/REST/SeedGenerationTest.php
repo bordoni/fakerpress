@@ -181,8 +181,8 @@ class SeedGenerationTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( $a2, $b2 );
 		$this->assertSame( array_merge( $a1, $a2 ), array_merge( $b1, $b2 ) );
 
-		// Each batch derives its own seed, so the second batch does not repeat the first.
-		$this->assertNotSame( $a1, $a2 );
+		// Each batch derives its own seed, so the second batch does not repeat the start of the first.
+		$this->assertNotSame( array_slice( $a1, 0, count( $a2 ) ), $a2 );
 	}
 
 	/**

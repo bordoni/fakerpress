@@ -214,14 +214,7 @@ abstract class Abstract_Module implements Interface_Module {
 	public function set_seed( ?int $seed ): Interface_Module {
 		$this->seed = $seed;
 
-		if ( null === $seed ) {
-			if ( $this->faker ) {
-				$this->faker->seed( null );
-			}
-
-			return $this;
-		}
-
+		// Always apply it to a generator, even a rebuilt one, so clearing the seed resets the shared source too.
 		$this->get_faker()->seed( $seed );
 
 		return $this;

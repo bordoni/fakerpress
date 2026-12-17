@@ -140,6 +140,30 @@ class ModuleSeedTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify that clearing the seed after a locale change resets the shared random source.
+	 *
+	 * A locale change drops the cached generator, so clearing the seed then has to reach a fresh one.
+	 *
+	 * @test
+	 */
+	public function it_should_reset_randomness_when_the_seed_is_cleared_after_a_locale_change(): void {
+		$module = make( Post::class )->set_locale( null );
+		$module->set_seed( 42 );
+		$module->get_faker()->word();
+
+		$module->set_locale( 'en_US' )->set_seed( null );
+		$this->assertNull( $module->get_seed() );
+
+		$cleared = [ $module->get_faker()->sentence(), $module->get_faker()->sentence(), $module->get_faker()->sentence() ];
+
+		$module->set_seed( 42 );
+		$module->get_faker()->word();
+		$seeded = [ $module->get_faker()->sentence(), $module->get_faker()->sentence(), $module->get_faker()->sentence() ];
+
+		$this->assertNotSame( $seeded, $cleared );
+	}
+
+	/**
 	 * Verify that set_seed() is chainable.
 	 *
 	 * @test
