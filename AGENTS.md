@@ -53,6 +53,14 @@ Strauss vendor-prefixes all third-party packages under `FakerPress\ThirdParty\` 
 
 **Build tool:** `@wordpress/scripts` with custom webpack config (`webpack.config.js`) using `@stellarwp/tyson` helpers.
 
+### Changelog
+
+WordPress.org truncates a readme Changelog section over 5,000 words, so `readme.txt` keeps only the newest whole versions (up to 4,000 words) and `CHANGELOG.md` keeps every version.
+
+- Write changelog entries in `readme.txt` only. Its text for a version replaces that version in `CHANGELOG.md`.
+- `bun run dev/changelog.ts` moves new versions into `CHANGELOG.md` and cuts `readme.txt` back under the budget; `--check` exits 1 when either file would change. The readme workflow runs it on `main` after a merge that changes `readme.txt`, before it regenerates `readme.md` and `src/data/readme.php`, so a release PR doesn't need to.
+- `CHANGELOG.md` is not shipped in the zip; the readme links to it on GitHub.
+
 ## Development Workflow
 
 **After any JS or CSS change, recompile before considering the work done.** WordPress only enqueues the compiled output in `build/` and `src/resources/css/` — the source files under `src/resources/` are never loaded directly, so an un-recompiled edit will not appear in the browser or in tests.

@@ -27,6 +27,17 @@ jobs:
         bun-version: latest
         no-cache: true
 
+    # WordPress.org truncates a changelog over 5,000 words: readme.txt keeps the newest versions, CHANGELOG.md all of them.
+    - name: Cut the readme.txt changelog and update CHANGELOG.md
+      run: bun run dev/changelog.ts
+
+    - name: Commit changelog files
+      uses: stefanzweifel/git-auto-commit-action@v7
+      with:
+        commit_message: Apply changelog Changes
+        branch: main
+        file_pattern: readme.txt CHANGELOG.md
+
     - name: Generate readme files
       run: bun run dev/generate-readme.ts
 
