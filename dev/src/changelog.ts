@@ -26,6 +26,10 @@ export interface Version {
 export const countWords = ( text: string ): number =>
 	text.split( /\s+/ ).filter( Boolean ).length;
 
+const VERSION_HEADER = /^= (.+) =\s*$/;
+
+const render = ( v: Version ): string => `= ${ v.title } =\n\n${ v.body }`;
+
 const versionKey = ( title: string ): string =>
 	title.split( /&mdash;| - / )[ 0 ].trim();
 
@@ -84,10 +88,18 @@ export function syncChangelog(
 ): { readme: string; changelog: string; kept: number; total: number } {
 	readme = readme.replace( /\r\n?/g, '\n' );
 	const { before, section, after } = splitReadme( readme );
-	const recent = parseVersions( section, /^= (.+) =\s*$/ );
-	if ( ! recent.length ) {
+	// The pointer this writes is dropped wherever it sits, so a new version added above it doesn't take it in.
+	const lines = section.split( '\n' ).filter( ( line ) => line.trim() !== POINTER );
+	const first = lines.findIndex( ( line ) => VERSION_HEADER.test( line ) );
+	if ( first < 0 ) {
 		throw new Error( 'The readme.txt changelog lists no version.' );
 	}
+	// Anything else before the first version, such as a heading missing a space, would be lost.
+	const stray = lines.slice( 0, first ).find( ( line ) => line.trim() !== '' );
+	if ( stray !== undefined ) {
+		throw new Error( `readme.txt changelog has text before its first version: "${ stray.trim() }". Write it as "= <version> &mdash; <date> =".` );
+	}
+	const recent = parseVersions( lines.join( '\n' ), VERSION_HEADER );
 
 	const recentKeys = new Set( recent.map( ( v ) => v.key ) );
 	const older = parseVersions( changelog.replace( /\r\n?/g, '\n' ), /^## (.+)$/ ).filter(
@@ -99,14 +111,14 @@ export function syncChangelog(
 	let words = countWords( POINTER );
 	const keep: Version[] = [];
 	for ( const v of recent ) {
-		words += countWords( v.title ) + countWords( v.body );
+		words += countWords( render( v ) );
 		if ( keep.length && words > budget ) {
 			break;
 		}
 		keep.push( v );
 	}
 
-	const entries = keep.map( ( v ) => `= ${ v.title } =\n\n${ v.body }` ).join( '\n\n' );
+	const entries = keep.map( render ).join( '\n\n' );
 
 	return {
 		readme: `${ before }== Changelog ==\n\n${ POINTER }\n\n${ entries }\n\n${ after.trimStart() }`,

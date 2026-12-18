@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { countWords, POINTER, syncChangelog } from '../src/changelog';
+import { readmeToMarkdown } from '../src/readme-to-markdown';
 
 const readme = ( entries: string ) =>
-	`=== FakerPress ===\n\n== Description ==\n\nText.\n\n== Changelog ==\n\n${ entries }\n\n== Upgrade Notice ==\n\n= 0.3.0 =\nNotice.\n`;
+	`=== FakerPress ===\nStable tag: 0.1.0\n\nShort description.\n\n== Description ==\n\nText.\n\n== Changelog ==\n\n${ entries }\n\n== Upgrade Notice ==\n\n= 0.3.0 =\nNotice.\n`;
 const v = ( n: string, words: number ) =>
 	`= ${ n } &mdash; 1 of May 2026 =\n\n* Fix - ${ Array( words ).fill( 'word' ).join( ' ' ) }`;
 
@@ -42,5 +43,43 @@ describe( 'syncChangelog', () => {
 
 	test( 'always keeps the newest version, even over the budget', () => {
 		expect( syncChangelog( readme( v( '0.1.0', 500 ) ), '', 110 ).kept ).toBe( 1 );
+	} );
+} );
+
+describe( 'syncChangelog input checks', () => {
+	test( 'counts the version headings, delimiters included, against the budget', () => {
+		// Each version renders as "= 0.N.0 &mdash; 1 of May 2026 =" (8 words), "* Fix -" (3) and its 40 words.
+		const entries = [ v( '0.2.0', 40 ), v( '0.1.0', 40 ) ].join( '\n\n' );
+		const pointer = countWords( POINTER );
+		expect( syncChangelog( readme( entries ), '', pointer + 2 * 51 ).kept ).toBe( 2 );
+		expect( syncChangelog( readme( entries ), '', pointer + 2 * 51 - 1 ).kept ).toBe( 1 );
+	} );
+
+	test( 'a version added above the pointer does not take the pointer in', () => {
+		const first = syncChangelog( readme( v( '0.1.0', 3 ) ), '', 110 );
+		const added = first.readme.replace( '== Changelog ==\n\n', `== Changelog ==\n\n${ v( '0.2.0', 3 ) }\n\n` );
+		const next = syncChangelog( added, first.changelog, 110 );
+		expect( next.readme.split( POINTER ) ).toHaveLength( 2 );
+		expect( next.changelog ).not.toContain( POINTER );
+		expect( next.readme.indexOf( POINTER ) ).toBeLessThan( next.readme.indexOf( '= 0.2.0' ) );
+	} );
+
+	test( 'refuses text before the first version instead of dropping it', () => {
+		const broken = readme( `= 0.2.0=\n\n* Fix - lost\n\n${ v( '0.1.0', 3 ) }` );
+		expect( () => syncChangelog( broken, '', 110 ) ).toThrow( 'text before its first version: "= 0.2.0="' );
+	} );
+} );
+
+describe( 'readme.md conversion', () => {
+	test( 'keeps the changelog pointer once, before the versions', () => {
+		const md = readmeToMarkdown( '/tmp/readme.txt', syncChangelog( readme( v( '0.1.0', 3 ) ), '', 110 ).readme );
+		const changelog = md.split( '## Changelog ##' )[ 1 ].split( '## Upgrade Notice ##' )[ 0 ];
+		expect( changelog.split( POINTER ) ).toHaveLength( 2 );
+		expect( changelog.indexOf( POINTER ) ).toBeLessThan( changelog.indexOf( '### 0.1.0 &mdash; 1 of May 2026 ###' ) );
+	} );
+
+	test( 'a section that starts with a subsection gets no extra text', () => {
+		const md = readmeToMarkdown( '/tmp/readme.txt', readme( v( '0.1.0', 3 ) ) );
+		expect( md.split( '## Upgrade Notice ##' )[ 1 ].trim() ).toBe( '### 0.3.0 ###\nNotice.' );
 	} );
 } );

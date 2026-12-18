@@ -27,5 +27,6 @@ if ( process.argv.includes( '--check' ) ) {
 	process.exit( 0 );
 }
 
-writeFileSync( readmePath, next.readme );
+// CHANGELOG.md first: if it can't be written, readme.txt still holds every entry.
 writeFileSync( changelogPath, next.changelog );
+writeFileSync( readmePath, next.readme );
