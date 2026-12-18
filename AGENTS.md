@@ -87,8 +87,7 @@ src/
 │   │   └── Endpoints/          # Posts, Users, Terms, Comments, Attachments, Documentation
 │   ├── Admin/                  # Admin pages and views
 │   ├── Ajax.php                # AJAX search handlers for the admin pickers (generate moved to REST)
-│   ├── Assets.php              # Script/style registration
-│   └── Field.php               # Legacy form field renderer (deprecated, do not extend)
+│   └── Assets.php              # Script/style registration
 ├── functions/                  # Helper functions (container.php, load.php, etc.)
 ├── resources/
 │   ├── pcss/                   # Source PostCSS files
@@ -230,7 +229,6 @@ PHPCS only scans the directories listed as `<file>` in `phpcs.xml` (`fakerpress.
 - **The baseline only shrinks.** `phpstan-baseline.neon` lists the errors that existed when PHPStan was added. New code must not add to it: fix the error instead.
 - **When you fix a baselined error**, PHPStan reports the now-unmatched baseline entry. Run `composer analyse:php:baseline` and commit the smaller baseline with the fix.
 - **Never regenerate the baseline to hide a new error.** Use an inline `@phpstan-ignore <identifier>` with a reason only when PHPStan is provably wrong.
-- The deprecated `Field.php`, `Fields/` and `src/templates/fields/` are excluded from analysis; they are scheduled for removal.
 
 ### Rules for New and Touched PHP Code
 
