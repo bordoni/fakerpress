@@ -2,9 +2,9 @@
 Contributors:      bordoni
 Tags:              generator, dummy content, lorem ipsun, testing, developer
 Requires at least: 6.6
-Tested up to:      7.1
+Tested up to:      7.2
 Requires PHP:      8.1
-Stable tag:        0.12.0
+Stable tag:        0.12.1
 License:           GPLv2 or later
 License URI:       http://www.gnu.org/licenses/gpl-2.0.html
 Donate link:       https://fakerpress.com/r/sponsor
@@ -166,6 +166,13 @@ You can report any issues or feature requests via the [WordPress Plugin Forums](
 For help with or questions about FakerPress, visit the [WordPress Plugin Forums](https://wordpress.org/support/plugin/fakerpress/).
 
 == Changelog ==
+
+= 0.12.1 &mdash; 18 of December 2026 =
+
+* Feature - Erasing faked data runs in batches over the REST API, so a site with thousands of generated items no longer times out halfway. The Settings page shows a progress bar and says how many items were erased, kept or could not be erased, and why. Erasing needs `manage_options`, whatever "Who can generate" is set to. The new `GET /fakerpress/v1/erase/status` and `POST /fakerpress/v1/erase` routes replace the old erase form, which is gone. Props @faisalahammad [[#285](https://github.com/bordoni/fakerpress/pull/285)]
+* Feature - Every item one Generate click creates, attachments made along the way included, stores the same run ID in the `_fakerpress_run_id` meta. The ID is a UUID v7 the server picks, and the generate endpoints return it as `run_id`. The last 50 runs are listed, with their generator, item and batch counts and start and finish times, in the `fakerpress_recent_runs` option, which is not autoloaded. The new `POST /fakerpress/v1/runs/finish` route closes a run. Props @faisalahammad [[#288](https://github.com/bordoni/fakerpress/pull/288)]
+* Feature - Deleting FakerPress from the Plugins screen now removes its options on every site of the network: its settings, "Who can generate", the list of runs and the progress of the term update below. Generated content keeps its flags and run IDs, so it can still be erased after reinstalling, and the old list of generated terms stays while it lists any. A site where another copy of FakerPress is active keeps its options. Props @faisalahammad [[#287](https://github.com/bordoni/fakerpress/pull/287)]
+* Tweak - Generated terms are flagged with the `fakerpress_flag` term meta, like posts, users and comments, instead of in the `fakerpress.module_flag.terms` option that was loaded on every page and rewritten with every term. After updating, the terms on that list are flagged 100 at a time, each time an administrator opens an admin page, and the list then stops being loaded on every page. It is kept for now, and Erase reads both. Props @faisalahammad [[#286](https://github.com/bordoni/fakerpress/pull/286)]
 
 = 0.12.0 &mdash; 9 of December 2026 =
 
