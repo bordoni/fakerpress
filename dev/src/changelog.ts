@@ -61,6 +61,17 @@ function parseVersions( text: string, header: RegExp ): Version[] {
 	return versions;
 }
 
+/** Two entries for one version would overwrite each other, so neither file is written. */
+function assertUnique( versions: Version[], file: string ): void {
+	const seen = new Set< string >();
+	for ( const v of versions ) {
+		if ( seen.has( v.key ) ) {
+			throw new Error( `${ file } lists version ${ v.key } twice.` );
+		}
+		seen.add( v.key );
+	}
+}
+
 /** Splits readme.txt around its Changelog section. */
 function splitReadme( readme: string ): { before: string; section: string; after: string } {
 	const start = readme.indexOf( '== Changelog ==' );
@@ -101,20 +112,24 @@ export function syncChangelog(
 	}
 	const recent = parseVersions( lines.join( '\n' ), VERSION_HEADER );
 
-	const recentKeys = new Set( recent.map( ( v ) => v.key ) );
-	if ( recentKeys.size !== recent.length ) {
-		const dupe = recent.find( ( v, i ) => recent.findIndex( ( w ) => w.key === v.key ) !== i );
-		throw new Error( `readme.txt changelog lists version ${ dupe?.key } twice.` );
-	}
-
-	// readme.txt's text wins; a version CHANGELOG.md already has keeps its place there, new ones go on top.
-	const byKey = new Map( recent.map( ( v ) => [ v.key, v ] ) );
 	const archived = parseVersions( changelog.replace( /\r\n?/g, '\n' ), /^## (.+)$/ );
+	assertUnique( recent, 'readme.txt' );
+	assertUnique( archived, 'CHANGELOG.md' );
+
+	// readme.txt's text wins and a version CHANGELOG.md already has keeps its place there.
+	const byKey = new Map( recent.map( ( v ) => [ v.key, v ] ) );
 	const archivedKeys = new Set( archived.map( ( v ) => v.key ) );
-	const all = [
-		...recent.filter( ( v ) => ! archivedKeys.has( v.key ) ),
-		...archived.map( ( v ) => byKey.get( v.key ) ?? v ),
-	];
+	const all = archived.map( ( v ) => byKey.get( v.key ) ?? v );
+	// A new version goes right above the version readme.txt lists after it, or below the one before it.
+	for ( let i = recent.length - 1; i >= 0; i-- ) {
+		if ( archivedKeys.has( recent[ i ].key ) ) {
+			continue;
+		}
+		const next = recent[ i + 1 ];
+		const prev = recent.slice( 0, i ).reverse().find( ( v ) => archivedKeys.has( v.key ) );
+		const at = next ? all.findIndex( ( v ) => v.key === next.key ) : prev ? all.findIndex( ( v ) => v.key === prev.key ) + 1 : 0;
+		all.splice( at, 0, recent[ i ] );
+	}
 
 	// Whole versions only, newest first.
 	let words = countWords( POINTER );

@@ -46,7 +46,30 @@ describe( 'syncChangelog', () => {
 	} );
 
 	test( 'refuses a version listed twice, so neither entry is lost', () => {
-		expect( () => syncChangelog( readme( [ v( '0.1.0', 3 ), v( '0.1.0', 4 ) ].join( '\n\n' ) ), '', 110 ) ).toThrow( 'lists version 0.1.0 twice' );
+		expect( () => syncChangelog( readme( [ v( '0.1.0', 3 ), v( '0.1.0', 4 ) ].join( '\n\n' ) ), '', 110 ) ).toThrow( 'readme.txt lists version 0.1.0 twice' );
+	} );
+
+	test( 'refuses a version CHANGELOG.md lists twice', () => {
+		const first = syncChangelog( readme( v( '0.1.0', 3 ) ), '', 110 );
+		expect( () => syncChangelog( first.readme, first.changelog + '\n## 0.1.0 &mdash; 2 of May 2026\n\n* Fix - other\n', 110 ) ).toThrow( 'CHANGELOG.md lists version 0.1.0 twice' );
+	} );
+
+	test( 'a new version listed below an archived one keeps that order', () => {
+		const first = syncChangelog( readme( [ v( '0.3.0', 3 ), v( '0.1.0', 3 ) ].join( '\n\n' ) ), '', 110 );
+		const added = first.readme.replace( '= 0.1.0 &mdash;', `${ v( '0.2.0', 3 ) }\n\n= 0.1.0 &mdash;` );
+		const next = syncChangelog( added, first.changelog, 110 );
+		expect( next.changelog.match( /^## (\S+)/gm ) ).toEqual( [ '## 0.3.0', '## 0.2.0', '## 0.1.0' ] );
+		expect( next.readme.indexOf( '= 0.3.0' ) ).toBeLessThan( next.readme.indexOf( '= 0.2.0' ) );
+	} );
+
+	test( 'an archived version comes back to readme.txt unchanged when there is room again', () => {
+		const original = readme( [ v( '0.3.0', 40 ), v( '0.2.0', 40 ), v( '0.1.0', 40 ) ].join( '\n\n' ) );
+		const first = syncChangelog( original, '', 120 );
+		expect( first.readme ).not.toContain( '= 0.1.0' );
+		const shorter = first.readme.replace( /= 0\.3\.0 &mdash; 1 of May 2026 =\n\n\* Fix - [^\n]+/, '= 0.3.0 &mdash; 1 of May 2026 =\n\n* Fix - short' );
+		const next = syncChangelog( shorter, first.changelog, 120 );
+		expect( next.readme ).toContain( v( '0.1.0', 40 ) );
+		expect( syncChangelog( next.readme, next.changelog, 120 ).readme ).toBe( next.readme );
 	} );
 
 	test( 'a correction to an archived version keeps its place in CHANGELOG.md and stays out of readme.txt', () => {
