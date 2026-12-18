@@ -102,20 +102,32 @@ export function syncChangelog(
 	const recent = parseVersions( lines.join( '\n' ), VERSION_HEADER );
 
 	const recentKeys = new Set( recent.map( ( v ) => v.key ) );
-	const older = parseVersions( changelog.replace( /\r\n?/g, '\n' ), /^## (.+)$/ ).filter(
-		( v ) => ! recentKeys.has( v.key )
-	);
-	const all = [ ...recent, ...older ];
+	if ( recentKeys.size !== recent.length ) {
+		const dupe = recent.find( ( v, i ) => recent.findIndex( ( w ) => w.key === v.key ) !== i );
+		throw new Error( `readme.txt changelog lists version ${ dupe?.key } twice.` );
+	}
 
-	// Whole versions only, newest first, and always the newest one.
+	// readme.txt's text wins; a version CHANGELOG.md already has keeps its place there, new ones go on top.
+	const byKey = new Map( recent.map( ( v ) => [ v.key, v ] ) );
+	const archived = parseVersions( changelog.replace( /\r\n?/g, '\n' ), /^## (.+)$/ );
+	const archivedKeys = new Set( archived.map( ( v ) => v.key ) );
+	const all = [
+		...recent.filter( ( v ) => ! archivedKeys.has( v.key ) ),
+		...archived.map( ( v ) => byKey.get( v.key ) ?? v ),
+	];
+
+	// Whole versions only, newest first.
 	let words = countWords( POINTER );
 	const keep: Version[] = [];
-	for ( const v of recent ) {
+	for ( const v of all ) {
 		words += countWords( render( v ) );
-		if ( keep.length && words > budget ) {
+		if ( words > budget ) {
 			break;
 		}
 		keep.push( v );
+	}
+	if ( ! keep.length ) {
+		throw new Error( `The ${ all[ 0 ].key } changelog entry alone is over ${ budget } words: shorten it.` );
 	}
 
 	const entries = keep.map( render ).join( '\n\n' );

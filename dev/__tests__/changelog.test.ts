@@ -41,8 +41,22 @@ describe( 'syncChangelog', () => {
 		expect( edited.changelog ).not.toContain( 'word word word' );
 	} );
 
-	test( 'always keeps the newest version, even over the budget', () => {
-		expect( syncChangelog( readme( v( '0.1.0', 500 ) ), '', 110 ).kept ).toBe( 1 );
+	test( 'refuses a newest version that alone is over the budget', () => {
+		expect( () => syncChangelog( readme( v( '0.1.0', 500 ) ), '', 110 ) ).toThrow( 'alone is over 110 words' );
+	} );
+
+	test( 'refuses a version listed twice, so neither entry is lost', () => {
+		expect( () => syncChangelog( readme( [ v( '0.1.0', 3 ), v( '0.1.0', 4 ) ].join( '\n\n' ) ), '', 110 ) ).toThrow( 'lists version 0.1.0 twice' );
+	} );
+
+	test( 'a correction to an archived version keeps its place in CHANGELOG.md and stays out of readme.txt', () => {
+		const first = syncChangelog( readme( [ v( '0.3.0', 40 ), v( '0.2.0', 40 ), v( '0.1.0', 40 ) ].join( '\n\n' ) ), '', 110 );
+		const fixed = first.readme.replace( '== Upgrade Notice ==', `= 0.1.0 &mdash; 1 of May 2026 =\n\n* Fix - corrected\n\n== Upgrade Notice ==` );
+		const next = syncChangelog( fixed, first.changelog, 110 );
+		expect( next.readme ).not.toContain( '= 0.1.0' );
+		expect( next.readme ).toBe( first.readme );
+		expect( next.changelog.indexOf( '## 0.2.0' ) ).toBeLessThan( next.changelog.indexOf( '## 0.1.0' ) );
+		expect( next.changelog ).toContain( '* Fix - corrected' );
 	} );
 } );
 
