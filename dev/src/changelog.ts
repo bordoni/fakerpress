@@ -1,0 +1,117 @@
+/**
+ * Keeps the readme.txt changelog under the WordPress.org limit and the full history in CHANGELOG.md.
+ *
+ * WordPress.org truncates a Changelog section longer than 5,000 words, so readme.txt keeps the newest
+ * whole versions that fit in WORD_BUDGET and points at CHANGELOG.md, which holds every version.
+ * readme.txt stays the place to write a version's entry: its text replaces that version in CHANGELOG.md.
+ */
+
+/** Words the readme.txt changelog may use, below WordPress.org's 5,000 to leave room for how it counts. */
+export const WORD_BUDGET = 4000;
+
+export const CHANGELOG_URL =
+	'https://github.com/bordoni/fakerpress/blob/main/CHANGELOG.md';
+
+export const POINTER = `Older versions are listed in [CHANGELOG.md](${ CHANGELOG_URL }).`;
+
+const MD_HEADER =
+	'# Changelog\n\nEvery FakerPress release. The changelog in `readme.txt`, which WordPress.org shows, keeps only the newest ones.\n';
+
+export interface Version {
+	key: string;
+	title: string;
+	body: string;
+}
+
+export const countWords = ( text: string ): number =>
+	text.split( /\s+/ ).filter( Boolean ).length;
+
+const versionKey = ( title: string ): string =>
+	title.split( /&mdash;| - / )[ 0 ].trim();
+
+function parseVersions( text: string, header: RegExp ): Version[] {
+	const versions: Version[] = [];
+	let current: Version | null = null;
+	const lines: string[] = [];
+	const close = () => {
+		if ( current ) {
+			current.body = lines.join( '\n' ).trim();
+			versions.push( current );
+		}
+		lines.length = 0;
+	};
+
+	for ( const line of text.split( '\n' ) ) {
+		const m = line.match( header );
+		if ( m ) {
+			close();
+			current = { key: versionKey( m[ 1 ] ), title: m[ 1 ].trim(), body: '' };
+			continue;
+		}
+		if ( current ) {
+			lines.push( line );
+		}
+	}
+	close();
+
+	return versions;
+}
+
+/** Splits readme.txt around its Changelog section. */
+function splitReadme( readme: string ): { before: string; section: string; after: string } {
+	const start = readme.indexOf( '== Changelog ==' );
+	if ( start < 0 ) {
+		throw new Error( 'readme.txt has no "== Changelog ==" section.' );
+	}
+	const bodyStart = start + '== Changelog =='.length;
+	const next = readme.slice( bodyStart ).search( /^== .+ ==\s*$/m );
+	const end = next < 0 ? readme.length : bodyStart + next;
+
+	return { before: readme.slice( 0, start ), section: readme.slice( bodyStart, end ), after: readme.slice( end ) };
+}
+
+/**
+ * Returns the new readme.txt and CHANGELOG.md.
+ *
+ * @param readme    Current readme.txt.
+ * @param changelog Current CHANGELOG.md, empty when it does not exist yet.
+ * @param budget    Words the readme.txt changelog may use.
+ */
+export function syncChangelog(
+	readme: string,
+	changelog: string,
+	budget: number = WORD_BUDGET
+): { readme: string; changelog: string; kept: number; total: number } {
+	readme = readme.replace( /\r\n?/g, '\n' );
+	const { before, section, after } = splitReadme( readme );
+	const recent = parseVersions( section, /^= (.+) =\s*$/ );
+	if ( ! recent.length ) {
+		throw new Error( 'The readme.txt changelog lists no version.' );
+	}
+
+	const recentKeys = new Set( recent.map( ( v ) => v.key ) );
+	const older = parseVersions( changelog.replace( /\r\n?/g, '\n' ), /^## (.+)$/ ).filter(
+		( v ) => ! recentKeys.has( v.key )
+	);
+	const all = [ ...recent, ...older ];
+
+	// Whole versions only, newest first, and always the newest one.
+	let words = countWords( POINTER );
+	const keep: Version[] = [];
+	for ( const v of recent ) {
+		words += countWords( v.title ) + countWords( v.body );
+		if ( keep.length && words > budget ) {
+			break;
+		}
+		keep.push( v );
+	}
+
+	const entries = keep.map( ( v ) => `= ${ v.title } =\n\n${ v.body }` ).join( '\n\n' );
+
+	return {
+		readme: `${ before }== Changelog ==\n\n${ POINTER }\n\n${ entries }\n\n${ after.trimStart() }`,
+		changelog: `${ MD_HEADER }\n${ all.map( ( v ) => `## ${ v.title }\n\n${ v.body }\n` ).join( '\n' ) }`,
+		kept: keep.length,
+		total: all.length,
+	};
+}
