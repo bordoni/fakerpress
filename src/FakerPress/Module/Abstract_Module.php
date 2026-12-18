@@ -109,6 +109,15 @@ abstract class Abstract_Module implements Interface_Module {
 	protected $run_id = '';
 
 	/**
+	 * The seed the next generated values use, or null when they stay random.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var ?int
+	 */
+	protected ?int $seed = null;
+
+	/**
 	 * @inheritDoc
 	 */
 	abstract public static function get_slug(): string;
@@ -188,6 +197,38 @@ abstract class Abstract_Module implements Interface_Module {
 	 */
 	public function get_run_id(): string {
 		return $this->run_id;
+	}
+
+	/**
+	 * Sets the seed the next generated values use, or null to make them random again.
+	 *
+	 * Faker seeds PHP's shared random source, so every generator drawing values after this call follows the
+	 * seed, including the ones the module builds when its locale changes.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param ?int $seed The seed, or null for random values.
+	 *
+	 * @return Interface_Module
+	 */
+	public function set_seed( ?int $seed ): Interface_Module {
+		$this->seed = $seed;
+
+		// Always apply it to a generator, even a rebuilt one, so clearing the seed resets the shared source too.
+		$this->get_faker()->seed( $seed );
+
+		return $this;
+	}
+
+	/**
+	 * Gets the seed the next generated values use.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @return ?int The seed, or null when values are random.
+	 */
+	public function get_seed(): ?int {
+		return $this->seed;
 	}
 
 	/**

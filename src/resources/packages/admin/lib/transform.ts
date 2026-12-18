@@ -23,6 +23,17 @@ function qtyToParam( range: RangeValue ): { min: number; max: number } {
 }
 
 /**
+ * Convert an optional seed to a sparse `seed` param. Empty means random content,
+ * so the key is left out rather than sent as null.
+ * @param seed
+ */
+function seedToParam( seed: number | null | undefined ): {
+	seed?: number;
+} {
+	return typeof seed === 'number' ? { seed } : {};
+}
+
+/**
  * Convert a `{ min, max }` range to the `[ min, max ]` pair the modules read.
  * @param range
  * @param fallback
@@ -167,6 +178,7 @@ function metaToParam(
  * @param data.size
  * @param data.taxonomies
  * @param data.locale
+ * @param data.seed
  * @param data.meta
  */
 export function transformTermsForm( data: {
@@ -174,12 +186,14 @@ export function transformTermsForm( data: {
 	size: RangeValue;
 	taxonomies: string[];
 	locale: string;
+	seed?: number | null;
 	meta: MetaRule[];
 } ): Record< string, unknown > {
 	return {
 		qty: qtyToParam( data.qty ),
 		size: rangeToPair( data.size ),
 		locale: data.locale,
+		...seedToParam( data.seed ),
 		taxonomies: list( data.taxonomies ),
 		meta: metaToParam( data.meta ),
 	};
@@ -193,6 +207,7 @@ export function transformTermsForm( data: {
  * @param data.roles
  * @param data.description_size
  * @param data.locale
+ * @param data.seed
  * @param data.use_html
  * @param data.html_tags
  * @param data.meta
@@ -202,6 +217,7 @@ export function transformUsersForm( data: {
 	roles: string[];
 	description_size: RangeValue;
 	locale: string;
+	seed?: number | null;
 	use_html: boolean;
 	html_tags: string[];
 	meta: MetaRule[];
@@ -210,6 +226,7 @@ export function transformUsersForm( data: {
 		qty: qtyToParam( data.qty ),
 		roles: list( data.roles ),
 		locale: data.locale,
+		...seedToParam( data.seed ),
 		description_size: rangeToPair( data.description_size ),
 		use_html: data.use_html,
 		html_tags: list( data.html_tags ),
@@ -226,6 +243,7 @@ export function transformUsersForm( data: {
  * @param data.qty
  * @param data.date
  * @param data.locale
+ * @param data.seed
  * @param data.content_size
  * @param data.use_html
  * @param data.html_tags
@@ -237,6 +255,7 @@ export function transformCommentsForm( data: {
 	qty: RangeValue;
 	date: DateRange;
 	locale: string;
+	seed?: number | null;
 	content_size: RangeValue;
 	use_html: boolean;
 	html_tags: string[];
@@ -247,6 +266,7 @@ export function transformCommentsForm( data: {
 		post_types: list( data.post_type ),
 		qty: qtyToParam( data.qty ),
 		locale: data.locale,
+		...seedToParam( data.seed ),
 		...dateToParams( data.date ),
 		content_size: rangeToPair( data.content_size ),
 		use_html: data.use_html,
@@ -262,6 +282,7 @@ export function transformCommentsForm( data: {
  * @param data.qty
  * @param data.date
  * @param data.locale
+ * @param data.seed
  * @param data.provider
  * @param data.width
  * @param data.height
@@ -277,6 +298,7 @@ export function transformAttachmentsForm( data: {
 	qty: RangeValue;
 	date: DateRange;
 	locale: string;
+	seed?: number | null;
 	provider: string;
 	width: RangeValue;
 	height: RangeValue;
@@ -303,6 +325,7 @@ export function transformAttachmentsForm( data: {
 		qty: qtyToParam( data.qty ),
 		...dateToParams( data.date ),
 		locale: data.locale,
+		...seedToParam( data.seed ),
 		provider: data.provider,
 		width: { min: widthMin, max: widthMax },
 		height: hasHeight ? { min: heightMin, max: heightMax } : undefined,
@@ -323,6 +346,7 @@ export function transformAttachmentsForm( data: {
  * @param data.qty
  * @param data.date
  * @param data.locale
+ * @param data.seed
  * @param data.post_type
  * @param data.parents
  * @param data.comment_status
@@ -339,6 +363,7 @@ export function transformPostsForm( data: {
 	qty: RangeValue;
 	date: DateRange;
 	locale: string;
+	seed?: number | null;
 	post_type: string[];
 	parents: number[];
 	comment_status: string[];
@@ -359,6 +384,7 @@ export function transformPostsForm( data: {
 		qty: qtyToParam( data.qty ),
 		...dateToParams( data.date ),
 		locale: data.locale,
+		...seedToParam( data.seed ),
 		post_types: list( data.post_type ),
 		post_parent: list( data.parents ),
 		comment_status: list( data.comment_status ),

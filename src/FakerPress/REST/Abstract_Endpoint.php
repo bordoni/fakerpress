@@ -530,6 +530,29 @@ abstract class Abstract_Endpoint implements Interface_Endpoint {
 	}
 
 	/**
+	 * Get the seed argument definition shared across all generation endpoints.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @return array
+	 */
+	protected function get_seed_args(): array {
+		return [
+			'seed' => [
+				'description'       => __( 'Seed for reproducible generation: the same seed and settings generate the same content on the same FakerPress version and PHP version. Every later batch of the run must send the same seed. Images from external providers such as Picsum and Unsplash are not reproducible.', 'fakerpress' ),
+				'type'              => 'integer',
+				'minimum'           => 0,
+				'default'           => null,
+				// absint() alone would turn -5 or "5abc" into a valid seed; validate the raw value first.
+				'validate_callback' => 'rest_validate_request_arg',
+				'sanitize_callback' => function ( $value ) {
+					return null === $value ? null : absint( $value );
+				},
+			],
+		];
+	}
+
+	/**
 	 * Keeps the values of a request field the user may use, and adds a warning for each one left out.
 	 *
 	 * @since 0.12.0

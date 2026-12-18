@@ -190,12 +190,13 @@ class Comments extends Abstract_Endpoint {
 			);
 		}
 
-		// Calculate quantity with batching support.
-		$batch_info = $this->calculate_batched_quantity( $params, $module );
+		// Run the batch, seeded when the run is.
+		$batch = $this->run_batch( $module, $params, $run_id );
 
-		// Generate the comments.
-		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params, $run_id );
-		$errors  = $this->get_batched_errors( $module );
+		$batch_info = $batch['batch_info'];
+		$results    = $batch['results'];
+		$seed       = $batch['seed'];
+		$errors     = $this->get_batched_errors( $module );
 
 		$end_time = microtime( true );
 
@@ -212,7 +213,7 @@ class Comments extends Abstract_Endpoint {
 		$view            = make( View_Factory::class )->get( 'comments' );
 		$formatted_links = array_map( [ $view, 'format_link' ], $results );
 
-		$run_id = $this->record_run_batch( $run_id, $module::get_slug(), count( $results ) );
+		$run_id = $this->record_run_batch( $run_id, $module::get_slug(), count( $results ), $seed );
 
 		$response_data = $this->build_batched_response_data(
 			$results,
@@ -222,7 +223,8 @@ class Comments extends Abstract_Endpoint {
 			'comment',
 			$errors,
 			$warnings->get(),
-			$run_id
+			$run_id,
+			$seed
 		);
 
 		$message = $this->format_batched_success_message(
@@ -292,7 +294,8 @@ class Comments extends Abstract_Endpoint {
 			],
 			$this->get_meta_args( __( 'Meta data to assign to generated comments.', 'fakerpress' ) ),
 			$this->get_batching_args(),
-			$this->get_locale_args()
+			$this->get_locale_args(),
+			$this->get_seed_args()
 		);
 	}
 

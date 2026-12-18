@@ -21,6 +21,7 @@ import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { TaxonomyFieldRules } from '../components/form/taxonomy-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
 import { LocaleField } from '../components/form/locale-field';
+import { SeedField } from '../components/form/seed-field';
 import { Switch } from '../components/ui/switch';
 import { Label } from '../components/ui/label';
 import type { MetaRule, TaxonomyRule } from '../lib/types';
@@ -29,6 +30,7 @@ interface PostsFormData {
 	qty: { min: number | undefined; max: number | undefined };
 	date: { preset: string; start: string; end: string };
 	locale: string;
+	seed: number | null;
 	post_type: string[];
 	parents: number[];
 	comment_status: string[];
@@ -199,6 +201,7 @@ export default function PostsPage() {
 					end: defaultDateRange?.[ 1 ] ?? '',
 				},
 				locale: 'en_US',
+				seed: null,
 				post_type: defaultPostTypes,
 				parents: [],
 				comment_status: [ 'open' ],
@@ -294,6 +297,17 @@ export default function PostsPage() {
 					control={ control }
 					render={ ( { field } ) => (
 						<LocaleField
+							value={ field.value }
+							onChange={ field.onChange }
+						/>
+					) }
+				/>
+
+				<Controller
+					name="seed"
+					control={ control }
+					render={ ( { field } ) => (
+						<SeedField
 							value={ field.value }
 							onChange={ field.onChange }
 						/>

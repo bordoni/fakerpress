@@ -13,6 +13,7 @@ namespace FakerPress\REST\Traits;
 
 use FakerPress\Module\Attachment;
 use FakerPress\Run_Index;
+use FakerPress\Seed;
 use FakerPress\UUID;
 
 use function FakerPress\make;
@@ -275,6 +276,7 @@ trait Handles_Batching {
 	 * tell another user's run from one that does not exist.
 	 *
 	 * @since 0.12.1
+	 * @since 0.12.2 Rejects a later batch whose seed differs from the seed recorded for the run.
 	 *
 	 * @param array  $params Request parameters.
 	 * @param string $module The slug of the module the batch runs.
@@ -306,23 +308,94 @@ trait Handles_Batching {
 			);
 		}
 
+		$sent_seed = isset( $params['seed'] ) ? (int) $params['seed'] : null;
+
+		if ( $sent_seed !== $run->seed ) {
+			return new \WP_Error(
+				'fakerpress_run_seed_mismatch',
+				__( 'The seed does not match the seed this run was started with.', 'fakerpress' ),
+				[ 'status' => 400 ]
+			);
+		}
+
 		return $sent;
+	}
+
+	/**
+	 * Gets the seed a batch uses: the one recorded for its run, or the one the request sent for a new run.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param array  $params Request parameters.
+	 * @param string $run_id The run ID.
+	 *
+	 * @return ?int The seed, or null when the run is not seeded.
+	 */
+	protected function resolve_run_seed( array $params, string $run_id ): ?int {
+		$run = $this->get_run_index()->get( $run_id );
+
+		if ( $run !== null ) {
+			return $run->seed;
+		}
+
+		return isset( $params['seed'] ) ? (int) $params['seed'] : null;
+	}
+
+	/**
+	 * Runs one batch: works out its quantity, seeds the generator when the run is seeded, and generates.
+	 *
+	 * A seeded run derives a seed per batch, so every batch and the items it makes on the side repeat when the
+	 * same settings are sent again. Every module's generator draws from PHP's shared random source, so seeding
+	 * the module the batch runs seeds the whole batch. The previous seed is put back after the batch.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param \FakerPress\Module\Abstract_Module $module The module to run.
+	 * @param array                              $params Request parameters for the module.
+	 * @param string                             $run_id The run ID the items of this batch belong to.
+	 *
+	 * @return array An array with `batch_info`, `results` and `seed`.
+	 */
+	protected function run_batch( \FakerPress\Module\Abstract_Module $module, array $params, string $run_id ): array {
+		$run   = $this->get_run_index()->get( $run_id );
+		$batch = $run->batches ?? 0;
+		$seed  = $this->resolve_run_seed( $params, $run_id );
+
+		// Modules are singletons, so the seed only lives on the module while the batch runs.
+		$previous_seed = $module->get_seed();
+		$module->set_seed( null === $seed ? null : Seed::derive( $seed, 'batch', (string) $batch ) );
+
+		try {
+			$batch_info = $this->calculate_batched_quantity( $params, $module );
+			$results    = $this->run_batched_generation( $module, $batch_info['quantity'], $params, $run_id );
+		} finally {
+			// Put back what was there, so a batch started from inside another one does not unseed the outer one.
+			$module->set_seed( $previous_seed );
+		}
+
+		return [
+			'batch_info' => $batch_info,
+			'results'    => $results,
+			'seed'       => $seed,
+		];
 	}
 
 	/**
 	 * Adds one batch to the recent runs index.
 	 *
 	 * @since 0.12.1
+	 * @since 0.12.2 Forwards the seed the run was started with.
 	 *
 	 * @param string $run_id The run ID.
 	 * @param string $module The module slug that generated the batch.
 	 * @param int    $items  How many items the batch generated.
+	 * @param ?int   $seed   Optional. The seed the run was started with, or null when it was not seeded.
 	 *
 	 * @return ?string The run ID, or null when the index could not store the batch. The response then leaves the
 	 *                 run ID out, so the client does not send back an ID the next batch would refuse.
 	 */
-	protected function record_run_batch( string $run_id, string $module, int $items ): ?string {
-		return $this->get_run_index()->record( $run_id, $module, $items, get_current_user_id() ) ? $run_id : null;
+	protected function record_run_batch( string $run_id, string $module, int $items, ?int $seed = null ): ?string {
+		return $this->get_run_index()->record( $run_id, $module, $items, get_current_user_id(), $seed ) ? $run_id : null;
 	}
 
 	/**
@@ -333,6 +406,7 @@ trait Handles_Batching {
 	 * @since 0.11.0 Adds `failed` and `errors` for the items that failed to save.
 	 * @since 0.12.0 Adds `meta_skipped` for the meta values that were not saved.
 	 * @since 0.12.1 Adds the run ID the client sends back on later batches.
+	 * @since 0.12.2 Adds the seed when the run is seeded.
 	 *
 	 * @param array       $results         The generation results.
 	 * @param array       $batch_info      Batching information from calculate_batched_quantity.
@@ -342,12 +416,13 @@ trait Handles_Batching {
 	 * @param array[]     $errors          Failed items from get_batched_errors().
 	 * @param array[]     $warnings        What the request asked for and was left out, from Warnings::get().
 	 * @param string|null $run_id          The run ID the generated items belong to.
+	 * @param int|null    $seed            The seed the run was started with, or null when it was not seeded.
 	 *
 	 * @since 0.12.0 Adds `warnings`.
 	 *
 	 * @return array
 	 */
-	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [], $warnings = [], ?string $run_id = null ) {
+	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [], $warnings = [], ?string $run_id = null, ?int $seed = null ) {
 		$response_data = [
 			'generated'    => count( $results ),
 			'failed'       => count( $errors ),
@@ -361,6 +436,10 @@ trait Handles_Batching {
 
 		if ( $run_id !== null ) {
 			$response_data['run_id'] = $run_id;
+		}
+
+		if ( $seed !== null ) {
+			$response_data['seed'] = $seed;
 		}
 
 		if ( null !== $item_type ) {

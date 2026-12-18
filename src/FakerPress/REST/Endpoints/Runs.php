@@ -187,6 +187,10 @@ class Runs extends Abstract_Endpoint {
 							'format'   => 'date-time',
 							'examples' => [ '2026-12-01T12:00:04.000Z' ],
 						],
+						'seed'     => [
+							'type'     => [ 'integer', 'null' ],
+							'examples' => [ 42 ],
+						],
 					],
 				],
 				'message' => [
