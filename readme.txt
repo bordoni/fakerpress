@@ -167,7 +167,7 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 == Changelog ==
 
-= 0.12.1 &mdash; 18 of December 2026 =
+= 0.12.1 &mdash; 17 of December 2026 =
 
 * Feature - Erasing faked data runs in batches over the REST API, so a site with thousands of generated items no longer times out halfway. The Settings page shows a progress bar and says how many items were erased, kept or could not be erased, and why. Erasing needs `manage_options`, whatever "Who can generate" is set to. The new `GET /fakerpress/v1/erase/status` and `POST /fakerpress/v1/erase` routes replace the old erase form, which is gone. Props @faisalahammad [[#285](https://github.com/bordoni/fakerpress/pull/285)]
 * Feature - Every item one Generate click creates, attachments made along the way included, stores the same run ID in the `_fakerpress_run_id` meta. The ID is a UUID v7 the server picks, and the generate endpoints return it as `run_id`. The last 50 runs are listed, with their generator, item and batch counts and start and finish times, in the `fakerpress_recent_runs` option, which is not autoloaded. The new `POST /fakerpress/v1/runs/finish` route closes a run. Props @faisalahammad [[#288](https://github.com/bordoni/fakerpress/pull/288)]
