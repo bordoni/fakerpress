@@ -120,15 +120,13 @@ export function syncChangelog(
 	const byKey = new Map( recent.map( ( v ) => [ v.key, v ] ) );
 	const archivedKeys = new Set( archived.map( ( v ) => v.key ) );
 	const all = archived.map( ( v ) => byKey.get( v.key ) ?? v );
-	// A new version goes right above the version readme.txt lists after it, or below the one before it.
+	// A new version goes right below the archived version readme.txt lists before it, or on top when there is none.
 	for ( let i = recent.length - 1; i >= 0; i-- ) {
 		if ( archivedKeys.has( recent[ i ].key ) ) {
 			continue;
 		}
-		const next = recent[ i + 1 ];
 		const prev = recent.slice( 0, i ).reverse().find( ( v ) => archivedKeys.has( v.key ) );
-		const at = next ? all.findIndex( ( v ) => v.key === next.key ) : prev ? all.findIndex( ( v ) => v.key === prev.key ) + 1 : 0;
-		all.splice( at, 0, recent[ i ] );
+		all.splice( prev ? all.findIndex( ( v ) => v.key === prev.key ) + 1 : 0, 0, recent[ i ] );
 	}
 
 	// Whole versions only, newest first.

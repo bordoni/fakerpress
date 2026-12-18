@@ -62,6 +62,19 @@ describe( 'syncChangelog', () => {
 		expect( next.readme.indexOf( '= 0.3.0' ) ).toBeLessThan( next.readme.indexOf( '= 0.2.0' ) );
 	} );
 
+	test( 'new versions go on top, or below the archived version listed before them', () => {
+		const archive = syncChangelog( readme( [ v( '0.3.0', 3 ), v( '0.1.0', 3 ) ].join( '\n\n' ) ), '', 110 ).changelog;
+		const order = ( out: { changelog: string } ) => out.changelog.match( /^## (\S+)/gm );
+
+		const top = syncChangelog( readme( [ v( '0.4.0', 3 ), v( '0.1.0', 3 ) ].join( '\n\n' ) ), archive, 110 );
+		expect( order( top ) ).toEqual( [ '## 0.4.0', '## 0.3.0', '## 0.1.0' ] );
+
+		const below = syncChangelog( readme( [ v( '0.3.0', 3 ), v( '0.2.0', 3 ) ].join( '\n\n' ) ), archive, 110 );
+		expect( order( below ) ).toEqual( [ '## 0.3.0', '## 0.2.0', '## 0.1.0' ] );
+		const again = syncChangelog( below.readme, below.changelog, 110 );
+		expect( [ again.readme, again.changelog ] ).toEqual( [ below.readme, below.changelog ] );
+	} );
+
 	test( 'an archived version comes back to readme.txt unchanged when there is room again', () => {
 		const original = readme( [ v( '0.3.0', 40 ), v( '0.2.0', 40 ), v( '0.1.0', 40 ) ].join( '\n\n' ) );
 		const first = syncChangelog( original, '', 120 );
