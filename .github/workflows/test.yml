@@ -41,6 +41,11 @@ jobs:
       - name: Run PHPCS
         run: vendor/bin/phpcs --extensions=php
 
+      # Dev dependencies only: nothing here ships in the plugin zip. A new advisory against a
+      # locked version should show up here instead of sitting unnoticed until the next update.
+      - name: Audit Composer dependencies
+        run: composer audit --locked
+
   phpstan:
     name: PHPStan
     runs-on: ubuntu-latest
@@ -198,6 +203,14 @@ jobs:
       - name: Lint CSS
         if: ${{ !cancelled() }}
         run: bun run lint:css
+
+      # Warn only for now: @wordpress/scripts pins several flagged transitive packages, so a
+      # hard fail would block every PR until the next scripts major. This step still prints the
+      # full list on every run. Drop continue-on-error once scripts ships the fixes.
+      - name: Audit Bun dependencies
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: bun audit --audit-level=high
 
       - name: Check workflow supply chain rules
         if: ${{ !cancelled() }}
