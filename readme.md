@@ -44,7 +44,7 @@ FakerPress creates randomly generated attachments as Featured Images for your Wo
 FakerPress enables you to generate custom placeholder meta information for Posts, Attachments, Users, Terms, and Comments with 20 types of data.
 
 ### Delete Generated Content ###
-After testing is complete, you can delete the content FakerPress generated from **FakerPress > Settings**. It is erased in batches, with a progress bar. Items FakerPress cannot confirm it generated, and generated posts with comments it did not create, are kept, and the page says how many.
+Right after generating, **Undo** next to the result deletes what that run made. After testing is complete, you can delete all the content FakerPress generated from **FakerPress > Settings**. It is erased in batches, with a progress bar. Items FakerPress cannot confirm it generated, and generated posts with comments it did not create, are kept, and the page says how many.
 
 ### Randomized HTML ###
 When creating placeholder posts, FakerPress creates randomized HTML to allow you to catch bugs that an XML import may not.
@@ -69,6 +69,9 @@ The **FakerPress > Scramble** page replaces the names, emails and author slugs o
 
 ### Run Tracking ###
 Every item created by one click on Generate stores the same run ID in its `_fakerpress_run_id` meta, so you can tell which items were made together. The last 50 runs are kept in the `fakerpress_recent_runs` option, with the generator, the number of items, and when each run started and finished.
+
+### View and Undo a Run ###
+When Generate finishes, **View in list** opens the WordPress list of posts, media, users, comments or terms filtered to what that run made. **Undo** permanently deletes only that run, after showing how many items of each type it made. What FakerPress can tell the rest of the site uses is kept, with the reason: posts with other comments, images and terms something else uses, pages in a menu or set as the homepage, and users who own content. It cannot tell when a plugin stores only the ID of an image or a page under a name that does not say so, such as a custom field called "headshot", or the ID of a page inside a group of settings. Undoing is for administrators.
 
 ### Who Can Generate ###
 Only administrators can generate content by default. They can open the generators to other roles under **FakerPress > Settings**; each generator still asks for its own capability, such as `create_users` for users.
@@ -158,6 +161,11 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 ## Changelog ##
 
 Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpress/blob/main/CHANGELOG.md).
+
+### 0.12.2 &mdash; TBD ###
+* Feature - See and undo what a run made. When Generate finishes, or stops halfway, the result links to the WordPress lists of posts, media, users, comments and terms filtered to that run, and administrators get an Undo button that permanently deletes only that run, in batches. It keeps what it can tell the rest of the site uses and says why: posts with comments from outside the run, images and terms something else uses, pages in a menu or set as the homepage, anything something else is nested under, and users who own content. The new `GET /fakerpress/v1/runs/items` and `POST /fakerpress/v1/runs/undo` routes do the same for any run ID. Props @faisalahammad [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+* Tweak - A generate request that stops with an error returns the `run_id` of what it already saved. [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+* Fix - Deleting a generated post also removes it from terms its post type does not support, such as a tag on a page. WordPress left those behind. [[#121](https://github.com/bordoni/fakerpress/issues/121)]
 
 ### 0.12.1 &mdash; 17 of December 2026 ###
 * Feature - Erasing faked data runs in batches over the REST API, so a site with thousands of generated items no longer times out halfway. The Settings page shows a progress bar and says how many items were erased, kept or could not be erased, and why. Erasing needs `manage_options`, whatever "Who can generate" is set to. The new `GET /fakerpress/v1/erase/status` and `POST /fakerpress/v1/erase` routes replace the old erase form, which is gone. Props @faisalahammad [[#285](https://github.com/bordoni/fakerpress/pull/285)]
@@ -307,20 +315,6 @@ Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpres
 * Tweak - Modified date handling from using `Carbon` to use `Chronos`.
 * Fix - Improved password for the randomized Users created, prevents weird scenarios with faked users allowing brute-force login. Props @rinatkhaziev
 * Fix - Prevent fatals related to `$min` param on Meta Value generation for PHP 8.1+. Props @kubiq
-
-### 0.6.6 &mdash; 26 of April 2024 ###
-* Fix - Prevent notices related to deprecated usage of Faker methods that were being called as properties.
-* Fix - Prevent fatals related to bad typecasting of Faker methods used for meta generation. props @helgatheviking
-
-### 0.6.5 &mdash; 26 of April 2024 ###
-* Fix - Ensure meta generation for Users, Terms and Comments work since changes made on version `0.6.2`. props @helgatheviking
-
-### 0.6.4 &mdash; 21 of April 2024 ###
-* Fix - Ensure that Faker is also included via Strauss, to prevent conflicts with other plugins.
-* Fix - Resolve Fatal where trying to create posts, comments or terms would fail because of missing classes.
-
-### 0.6.3 &mdash; 21 of April 2024 ###
-* Fix - Prevent fatal errors because of malformed composer autoload files.
 
 
 ## Upgrade Notice ##
