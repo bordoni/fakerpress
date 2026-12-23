@@ -47,6 +47,7 @@ const results: GenerateResult = {
 		},
 	],
 	listUrl: 'https://example.test/wp-admin/edit.php?post_type=post',
+	runId: null,
 	batches: [
 		{
 			generated: 2,

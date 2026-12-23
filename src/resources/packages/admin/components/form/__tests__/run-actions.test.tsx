@@ -224,7 +224,9 @@ describe( 'the run in the result bar', () => {
 					next: { type: 'posts', before: 12 },
 					deleted: { posts: 1 },
 				},
-				new Error( 'Server error' ),
+				Object.assign( new Error( 'Server error' ), {
+					data: { deleted: { posts: 2 } },
+				} ),
 			]
 		);
 		await renderResult();
@@ -237,11 +239,89 @@ describe( 'the run in the result bar', () => {
 		const status = screen.getByRole( 'status' );
 		expect( status ).toHaveAttribute( 'data-status', 'error' );
 		expect( status ).toHaveTextContent(
-			'Undo stopped · 1 item deleted · Server error'
+			'Undo stopped · 3 items deleted · Server error'
 		);
 		expect(
 			screen.getByRole( 'button', { name: 'Undo' } )
 		).toBeInTheDocument();
+	} );
+
+	it( 'only deletes after the counts were checked again', async () => {
+		const user = userEvent.setup();
+		answer( [ contents( posts ) ] );
+		await renderResult();
+
+		let check: ( value: unknown ) => void = () => {};
+		mockApiFetch.mockImplementationOnce(
+			() => new Promise( ( resolve ) => ( check = resolve ) )
+		);
+		await user.click( screen.getByRole( 'button', { name: 'Undo' } ) );
+		expect(
+			screen.getByRole( 'button', { name: 'Delete 2 items' } )
+		).toBeDisabled();
+
+		await act( async () => check( { data: contents( posts, media ) } ) );
+		expect(
+			screen.getByRole( 'button', { name: 'Delete 5 items' } )
+		).toBeEnabled();
+	} );
+
+	it( 'does not delete when the counts could not be checked', async () => {
+		const user = userEvent.setup();
+		answer( [ contents( posts ) ] );
+		await renderResult();
+
+		mockApiFetch.mockImplementationOnce( () =>
+			Promise.reject( new Error( 'Offline' ) )
+		);
+		await user.click( screen.getByRole( 'button', { name: 'Undo' } ) );
+
+		expect( screen.getByRole( 'alert' ) ).toHaveTextContent(
+			'could not be checked'
+		);
+		expect(
+			screen.getByRole( 'button', { name: 'Delete 2 items' } )
+		).toBeDisabled();
+	} );
+
+	it( 'keeps the dialog open when the items were deleted elsewhere', async () => {
+		const user = userEvent.setup();
+		answer( [ contents( posts ), contents() ] );
+		await renderResult();
+		await user.click( screen.getByRole( 'button', { name: 'Undo' } ) );
+
+		expect( screen.getByRole( 'dialog' ) ).toBeInTheDocument();
+		expect(
+			screen.getByRole( 'button', { name: 'Delete 0 items' } )
+		).toBeDisabled();
+	} );
+
+	it( 'counts an item two batches kept once', async () => {
+		const user = userEvent.setup();
+		const line = {
+			type: 'posts',
+			reason: 'has_comments',
+			message: 'comments from outside this run',
+			ids: [ 12 ],
+		};
+		answer(
+			[ contents( posts ) ],
+			[
+				{
+					done: false,
+					next: { type: 'posts', before: 13 },
+					kept: [ line ],
+				},
+				{ kept: [ line ], deleted: { posts: 1 } },
+			]
+		);
+		await renderResult();
+		await user.click( screen.getByRole( 'button', { name: 'Undo' } ) );
+		await user.click(
+			screen.getByRole( 'button', { name: 'Delete 2 items' } )
+		);
+
+		expect( screen.getByRole( 'alert' ) ).toHaveTextContent( '1 post:' );
 	} );
 
 	it( 'blocks generating while it undoes', async () => {

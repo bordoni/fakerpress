@@ -11,7 +11,8 @@ export interface UndoResult {
 
 interface UseRunReturn {
 	contents: RunContents | null;
-	refresh: () => Promise< void >;
+	/** Asks again what the run has, and tells whether that worked. */
+	refresh: () => Promise< boolean >;
 	undo: () => Promise< void >;
 	progress: { current: number; total: number } | null;
 	result: UndoResult | null;
@@ -28,24 +29,28 @@ export function useRun( runId: string | null ): UseRunReturn {
 	const [ progress, setProgress ] =
 		useState< UseRunReturn[ 'progress' ] >( null );
 	const [ result, setResult ] = useState< UndoResult | null >( null );
-	const shownRunId = useRef( runId );
+	const lastRequest = useRef( 0 );
 
 	const refresh = useCallback( async () => {
+		const request = ++lastRequest.current;
+
 		if ( ! runId ) {
-			return;
+			return false;
 		}
 
 		const response = await apiFetch< { data: RunContents } >( {
 			path: `/fakerpress/v1/runs/items?run_id=${ runId }`,
 		} ).catch( () => null );
 
-		if ( shownRunId.current === runId && response?.data ) {
-			setContents( response.data );
+		if ( request !== lastRequest.current || ! response?.data ) {
+			return false;
 		}
+
+		setContents( response.data );
+		return true;
 	}, [ runId ] );
 
 	useEffect( () => {
-		shownRunId.current = runId;
 		setContents( null );
 		setProgress( null );
 		setResult( null );
@@ -57,6 +62,23 @@ export function useRun( runId: string | null ): UseRunReturn {
 		const kept = new Map< string, RunKept >();
 		let deleted = 0;
 		let keptCount = 0;
+		const addBatch = ( batch: Partial< RunUndoBatch > ) => {
+			for ( const count of Object.values( batch.deleted ?? {} ) ) {
+				deleted += count;
+			}
+			for ( const line of batch.kept ?? [] ) {
+				const key = `${ line.type }|${ line.reason }`;
+				const seen = kept.get( key )?.ids ?? [];
+				kept.set( key, {
+					...line,
+					ids: [ ...new Set( [ ...seen, ...line.ids ] ) ],
+				} );
+			}
+			keptCount = [ ...kept.values() ].reduce(
+				( sum, line ) => sum + line.ids.length,
+				0
+			);
+		};
 		let next: RunUndoBatch[ 'next' ] = null;
 		let error: string | null = null;
 
@@ -77,16 +99,7 @@ export function useRun( runId: string | null ): UseRunReturn {
 					},
 				} );
 				const batch = response.data;
-
-				for ( const count of Object.values( batch.deleted ) ) {
-					deleted += count;
-				}
-				for ( const line of batch.kept ) {
-					const key = `${ line.type }|${ line.reason }`;
-					const seen = kept.get( key )?.ids ?? [];
-					kept.set( key, { ...line, ids: [ ...seen, ...line.ids ] } );
-					keptCount += line.ids.length;
-				}
+				addBatch( batch );
 
 				next = batch.done ? null : batch.next;
 				setProgress( {
@@ -95,7 +108,11 @@ export function useRun( runId: string | null ): UseRunReturn {
 				} );
 			} while ( next );
 		} catch ( err: unknown ) {
-			const message = ( err as { message?: unknown } | null )?.message;
+			const { message, data } = ( err ?? {} ) as {
+				message?: unknown;
+				data?: Partial< RunUndoBatch >;
+			};
+			addBatch( data ?? {} );
 			error =
 				typeof message === 'string' && message
 					? message

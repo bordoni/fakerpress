@@ -382,15 +382,13 @@ export function GenerateButton( {
 							</>
 						) }
 
-						{ ! busy && !! run.contents?.total && (
-							<span className="fp:order-last fp:flex fp:basis-full fp:items-center fp:gap-3 fp:sm:order-none fp:sm:ml-auto fp:sm:basis-auto">
-								<RunActions
-									contents={ run.contents }
-									className={ actionClass }
-									onRefresh={ run.refresh }
-									onUndo={ run.undo }
-								/>
-							</span>
+						{ ! busy && run.contents && (
+							<RunActions
+								contents={ run.contents }
+								className={ actionClass }
+								onRefresh={ run.refresh }
+								onUndo={ run.undo }
+							/>
 						) }
 
 						{ ! busy && ! undone && (

@@ -22,7 +22,7 @@ import type { RunContents } from '../../lib/types';
 interface RunActionsProps {
 	contents: RunContents;
 	className: string;
-	onRefresh: () => void;
+	onRefresh: () => Promise< boolean >;
 	onUndo: () => void;
 }
 
@@ -42,6 +42,9 @@ export function RunActions( {
 	onUndo,
 }: RunActionsProps ) {
 	const [ confirming, setConfirming ] = useState( false );
+	const [ check, setCheck ] = useState< 'pending' | 'done' | 'failed' >(
+		'pending'
+	);
 	const lists = contents.items.filter( ( item ) => item.url );
 	const newTab = (
 		<span className="fp:sr-only">
@@ -49,8 +52,12 @@ export function RunActions( {
 		</span>
 	);
 
+	if ( ! confirming && contents.total === 0 ) {
+		return null;
+	}
+
 	return (
-		<>
+		<span className="fp:order-last fp:flex fp:basis-full fp:items-center fp:gap-3 fp:empty:hidden fp:sm:order-none fp:sm:ml-auto fp:sm:basis-auto">
 			{ lists.length === 1 && (
 				<a
 					href={ lists[ 0 ].url ?? '' }
@@ -100,9 +107,10 @@ export function RunActions( {
 				<button
 					type="button"
 					className={ className }
-					onClick={ () => {
-						onRefresh();
+					onClick={ async () => {
+						setCheck( 'pending' );
 						setConfirming( true );
+						setCheck( ( await onRefresh() ) ? 'done' : 'failed' );
 					} }
 				>
 					<Undo2 className="fp:size-3.5" />
@@ -142,6 +150,17 @@ export function RunActions( {
 							'fakerpress'
 						) }
 					</p>
+					{ check === 'failed' && (
+						<p
+							role="alert"
+							className="fp:m-0 fp:text-sm fp:text-destructive"
+						>
+							{ __(
+								'These counts could not be checked, so nothing can be deleted now. Close this and try again.',
+								'fakerpress'
+							) }
+						</p>
+					) }
 					<DialogFooter>
 						<Button
 							type="button"
@@ -153,7 +172,9 @@ export function RunActions( {
 						<Button
 							type="button"
 							variant="destructive"
-							disabled={ contents.total === 0 }
+							disabled={
+								check !== 'done' || contents.total === 0
+							}
 							onClick={ () => {
 								setConfirming( false );
 								onUndo();
@@ -168,6 +189,6 @@ export function RunActions( {
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
-		</>
+		</span>
 	);
 }
