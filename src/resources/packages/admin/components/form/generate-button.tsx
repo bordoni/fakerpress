@@ -439,7 +439,7 @@ export function GenerateButton( {
 						{ undone.kept.map( ( line ) => (
 							<p key={ `${ line.type }|${ line.reason }` }>
 								{ sprintf(
-									/* translators: 1: How many items, such as "2 posts", 2: Why they were kept, such as "they have comments from outside this run." */
+									/* translators: 1: How many items, such as "2 posts", 2: Why they were kept, such as "comments from outside this run" */
 									__( '%1$s: %2$s', 'fakerpress' ),
 									countLabel( line.type, line.ids.length ),
 									line.message

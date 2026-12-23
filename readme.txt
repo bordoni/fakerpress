@@ -50,7 +50,7 @@ FakerPress enables you to generate custom placeholder meta information for Posts
 
 = Delete Generated Content =
 
-After testing is complete, you can delete the content FakerPress generated from **FakerPress > Settings**. It is erased in batches, with a progress bar. Items FakerPress cannot confirm it generated, and generated posts with comments it did not create, are kept, and the page says how many.
+Right after generating, **Undo** next to the result deletes what that run made. After testing is complete, you can delete all the content FakerPress generated from **FakerPress > Settings**. It is erased in batches, with a progress bar. Items FakerPress cannot confirm it generated, and generated posts with comments it did not create, are kept, and the page says how many.
 
 = Randomized HTML =
 
@@ -83,6 +83,10 @@ The **FakerPress > Scramble** page replaces the names, emails and author slugs o
 = Run Tracking =
 
 Every item created by one click on Generate stores the same run ID in its `_fakerpress_run_id` meta, so you can tell which items were made together. The last 50 runs are kept in the `fakerpress_recent_runs` option, with the generator, the number of items, and when each run started and finished.
+
+= View and Undo a Run =
+
+When Generate finishes, **View in list** opens the WordPress list of posts, media, users, comments or terms filtered to what that run made. **Undo** permanently deletes only that run, after showing how many items of each type it made. What the rest of the site depends on is kept, with the reason: posts with other comments, images and terms other content uses, and users who own content. Undoing is for administrators.
 
 = Who Can Generate =
 
@@ -184,6 +188,12 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 == Changelog ==
 
 Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpress/blob/main/CHANGELOG.md).
+
+= 0.12.2 &mdash; TBD =
+
+* Feature - See and undo what a run made. When Generate finishes, or stops halfway, the result links to the WordPress lists of posts, media, users, comments and terms filtered to that run, and administrators get an Undo button that permanently deletes only that run, in batches. It keeps what the rest of the site depends on and says why: posts with comments from outside the run, images and terms other content uses, anything something else is nested under, and users who own content. The new `GET /fakerpress/v1/runs/items` and `POST /fakerpress/v1/runs/undo` routes do the same for any run ID. Props @faisalahammad [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+* Tweak - A generate request that stops with an error returns the `run_id` of what it already saved. [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+* Fix - Deleting a generated post also removes it from terms its post type does not support, such as a tag on a page. WordPress left those behind. [[#121](https://github.com/bordoni/fakerpress/issues/121)]
 
 = 0.12.1 &mdash; 17 of December 2026 =
 

@@ -173,7 +173,7 @@ describe( 'the run in the result bar', () => {
 		const line = {
 			type: 'posts',
 			reason: 'has_comments',
-			message: 'they have comments from outside this run.',
+			message: 'comments from outside this run',
 		};
 		answer(
 			[
@@ -213,7 +213,7 @@ describe( 'the run in the result bar', () => {
 			'Run undone · 3 items deleted'
 		);
 		expect( screen.getByRole( 'alert' ) ).toHaveTextContent(
-			'2 posts: they have comments from outside this run.'
+			'2 posts: comments from outside this run'
 		);
 		// What stayed can still be opened.
 		expect(
