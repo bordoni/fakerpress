@@ -94,13 +94,15 @@ class Run_Undo extends Abstract_Endpoint {
 		}
 
 		$run_id = strtolower( (string) $request->get_param( 'run_id' ) );
+		$type   = Run_Item_Type::tryFrom( (string) $request->get_param( 'next_type' ) );
 
 		try {
 			$batch = $this->undo->undo_batch(
 				$run_id,
 				(int) $request->get_param( 'batch_size' ),
-				Run_Item_Type::tryFrom( (string) $request->get_param( 'next_type' ) ),
-				(int) ( $request->get_param( 'next_before' ) ?? PHP_INT_MAX ),
+				$type,
+				// An ID alone does not say which type it is of.
+				$type ? (int) ( $request->get_param( 'next_before' ) ?? PHP_INT_MAX ) : PHP_INT_MAX,
 				$this->get_ids_in_settings()
 			);
 		} catch ( Run_Undo_Stopped $exception ) {
@@ -171,8 +173,6 @@ class Run_Undo extends Abstract_Endpoint {
 					get_option( 'page_on_front' ),
 					get_option( 'page_for_posts' ),
 					get_option( 'wp_page_for_privacy_policy' ),
-					get_option( 'site_icon' ),
-					get_theme_mod( 'custom_logo' ),
 				]
 			)
 		);

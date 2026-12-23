@@ -84,8 +84,6 @@ class Run_Undo {
 	 * @return Run_Undo_Batch
 	 */
 	public function undo_batch( string $run_id, int $limit, ?Run_Item_Type $type = null, int $before = PHP_INT_MAX, array $settings = [] ): Run_Undo_Batch {
-		$this->runs->finish( $run_id );
-
 		$this->deleted = [];
 		$this->kept    = [];
 		$this->handled = [];
@@ -94,6 +92,8 @@ class Run_Undo {
 		$start = (int) array_search( $type ?? $types[0], $types, true );
 
 		try {
+			$this->runs->finish( $run_id );
+
 			foreach ( array_slice( $types, $start ) as $current ) {
 				$items = $this->items->find( $current, $run_id, $before, $limit );
 				$this->undo_items( $current, $items, $run_id, $settings );
@@ -123,6 +123,8 @@ class Run_Undo {
 	 * @param string             $run_id   The run ID.
 	 * @param int[]              $settings IDs of the posts and images the site's settings name.
 	 *
+	 * @throws \Throwable When the database or a delete hook failed.
+	 *
 	 * @return void
 	 */
 	protected function undo_items( Run_Item_Type $type, array $items, string $run_id, array $settings ): void {
@@ -137,7 +139,16 @@ class Run_Undo {
 			$this->handled[ $type->value ][ $id ] = true;
 			$this->undo_items( $type, $this->items->find_children( $type, $run_id, $id ), $run_id, $settings );
 
-			$reason = $in_use[ $id ] ?? $this->find_dependents( $type, $id, $run_id ) ?? $this->delete( $type, $id, $subtype );
+			try {
+				$reason = $in_use[ $id ] ?? $this->find_dependents( $type, $id, $run_id ) ?? $this->delete( $type, $id, $subtype );
+			} catch ( \Throwable $error ) {
+				// A hook can fail after WordPress deleted the item.
+				if ( ! $this->items->exists( $type, $id ) ) {
+					$this->deleted[ $type->value ] = ( $this->deleted[ $type->value ] ?? 0 ) + 1;
+				}
+
+				throw $error;
+			}
 
 			if ( $reason === null ) {
 				$this->deleted[ $type->value ] = ( $this->deleted[ $type->value ] ?? 0 ) + 1;
@@ -232,10 +243,11 @@ class Run_Undo {
 
 				return $this->items->read( "SELECT term_id FROM {$wpdb->term_taxonomy} WHERE parent = %d LIMIT 1", [ $id ] ) ? Kept_Reason::HAS_CHILDREN : null;
 			case Run_Item_Type::USERS:
-				$owned = $this->items->read( "SELECT ID FROM {$wpdb->posts} WHERE post_author = %d LIMIT 1", [ $id ] )
-					?: $this->items->read( "SELECT link_id FROM {$wpdb->links} WHERE link_owner = %d LIMIT 1", [ $id ] );
+				if ( $this->items->read( "SELECT ID FROM {$wpdb->posts} WHERE post_author = %d LIMIT 1", [ $id ] ) ) {
+					return Kept_Reason::OWNS_CONTENT;
+				}
 
-				return $owned ? Kept_Reason::OWNS_CONTENT : null;
+				return $this->items->read( "SELECT link_id FROM {$wpdb->links} WHERE link_owner = %d LIMIT 1", [ $id ] ) ? Kept_Reason::OWNS_CONTENT : null;
 		}
 	}
 
@@ -263,14 +275,59 @@ class Run_Undo {
 			Run_Item_Type::POSTS       => array_merge( $this->find_in_menus( 'post_type', $ids ), $settings ),
 			Run_Item_Type::TERMS       => $this->find_in_menus( 'taxonomy', $ids ),
 			Run_Item_Type::USERS       => $this->find_commenters( $ids ),
-			Run_Item_Type::ATTACHMENTS => array_merge( $this->images->find_used( $ids, $run_id ), $this->find_in_menus( 'post_type', $ids ), $settings ),
+			Run_Item_Type::ATTACHMENTS => $this->find_images_in_use( $ids, $run_id, $settings ),
 		};
 
 		return array_fill_keys( $found, $type === Run_Item_Type::USERS ? Kept_Reason::OWNS_CONTENT : Kept_Reason::IN_USE );
 	}
 
 	/**
-	 * Finds the items a navigation menu links to. WordPress deletes the menu item with what it links to.
+	 * Finds the images something uses, those in the meta of another image of the run that stays included.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param int[]  $ids      Attachment IDs.
+	 * @param string $run_id   The run ID.
+	 * @param int[]  $settings IDs of the posts and images the site's settings name.
+	 *
+	 * @throws Run_Query_Failed When the database could not answer.
+	 *
+	 * @return int[] The IDs of the images that are used.
+	 */
+	protected function find_images_in_use( array $ids, string $run_id, array $settings ): array {
+		$images  = $ids;
+		$holders = [];
+
+		// An image can hold one that holds another, and each can be in a batch of its own.
+		for ( $next = $ids; $next; ) {
+			$found    = $this->images->find_holders( $next, $run_id );
+			$next     = array_values( array_diff( array_unique( array_merge( [], ...array_values( $found ) ) ), $images ) );
+			$images   = array_merge( $images, $next );
+			$holders += $found;
+		}
+
+		$used  = array_merge( $this->images->find_used( $images, $run_id ), $this->find_in_menus( 'post_type', $images ), $settings );
+		$stays = $used;
+
+		foreach ( array_unique( array_merge( [], ...array_values( $holders ) ) ) as $holder ) {
+			if ( $this->find_dependents( Run_Item_Type::ATTACHMENTS, $holder, $run_id ) ) {
+				$stays[] = $holder;
+			}
+		}
+
+		do {
+			$held  = array_keys( array_filter( $holders, static fn( array $by ): bool => (bool) array_intersect( $by, $stays ) ) );
+			$new   = array_diff( $held, $used );
+			$used  = array_merge( $used, $new );
+			$stays = array_merge( $stays, $new );
+		} while ( $new );
+
+		return array_intersect( $ids, $used );
+	}
+
+	/**
+	 * Finds the items a navigation menu links to. WordPress deletes the item of a classic menu with what it links to,
+	 * and leaves the link of a Navigation block out of the page.
 	 *
 	 * @since 0.12.2
 	 *
@@ -289,8 +346,26 @@ class Run_Undo {
 				WHERE target.meta_key = '_menu_item_object_id' AND target.meta_value IN ( {$placeholders} )",
 			[ $kind, ...$ids ]
 		);
+		$linked       = array_map( 'intval', array_column( $rows, 'id' ) );
+		$has_id       = implode( ' OR ', array_fill( 0, count( $ids ), 'post_content LIKE %s' ) );
+		$blocks       = $this->items->read(
+			"SELECT post_content AS value FROM {$wpdb->posts} WHERE post_type IN ( 'wp_navigation', 'wp_template', 'wp_template_part' ) AND ( {$has_id} )",
+			array_map( static fn( int $id ): string => '%"id":' . $id . '%', $ids )
+		);
 
-		return array_map( 'intval', array_column( $rows, 'id' ) );
+		foreach ( $blocks as $block ) {
+			preg_match_all( '/<!-- wp:navigation-(?:link|submenu) (\{.*?\}) \/?-->/s', $block->value, $links );
+
+			foreach ( $links[1] as $link ) {
+				$link = json_decode( $link, true );
+
+				if ( ( $link['kind'] ?? '' ) === str_replace( '_', '-', $kind ) ) {
+					$linked[] = (int) ( $link['id'] ?? 0 );
+				}
+			}
+		}
+
+		return array_intersect( $ids, $linked );
 	}
 
 	/**

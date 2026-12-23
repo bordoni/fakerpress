@@ -337,10 +337,24 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		update_option( 'widget_text', [ 2 => [ 'text' => wp_get_attachment_url( $image( 'text-widget' ) ) ] ] );
 		static::factory()->post->create( [ 'post_content' => '[gallery ids="1,' . $image( 'shortcode' ) . '"]' ] );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:gallery {"ids":[' . $image( 'block' ) . ',2]} /-->' ] );
+		static::factory()->post->create( [ 'post_content' => "[gallery\n ids = '3, " . $image( 'spaced-shortcode' ) . "']" ] );
+		static::factory()->post->create( [ 'post_content' => '<!-- wp:acme/hero {"data":{"hero_image":' . $image( 'block-field' ) . '}} /-->' ] );
+		static::factory()->post->create( [ 'post_excerpt' => wp_get_attachment_url( $image( 'excerpt' ) ) ] );
+		static::factory()->comment->create( [ 'comment_content' => wp_get_attachment_url( $image( 'comment' ) ) ] );
+		static::factory()->category->create( [ 'description' => wp_get_attachment_url( $image( 'description' ) ) ] );
+		update_option( 'widget_media_image', [ 2 => [ 'attachment_id' => $image( 'image-widget' ) ] ] );
+		update_option( 'widget_block', [ 2 => [ 'content' => '[gallery ids="' . $image( 'block-widget' ) . '"]' ] ] );
+		set_theme_mod( 'header_image_data', (object) [ 'attachment_id' => $image( 'header' ) ] );
+
+		static::factory()->post->create( [ 'post_content' => str_repeat( '<p>Lorem 7 ipsum. </p>', 20000 ) . '[gallery ids="' . $image( 'long-content' ) . '"]' ] );
 
 		$unused = $this->make_image( 'unused.gif' );
 		// Numbers that are not images, though they are the same.
 		update_post_meta( $post, '_price', $unused );
+		update_post_meta( $post, 'logo_width', $unused );
+		set_theme_mod( 'nav_menu_locations', [ 'primary' => $unused ] );
+		// What a plugin records on the image about itself.
+		update_post_meta( $unused, '_optimized_url', wp_get_attachment_url( $unused ) );
 		update_post_meta( $post, 'hero_image_caption', "{$unused} things" );
 		static::factory()->post->create( [ 'post_content' => "It costs {$unused}, [gallery ids=\"1{$unused}\"]" ] );
 
@@ -349,6 +363,61 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertEqualsCanonicalizing( $used, $kept['attachments'][ Kept_Reason::IN_USE->value ] );
 		$this->assertSame( [ 'attachments' => 1 ], $deleted );
 		$this->assertNull( get_post( $unused ) );
+	}
+
+	/**
+	 * An image another image of the run holds in its meta stays when that one does, and goes when that one goes.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_images_that_images_it_keeps_hold(): void {
+		$inner  = $this->make_image( 'inner.gif' );
+		$holder = $this->make_image( 'holder.gif' );
+		$middle = $this->make_image( 'middle.gif' );
+		update_post_meta( $middle, 'anything', $inner );
+		update_post_meta( $holder, 'anything', wp_get_attachment_url( $middle ) );
+		update_post_meta( $inner, 'anything', $holder );
+		static::factory()->comment->create( [ 'comment_post_ID' => $holder ] );
+
+		$gone      = $this->make_image( 'gone.gif' );
+		$gone_with = $this->make_image( 'gone-with.gif' );
+		update_post_meta( $gone_with, 'anything', $gone );
+
+		// One item per batch, so none of them is in the same one.
+		$undo    = make( Run_Undo::class );
+		$batch   = $undo->undo_batch( $this->run_id, 1 );
+		$deleted = 0;
+		while ( $batch->next_type ) {
+			$deleted += $batch->deleted['attachments'] ?? 0;
+			$batch    = $undo->undo_batch( $this->run_id, 1, $batch->next_type, $batch->next_before );
+		}
+
+		$this->assertSame( 2, $deleted );
+		foreach ( [ $inner, $holder, $middle ] as $id ) {
+			$this->assertInstanceOf( \WP_Post::class, get_post( $id ) );
+		}
+	}
+
+	/**
+	 * What a Navigation block links to stays, and an ID that is of another kind of item does not count.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_what_a_navigation_block_links_to(): void {
+		$page  = $this->stamp( 'post', static::factory()->post->create( [ 'post_type' => 'page' ] ) );
+		$other = $this->stamp( 'post', static::factory()->post->create( [ 'post_type' => 'page' ] ) );
+		$term  = $this->stamp( 'term', static::factory()->category->create() );
+		static::factory()->post->create(
+			[
+				'post_type'    => 'wp_navigation',
+				'post_content' => '<!-- wp:navigation-link {"label":"Page","type":"page","id":' . $page . ',"kind":"post-type"} /-->'
+					. '<!-- wp:navigation-submenu {"label":"Term","type":"category","id":' . $term . ',"kind":"taxonomy"} --><!-- /wp:navigation-submenu -->'
+					. '<!-- wp:navigation-link {"label":"Other","type":"category","id":' . $other . ',"kind":"taxonomy"} /-->',
+			]
+		);
+
+		$this->assertSame( [ 'posts' => 1 ], $this->undo()[0] );
+		$this->assertNull( get_post( $other ) );
 	}
 
 	/**

@@ -51,19 +51,31 @@ trait Handles_Batching {
 	protected ?Attachment $attachment_module = null;
 
 	/**
+	 * Counts what a run has on the site.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var ?Run_Items
+	 */
+	protected ?Run_Items $run_items = null;
+
+	/**
 	 * Builds the endpoint with what the batches need.
 	 *
 	 * @since 0.12.1
+	 * @since 0.12.2 Adds `$run_items`.
 	 *
-	 * The container passes both. Both are optional because endpoints outside this plugin use the trait and are
+	 * The container passes them all. All are optional because endpoints outside this plugin use the trait and are
 	 * built with `new`, or have a constructor of their own; those get the shared instances on first use.
 	 *
 	 * @param ?Run_Index  $run_index         Optional. The index the runs are kept in.
 	 * @param ?Attachment $attachment_module Optional. The attachment module, the same instance the meta and HTML providers use.
+	 * @param ?Run_Items  $run_items         Optional. Counts what a run has on the site.
 	 */
-	public function __construct( ?Run_Index $run_index = null, ?Attachment $attachment_module = null ) {
+	public function __construct( ?Run_Index $run_index = null, ?Attachment $attachment_module = null, ?Run_Items $run_items = null ) {
 		$this->run_index         = $run_index;
 		$this->attachment_module = $attachment_module;
+		$this->run_items         = $run_items;
 	}
 
 	/**
@@ -86,6 +98,17 @@ trait Handles_Batching {
 	 */
 	protected function get_attachment_module(): Attachment {
 		return $this->attachment_module ??= make( Attachment::class );
+	}
+
+	/**
+	 * Gets the class that counts what a run has, the injected one or, for an endpoint built without it, the shared one.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @return Run_Items
+	 */
+	protected function get_run_items(): Run_Items {
+		return $this->run_items ??= make( Run_Items::class );
 	}
 
 	/**
@@ -337,23 +360,24 @@ trait Handles_Batching {
 	 * @param string    $run_id The run ID of the batch.
 	 * @param string    $module The module slug that generated the batch.
 	 *
-	 * @return \WP_REST_Response With the run ID when the run has items on the site.
+	 * @return \WP_REST_Response With the run ID, unless the run has nothing on the site.
 	 */
 	protected function stopped_batch_response( \WP_Error $error, string $run_id, string $module ): \WP_REST_Response {
 		$status = $error->get_error_data()['status'] ?? 400;
 		$data   = [ 'status' => $status ];
 
 		try {
-			$counts = make( Run_Items::class )->count( $run_id );
+			$counts = $this->get_run_items()->count( $run_id );
 		} catch ( Run_Query_Failed $exception ) {
-			$counts = [];
+			// It may have saved something, and without the run ID nobody could find that.
+			$counts = null;
 		}
 
-		if ( $counts ) {
-			$made  = array_sum( array_map( static fn( Run_Item_Count $count ): int => $count->type->value === $module ? $count->count : 0, $counts ) );
+		if ( $counts !== [] ) {
+			$made  = array_sum( array_map( static fn( Run_Item_Count $count ): int => $count->type->value === $module ? $count->count : 0, $counts ?? [] ) );
 			$known = $this->get_run_index()->get( $run_id )->items ?? 0;
 
-			$this->record_run_batch( $run_id, $module, $made - $known );
+			$this->record_run_batch( $run_id, $module, max( 0, $made - $known ) );
 			$data['run_id'] = $run_id;
 		}
 

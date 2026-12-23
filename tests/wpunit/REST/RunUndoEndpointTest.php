@@ -265,6 +265,56 @@ class RunUndoEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * An item whose delete hook failed after WordPress deleted it counts as deleted.
+	 *
+	 * @test
+	 */
+	public function it_should_count_an_item_that_was_gone_before_the_error(): void {
+		$this->set_admin_user();
+		$run = $this->generate_run( 'posts', [ 'quantity' => 1 ] );
+		add_action(
+			'deleted_post',
+			static function (): void {
+				throw new \Error( 'Broken plugin.' );
+			}
+		);
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->undo_route,
+			[
+				'run_id' => $run['run_id'],
+				'force'  => true,
+			]
+		);
+
+		$this->assert_error_response( $response, 'fakerpress_undo_stopped', 500 );
+		$this->assertSame( [ 'posts' => 1 ], (array) $response->get_data()['data']['deleted'] );
+	}
+
+	/**
+	 * When what a stopped batch saved cannot be counted, the run ID is still returned.
+	 *
+	 * @test
+	 */
+	public function it_should_return_the_run_id_when_it_cannot_count(): void {
+		$this->set_admin_user();
+		add_action(
+			'fakerpress.module.posts.before_save',
+			static function (): void {
+				throw new \RuntimeException( 'Stopped by the test.' );
+			}
+		);
+		add_filter( 'query', static fn( string $sql ): string => str_contains( $sql, 'COUNT( DISTINCT run.' ) ? 'SELECT broken' : $sql );
+		$GLOBALS['wpdb']->suppress_errors( true );
+
+		$response = $this->dispatch_rest_request( 'POST', '/fakerpress/v1/posts/generate', [ 'quantity' => 1 ] );
+		$GLOBALS['wpdb']->suppress_errors( false );
+
+		$this->assertArrayHasKey( 'run_id', $response->get_data()['data'] );
+	}
+
+	/**
 	 * An error in a plugin's delete hook is answered like any other.
 	 *
 	 * @test

@@ -211,6 +211,32 @@ class Run_Items {
 	}
 
 	/**
+	 * Whether an item is in the database, past what is cached.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param Run_Item_Type $type The type of the item.
+	 * @param int           $id   Item ID.
+	 *
+	 * @throws Run_Query_Failed When the database could not answer.
+	 *
+	 * @return bool
+	 */
+	public function exists( Run_Item_Type $type, int $id ): bool {
+		global $wpdb;
+
+		return (bool) $this->read(
+			match ( $type ) {
+				Run_Item_Type::COMMENTS => "SELECT comment_ID FROM {$wpdb->comments} WHERE comment_ID = %d",
+				Run_Item_Type::POSTS, Run_Item_Type::ATTACHMENTS => "SELECT ID FROM {$wpdb->posts} WHERE ID = %d",
+				Run_Item_Type::TERMS    => "SELECT term_id FROM {$wpdb->terms} WHERE term_id = %d",
+				Run_Item_Type::USERS    => "SELECT ID FROM {$wpdb->users} WHERE ID = %d", // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users -- Only checks that the user still exists.
+			},
+			[ $id ]
+		);
+	}
+
+	/**
 	 * Runs a query and makes sure it was answered.
 	 *
 	 * @since 0.12.2
