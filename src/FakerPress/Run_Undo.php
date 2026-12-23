@@ -168,7 +168,10 @@ class Run_Undo {
 			}
 		}
 
-		$this->undo_items( $type, $this->items->find_children( $type, $run_id, $id ), $run_id );
+		// What was uploaded to an image has its turn on its own: it does not keep the image, see find_dependents().
+		if ( $type !== Run_Item_Type::ATTACHMENTS ) {
+			$this->undo_items( $type, $this->items->find_children( $type, $run_id, $id ), $run_id );
+		}
 
 		try {
 			$reason = $in_use[ $id ] ?? $this->find_dependents( $type, $id, $run_id ) ?? $this->delete( $type, $id, $subtype );

@@ -39,7 +39,7 @@ class Image_Usage {
 	 *
 	 * @var string
 	 */
-	protected const NUMBER_KEYS = 'width|height|size|crop|count|columns|ratio|user_?id|term_?id|_w|_h|_x|_y';
+	protected const NUMBER_KEYS = 'width|height|size|crop|count|columns|ratio|interval|speed|delay|duration|exclude|user_?id|term_?id|_w|_h|_x|_y';
 
 	/**
 	 * The meta in which an attachment records its own files.
@@ -447,9 +447,10 @@ class Image_Usage {
 	 */
 	protected function get_ids_in_text( string $text, int $post_id ): array {
 		$ids = $this->get_ids_in_blocks( str_contains( $text, '<!-- wp:' ) ? parse_blocks( $text ) : [] );
-		// Up to the next bracket, so text full of open ones is not searched to its end for each.
-		$shortcodes = $this->match_all( '/\[(?!(?:gallery|playlist)(?![\w-]))([\w-]++)([^\[\]]*+)\]/', $text );
-		$lists      = $this->match_all( '/\[(?:gallery|playlist)(?![\w-])([^\]]*+)\]/', $text );
+		// After the last bracket no shortcode ends, so none of the open ones there is searched for its end.
+		$closed     = substr( $text, 0, (int) strrpos( $text, ']' ) + 1 );
+		$shortcodes = $this->match_all( '/\[(?!(?:gallery|playlist)(?![\w-]))([\w-]*?(?:' . self::IMAGE_KEYS . ')[\w-]*+)([^\]]*+)\]/i', $closed );
+		$lists      = $this->match_all( '/\[(?:gallery|playlist)(?![\w-])([^\]]*+)\]/', $closed );
 		// A list ends before a number that starts the next name, such as `2x_image`.
 		$attributes = $this->match_all( '/(?<![\w-])([\w-]++)"?\s*+[=:]\s*+["\'\[\s]*+(\d++(?![\w-])(?:[\s"\',]++\d++(?![\w-]))*+)/', $text );
 		$galleries  = [];

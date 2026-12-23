@@ -374,7 +374,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		update_post_meta( $post, 'gallery_markup', '<div data-gallery="3 ' . $image( 'spaced-meta' ) . '"></div>' );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:acme/gallery {"items":[{"id":' . $image( 'item-id' ) . '},' . $image( 'item' ) . ']} /-->' ] );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:acf/gallery {"data":{"items_0_file":' . $image( 'item-field' ) . '}} /-->' ] );
-		static::factory()->post->create( [ 'post_content' => '[single_image id="' . $image( 'image-shortcode' ) . '"]' ] );
+		static::factory()->post->create( [ 'post_content' => '[single_image id="' . $image( 'image-shortcode' ) . '" title="Photos [2024"]' ] );
 		foreach ( [ 'closed' => '[gallery/]', 'bracket' => '[gallery title="Photos [2024"]', 'nbsp' => "[gallery\u{a0}columns=\"2\"]" ] as $name => $gallery ) {
 			wp_update_post(
 				[
@@ -420,7 +420,10 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 
 		$unused = $this->make_image( 'unused.gif' );
 		static::factory()->post->create( [ 'post_content' => "[gallery id=\"{$named}\" exclude=\"{$unused}\"/]" ] );
-		// The ID of a user, and how dark a cover is.
+		// The ID of a user or a term, a time, an image left out, and how dark a cover is.
+		static::factory()->post->create( [ 'post_content' => "[acme_gallery ids=\"3\" interval=\"{$unused}\" exclude=\"{$unused}\"]<!-- wp:acme/gallery {\"termId\":{$unused}} /-->" ] );
+		// Open shortcodes that never end, which takes minutes when each is searched to the end.
+		update_post_meta( $post, 'endless_text', '{' . str_repeat( "[gallery {$unused}", 60000 ) );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:avatar {"userId":' . $unused . '} /--><!-- wp:cover {"dimRatio":' . $unused . '} --><!-- /wp:cover -->' ] );
 		wp_update_post(
 			[
@@ -550,6 +553,21 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 			]
 		);
 		static::factory()->comment->create( [ 'comment_post_ID' => $shows_own ] );
+		// Both go, though the one that shows the other as its upload is newer.
+		$older  = $this->make_image( 'older.gif' );
+		$parent = $this->make_image( 'parent.gif' );
+		wp_update_post(
+			[
+				'ID'           => $parent,
+				'post_content' => '[gallery]',
+			]
+		);
+		wp_update_post(
+			[
+				'ID'          => $older,
+				'post_parent' => $parent,
+			]
+		);
 		// Goes with the image that shows it.
 		$shown = $this->make_image( 'shown.gif' );
 		$shows = $this->make_image( 'shows.gif' );
@@ -566,7 +584,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame(
 			[
-				[ 'attachments' => 2 ],
+				[ 'attachments' => 4 ],
 				[
 					'attachments' => [
 						Kept_Reason::FAILED->value => [ $refused ],
