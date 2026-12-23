@@ -129,7 +129,7 @@ class Run_Filter {
 
 		// A run can make posts of any status, trash included. `perm` keeps other people's private posts out.
 		if ( ! $query->get( 'post_status' ) ) {
-			$query->set( 'post_status', array_values( get_post_stati() ) );
+			$query->set( 'post_status', [ ...array_values( get_post_stati( [ 'internal' => false ] ) ), 'trash' ] );
 			$query->set( 'perm', 'readable' );
 		}
 	}

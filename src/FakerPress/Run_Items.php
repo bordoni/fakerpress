@@ -152,8 +152,8 @@ class Run_Items {
 	 *
 	 * @since 0.12.2
 	 *
-	 * @param Run_Item_Type $type   The type of the items.
-	 * @param string        $run_id The run ID.
+	 * @param Run_Item_Type $type      The type of the items.
+	 * @param string        $run_id    The run ID.
 	 * @param int           $parent_id The item they are under.
 	 *
 	 * @throws Run_Query_Failed When the database could not answer.

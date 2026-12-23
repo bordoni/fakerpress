@@ -73,17 +73,16 @@ class Run_Undo {
 	 *
 	 * @since 0.12.2
 	 *
-	 * @param string         $run_id   The run ID.
-	 * @param int            $limit    How many items to go through.
-	 * @param ?Run_Item_Type $type     Type to resume at. Null starts from the beginning.
-	 * @param int            $before   Resume below this ID.
-	 * @param int[]          $settings IDs of the posts and images the site's settings name, such as the homepage.
+	 * @param string         $run_id The run ID.
+	 * @param int            $limit  How many items to go through.
+	 * @param ?Run_Item_Type $type   Type to resume at. Null starts from the beginning.
+	 * @param int            $before Resume below this ID.
 	 *
 	 * @throws Run_Undo_Stopped When an error stopped the batch, with what it did before that.
 	 *
 	 * @return Run_Undo_Batch
 	 */
-	public function undo_batch( string $run_id, int $limit, ?Run_Item_Type $type = null, int $before = PHP_INT_MAX, array $settings = [] ): Run_Undo_Batch {
+	public function undo_batch( string $run_id, int $limit, ?Run_Item_Type $type = null, int $before = PHP_INT_MAX ): Run_Undo_Batch {
 		$this->deleted = [];
 		$this->kept    = [];
 		$this->handled = [];
@@ -96,7 +95,7 @@ class Run_Undo {
 
 			foreach ( array_slice( $types, $start ) as $current ) {
 				$items = $this->items->find( $current, $run_id, $before, $limit );
-				$this->undo_items( $current, $items, $run_id, $settings );
+				$this->undo_items( $current, $items, $run_id );
 
 				$limit -= count( $items );
 
@@ -114,49 +113,80 @@ class Run_Undo {
 	}
 
 	/**
-	 * Undoes items of one type, each after what the run nested under it.
+	 * Undoes items of one type.
 	 *
 	 * @since 0.12.2
 	 *
-	 * @param Run_Item_Type      $type     The type of the items.
-	 * @param array<int, string> $items    Items from `Run_Items::find()`.
-	 * @param string             $run_id   The run ID.
-	 * @param int[]              $settings IDs of the posts and images the site's settings name.
+	 * @param Run_Item_Type      $type   The type of the items.
+	 * @param array<int, string> $items  Items from `Run_Items::find()`.
+	 * @param string             $run_id The run ID.
 	 *
 	 * @throws \Throwable When the database or a delete hook failed.
 	 *
 	 * @return void
 	 */
-	protected function undo_items( Run_Item_Type $type, array $items, string $run_id, array $settings ): void {
-		$items  = array_diff_key( $items, $this->handled[ $type->value ] ?? [] );
-		$in_use = $this->find_in_use( $type, array_keys( $items ), $run_id, $settings );
+	protected function undo_items( Run_Item_Type $type, array $items, string $run_id ): void {
+		$items   = array_diff_key( $items, $this->handled[ $type->value ] ?? [] );
+		$holders = $type === Run_Item_Type::ATTACHMENTS ? $this->images->find_holders( array_keys( $items ), $run_id ) : [];
+		$items  += array_fill_keys( array_merge( [], ...array_values( $holders ) ), 'attachment' );
+		$in_use  = $this->find_in_use( $type, array_keys( $items ), $run_id );
 
 		foreach ( $items as $id => $subtype ) {
-			if ( isset( $this->handled[ $type->value ][ $id ] ) ) {
-				continue;
-			}
-
-			$this->handled[ $type->value ][ $id ] = true;
-			$this->undo_items( $type, $this->items->find_children( $type, $run_id, $id ), $run_id, $settings );
-
-			try {
-				$reason = $in_use[ $id ] ?? $this->find_dependents( $type, $id, $run_id ) ?? $this->delete( $type, $id, $subtype );
-			} catch ( \Throwable $error ) {
-				// A hook can fail after WordPress deleted the item.
-				if ( ! $this->items->exists( $type, $id ) ) {
-					$this->deleted[ $type->value ] = ( $this->deleted[ $type->value ] ?? 0 ) + 1;
-				}
-
-				throw $error;
-			}
-
-			if ( $reason === null ) {
-				$this->deleted[ $type->value ] = ( $this->deleted[ $type->value ] ?? 0 ) + 1;
-				continue;
-			}
-
-			$this->kept[ $type->value ][ $reason->value ][] = $id;
+			$this->undo_item( $type, $id, $subtype, $run_id, $in_use, $holders );
 		}
+	}
+
+	/**
+	 * Undoes one item, after the images that hold it and what the run nested under it. If one of those is still
+	 * there, for whatever reason, the item stays too.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param Run_Item_Type           $type    The type of the item.
+	 * @param int                     $id      Item ID.
+	 * @param string                  $subtype Its post type or taxonomy.
+	 * @param string                  $run_id  The run ID.
+	 * @param array<int, Kept_Reason> $in_use  Reasons from `find_in_use()`.
+	 * @param array<int, int[]>       $holders Images of the run that hold an image, from `Image_Usage::find_holders()`.
+	 *
+	 * @throws \Throwable When the database or a delete hook failed.
+	 *
+	 * @return void
+	 */
+	protected function undo_item( Run_Item_Type $type, int $id, string $subtype, string $run_id, array $in_use, array $holders ): void {
+		if ( isset( $this->handled[ $type->value ][ $id ] ) ) {
+			return;
+		}
+
+		$this->handled[ $type->value ][ $id ] = true;
+
+		foreach ( $holders[ $id ] ?? [] as $holder ) {
+			$this->undo_item( $type, $holder, $subtype, $run_id, $in_use, $holders );
+
+			if ( $this->items->exists( $type, $holder ) ) {
+				$in_use[ $id ] = Kept_Reason::IN_USE;
+			}
+		}
+
+		$this->undo_items( $type, $this->items->find_children( $type, $run_id, $id ), $run_id );
+
+		try {
+			$reason = $in_use[ $id ] ?? $this->find_dependents( $type, $id, $run_id ) ?? $this->delete( $type, $id, $subtype );
+		} catch ( \Throwable $error ) {
+			// A hook can fail after WordPress deleted the item.
+			if ( ! $this->items->exists( $type, $id ) ) {
+				$this->deleted[ $type->value ] = ( $this->deleted[ $type->value ] ?? 0 ) + 1;
+			}
+
+			throw $error;
+		}
+
+		if ( $reason === null ) {
+			$this->deleted[ $type->value ] = ( $this->deleted[ $type->value ] ?? 0 ) + 1;
+			return;
+		}
+
+		$this->kept[ $type->value ][ $reason->value ][] = $id;
 	}
 
 	/**
@@ -256,73 +286,50 @@ class Run_Undo {
 	 *
 	 * @since 0.12.2
 	 *
-	 * @param Run_Item_Type $type     The type of the items.
-	 * @param int[]         $ids      Item IDs.
-	 * @param string        $run_id   The run ID.
-	 * @param int[]         $settings IDs of the posts and images the site's settings name.
+	 * @param Run_Item_Type $type   The type of the items.
+	 * @param int[]         $ids    Item IDs.
+	 * @param string        $run_id The run ID.
 	 *
 	 * @throws Run_Query_Failed When the database could not answer.
 	 *
 	 * @return array<int, Kept_Reason> The reason to keep each item that is referred to, keyed by item ID.
 	 */
-	protected function find_in_use( Run_Item_Type $type, array $ids, string $run_id, array $settings ): array {
+	protected function find_in_use( Run_Item_Type $type, array $ids, string $run_id ): array {
 		if ( ! $ids ) {
 			return [];
 		}
 
 		$found = match ( $type ) {
 			Run_Item_Type::COMMENTS    => [],
-			Run_Item_Type::POSTS       => array_merge( $this->find_in_menus( 'post_type', $ids ), $settings ),
+			Run_Item_Type::POSTS       => array_merge( $this->find_in_menus( 'post_type', $ids ), $this->find_in_page_settings( $ids ) ),
 			Run_Item_Type::TERMS       => $this->find_in_menus( 'taxonomy', $ids ),
 			Run_Item_Type::USERS       => $this->find_commenters( $ids ),
-			Run_Item_Type::ATTACHMENTS => $this->find_images_in_use( $ids, $run_id, $settings ),
+			Run_Item_Type::ATTACHMENTS => array_merge( $this->images->find_used( $ids, $run_id ), $this->find_in_menus( 'post_type', $ids ) ),
 		};
 
 		return array_fill_keys( $found, $type === Run_Item_Type::USERS ? Kept_Reason::OWNS_CONTENT : Kept_Reason::IN_USE );
 	}
 
 	/**
-	 * Finds the images something uses, those in the meta of another image of the run that stays included.
+	 * Finds the pages the site's settings name, such as the homepage or a page a plugin asks for. WordPress resets
+	 * its own settings when the page is deleted.
 	 *
 	 * @since 0.12.2
 	 *
-	 * @param int[]  $ids      Attachment IDs.
-	 * @param string $run_id   The run ID.
-	 * @param int[]  $settings IDs of the posts and images the site's settings name.
+	 * @param int[] $ids Post IDs.
 	 *
-	 * @throws Run_Query_Failed When the database could not answer.
-	 *
-	 * @return int[] The IDs of the images that are used.
+	 * @return int[] The IDs a setting names.
 	 */
-	protected function find_images_in_use( array $ids, string $run_id, array $settings ): array {
-		$images  = $ids;
-		$holders = [];
+	protected function find_in_page_settings( array $ids ): array {
+		global $wpdb;
 
-		// An image can hold one that holds another, and each can be in a batch of its own.
-		for ( $next = $ids; $next; ) {
-			$found    = $this->images->find_holders( $next, $run_id );
-			$next     = array_values( array_diff( array_unique( array_merge( [], ...array_values( $found ) ) ), $images ) );
-			$images   = array_merge( $images, $next );
-			$holders += $found;
-		}
+		$placeholders = implode( ', ', array_fill( 0, count( $ids ), '%s' ) );
+		$rows         = $this->items->read(
+			"SELECT option_value AS id FROM {$wpdb->options} WHERE option_name LIKE %s AND option_name NOT LIKE %s AND option_value IN ( {$placeholders} )",
+			[ '%page%', '%per_page%', ...$ids ]
+		);
 
-		$used  = array_merge( $this->images->find_used( $images, $run_id ), $this->find_in_menus( 'post_type', $images ), $settings );
-		$stays = $used;
-
-		foreach ( array_unique( array_merge( [], ...array_values( $holders ) ) ) as $holder ) {
-			if ( $this->find_dependents( Run_Item_Type::ATTACHMENTS, $holder, $run_id ) ) {
-				$stays[] = $holder;
-			}
-		}
-
-		do {
-			$held  = array_keys( array_filter( $holders, static fn( array $by ): bool => (bool) array_intersect( $by, $stays ) ) );
-			$new   = array_diff( $held, $used );
-			$used  = array_merge( $used, $new );
-			$stays = array_merge( $stays, $new );
-		} while ( $new );
-
-		return array_intersect( $ids, $used );
+		return array_map( 'intval', array_column( $rows, 'id' ) );
 	}
 
 	/**
@@ -347,25 +354,42 @@ class Run_Undo {
 			[ $kind, ...$ids ]
 		);
 		$linked       = array_map( 'intval', array_column( $rows, 'id' ) );
-		$has_id       = implode( ' OR ', array_fill( 0, count( $ids ), 'post_content LIKE %s' ) );
 		$blocks       = $this->items->read(
-			"SELECT post_content AS value FROM {$wpdb->posts} WHERE post_type IN ( 'wp_navigation', 'wp_template', 'wp_template_part' ) AND ( {$has_id} )",
-			array_map( static fn( int $id ): string => '%"id":' . $id . '%', $ids )
+			"SELECT post_content AS value FROM {$wpdb->posts} WHERE post_type <> 'revision' AND post_content LIKE CAST( %s AS BINARY )",
+			[ '%<!-- wp:navigation-%' ]
 		);
 
 		foreach ( $blocks as $block ) {
-			preg_match_all( '/<!-- wp:navigation-(?:link|submenu) (\{.*?\}) \/?-->/s', $block->value, $links );
-
-			foreach ( $links[1] as $link ) {
-				$link = json_decode( $link, true );
-
-				if ( ( $link['kind'] ?? '' ) === str_replace( '_', '-', $kind ) ) {
-					$linked[] = (int) ( $link['id'] ?? 0 );
-				}
-			}
+			$linked = array_merge( $linked, $this->get_navigation_links( parse_blocks( $block->value ), str_replace( '_', '-', $kind ) ) );
 		}
 
 		return array_intersect( $ids, $linked );
+	}
+
+	/**
+	 * Gets the IDs the links of Navigation blocks go to, those inside other blocks included.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param array[] $blocks Parsed blocks.
+	 * @param string  $kind   What the links go to, `post-type` or `taxonomy`.
+	 *
+	 * @return int[]
+	 */
+	protected function get_navigation_links( array $blocks, string $kind ): array {
+		$ids = [];
+
+		foreach ( $blocks as $block ) {
+			$is_link = in_array( $block['blockName'], [ 'core/navigation-link', 'core/navigation-submenu' ], true );
+
+			if ( $is_link && ( $block['attrs']['kind'] ?? $kind ) === $kind ) {
+				$ids[] = (int) ( $block['attrs']['id'] ?? 0 );
+			}
+
+			$ids = array_merge( $ids, $this->get_navigation_links( $block['innerBlocks'], $kind ) );
+		}
+
+		return $ids;
 	}
 
 	/**

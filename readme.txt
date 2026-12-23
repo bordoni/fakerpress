@@ -86,7 +86,7 @@ Every item created by one click on Generate stores the same run ID in its `_fake
 
 = View and Undo a Run =
 
-When Generate finishes, **View in list** opens the WordPress list of posts, media, users, comments or terms filtered to what that run made. **Undo** permanently deletes only that run, after showing how many items of each type it made. What the rest of the site depends on is kept, with the reason: posts with other comments, images and terms something else uses, pages in a menu or set as the homepage, and users who own content. Undoing is for administrators.
+When Generate finishes, **View in list** opens the WordPress list of posts, media, users, comments or terms filtered to what that run made. **Undo** permanently deletes only that run, after showing how many items of each type it made. What FakerPress can tell the rest of the site uses is kept, with the reason: posts with other comments, images and terms something else uses, pages in a menu or set as the homepage, and users who own content. It cannot tell when a plugin stores only the ID of an image or a page under a name that does not say so, such as a custom field called "headshot". Undoing is for administrators.
 
 = Who Can Generate =
 
@@ -191,7 +191,7 @@ Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpres
 
 = 0.12.2 &mdash; TBD =
 
-* Feature - See and undo what a run made. When Generate finishes, or stops halfway, the result links to the WordPress lists of posts, media, users, comments and terms filtered to that run, and administrators get an Undo button that permanently deletes only that run, in batches. It keeps what the rest of the site depends on and says why: posts with comments from outside the run, images and terms something else uses, pages in a menu or set as the homepage, anything something else is nested under, and users who own content. The new `GET /fakerpress/v1/runs/items` and `POST /fakerpress/v1/runs/undo` routes do the same for any run ID. Props @faisalahammad [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+* Feature - See and undo what a run made. When Generate finishes, or stops halfway, the result links to the WordPress lists of posts, media, users, comments and terms filtered to that run, and administrators get an Undo button that permanently deletes only that run, in batches. It keeps what it can tell the rest of the site uses and says why: posts with comments from outside the run, images and terms something else uses, pages in a menu or set as the homepage, anything something else is nested under, and users who own content. The new `GET /fakerpress/v1/runs/items` and `POST /fakerpress/v1/runs/undo` routes do the same for any run ID. Props @faisalahammad [[#121](https://github.com/bordoni/fakerpress/issues/121)]
 * Tweak - A generate request that stops with an error returns the `run_id` of what it already saved. [[#121](https://github.com/bordoni/fakerpress/issues/121)]
 * Fix - Deleting a generated post also removes it from terms its post type does not support, such as a tag on a page. WordPress left those behind. [[#121](https://github.com/bordoni/fakerpress/issues/121)]
 

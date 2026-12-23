@@ -9,6 +9,7 @@ namespace FakerPress;
 
 use FakerPress\Exceptions\Run_Query_Failed;
 use FakerPress\Module\Abstract_Module;
+use FakerPress\Module\Attachment;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -83,14 +84,16 @@ class Image_Usage {
 					$this->find_in_meta_of_run( $ids, $run_id ),
 					$this->find_by_name( $ids, $run_id ),
 					$this->find_by_id_in_meta( $ids, $run_id ),
-					$this->find_by_id_in_content( $ids, $run_id )
+					$this->find_by_id_in_content( $ids, $run_id ),
+					$this->find_in_gallery_of_parent( $ids )
 				)
 			)
 		);
 	}
 
 	/**
-	 * Finds which images of a run have other images of it in their meta, where a meta rule can store them.
+	 * Finds which images of a run have other images of it in their meta, where a meta rule can store them. An image
+	 * can hold one that holds another, so those of the holders are looked up too.
 	 *
 	 * @since 0.12.2
 	 *
@@ -104,30 +107,40 @@ class Image_Usage {
 	public function find_holders( array $ids, string $run_id ): array {
 		global $wpdb;
 
-		$values = array_combine( $ids, $ids );
-
-		foreach ( $ids as $id ) {
-			$url = wp_get_attachment_url( $id );
-
-			if ( $url ) {
-				$values[ $url ] = $id;
-			}
-		}
-
-		$rows    = $this->items->read(
-			"SELECT held.post_id AS holder, held.meta_value AS value FROM {$wpdb->postmeta} held
-				WHERE held.post_id IN ( {$this->get_images_of_run_sql()} ) AND held.meta_value IN ( {$this->get_placeholders( $values )} )",
-			[ Abstract_Module::RUN_ID_META_KEY, strtolower( $run_id ), ...array_map( 'strval', array_keys( $values ) ) ]
-		);
 		$holders = [];
+		$seen    = $ids;
 
-		foreach ( $rows as $row ) {
-			// The database compares text more loosely than PHP does.
-			$image = $values[ $row->value ] ?? null;
+		while ( $ids ) {
+			$values = array_combine( $ids, $ids );
 
-			if ( $image && $image !== (int) $row->holder ) {
-				$holders[ $image ][] = (int) $row->holder;
+			foreach ( $ids as $id ) {
+				$url = wp_get_attachment_url( $id );
+
+				if ( $url ) {
+					$values[ $url ] = $id;
+				}
 			}
+
+			$rows = $this->items->read(
+				"SELECT post_id AS holder, meta_value AS value FROM {$wpdb->postmeta}
+					WHERE post_id IN ( {$this->get_images_of_run_sql()} ) AND meta_value IN ( {$this->get_placeholders( $values )} )",
+				[ ...$this->get_images_of_run_args( $run_id ), ...array_map( 'strval', array_keys( $values ) ) ]
+			);
+			$ids  = [];
+
+			foreach ( $rows as $row ) {
+				$holder = (int) $row->holder;
+				// The database compares text more loosely than PHP does.
+				$image = $values[ $row->value ] ?? $holder;
+
+				if ( $image !== $holder ) {
+					$holders[ $image ][] = $holder;
+					$ids[]               = $holder;
+				}
+			}
+
+			$ids  = array_values( array_diff( array_unique( $ids ), $seen ) );
+			$seen = array_merge( $seen, $ids );
 		}
 
 		return $holders;
@@ -185,7 +198,7 @@ class Image_Usage {
 
 		$own_keys = $this->get_placeholders( self::OWN_KEYS );
 		$images   = $this->get_images_of_run_sql();
-		$run      = [ Abstract_Module::RUN_ID_META_KEY, strtolower( $run_id ) ];
+		$run      = $this->get_images_of_run_args( $run_id );
 		$found    = [];
 
 		// Only posts made or changed since the images can have them.
@@ -242,27 +255,33 @@ class Image_Usage {
 
 		[ $has_id, $id_args ] = $this->get_id_condition( 'meta_value', $ids );
 
-		$own_keys = $this->get_placeholders( self::OWN_KEYS );
-		$rows     = $this->items->read(
-			"SELECT DISTINCT meta_key AS name, meta_value AS value FROM {$wpdb->postmeta}
-				WHERE meta_key NOT IN ( {$own_keys} ) AND {$has_id} AND meta_key REGEXP %s AND post_id NOT IN ( {$this->get_images_of_run_sql()} )",
-			[ ...self::OWN_KEYS, ...$id_args, self::IMAGE_KEYS, Abstract_Module::RUN_ID_META_KEY, strtolower( $run_id ) ]
+		// Under a key that holds images, or under any key when the value can have such a key inside.
+		$condition = "{$has_id} AND ( meta_key REGEXP %s OR meta_value LIKE CAST( %s AS BINARY ) )";
+		$args      = [ ...$id_args, self::IMAGE_KEYS, '%{%' ];
+		$own_keys  = $this->get_placeholders( self::OWN_KEYS );
+		$held      = array_merge(
+			$this->read_ids(
+				$ids,
+				"SELECT meta_id AS row_id, meta_key AS name, meta_value AS value FROM {$wpdb->postmeta}
+					WHERE meta_id > %d AND meta_key NOT IN ( {$own_keys} ) AND {$condition} AND post_id NOT IN ( {$this->get_images_of_run_sql()} )",
+				[ ...self::OWN_KEYS, ...$args, ...$this->get_images_of_run_args( $run_id ) ]
+			),
+			$this->read_ids( $ids, "SELECT meta_id AS row_id, meta_key AS name, meta_value AS value FROM {$wpdb->termmeta} WHERE meta_id > %d AND {$condition}", $args ),
+			$this->read_ids( $ids, "SELECT umeta_id AS row_id, meta_key AS name, meta_value AS value FROM {$wpdb->usermeta} WHERE umeta_id > %d AND {$condition}", $args ),
+			$this->read_ids( $ids, "SELECT meta_id AS row_id, meta_key AS name, meta_value AS value FROM {$wpdb->commentmeta} WHERE meta_id > %d AND {$condition}", $args )
 		);
-
-		foreach ( [ $wpdb->termmeta, $wpdb->usermeta, $wpdb->commentmeta ] as $table ) {
-			$rows = array_merge( $rows, $this->items->read( "SELECT DISTINCT meta_key AS name, meta_value AS value FROM {$table} WHERE {$has_id} AND meta_key REGEXP %s", [ ...$id_args, self::IMAGE_KEYS ] ) );
-		}
 
 		[ $has_id, $id_args ] = $this->get_id_condition( 'option_value', $ids );
 
-		$rows = array_merge( $rows, $this->items->read( "SELECT option_name AS name, option_value AS value FROM {$wpdb->options} WHERE option_name REGEXP %s AND {$has_id}", [ '^(widget_|theme_mods_|options_|site_logo$|site_icon$)', ...$id_args ] ) );
-		$held = [];
-
-		foreach ( $rows as $row ) {
-			$held = array_merge( $held, $this->get_ids_in( $row->value, $row->name ) );
-		}
-
-		return array_intersect( $ids, $held );
+		return array_merge(
+			$held,
+			$this->read_ids(
+				$ids,
+				"SELECT option_id AS row_id, option_name AS name, option_value AS value FROM {$wpdb->options}
+					WHERE option_id > %d AND option_name NOT LIKE %s AND ( option_name REGEXP %s OR option_value LIKE CAST( %s AS BINARY ) ) AND {$has_id}",
+				[ $this->contains( '_transient_' ), '^(options_|site_logo$|site_icon$)', '%{%', ...$id_args ]
+			)
+		);
 	}
 
 	/**
@@ -280,21 +299,59 @@ class Image_Usage {
 
 		[ $has_id, $id_args ] = $this->get_id_condition( 'post_content', $ids );
 
+		return $this->read_ids(
+			$ids,
+			"SELECT ID AS row_id, '' AS name, post_content AS value FROM {$wpdb->posts} WHERE ID > %d AND ( ID > %d OR post_modified_gmt >= %s )
+				AND {$has_id} AND ( post_content LIKE CAST( %s AS BINARY ) OR post_content LIKE CAST( %s AS BINARY ) )",
+			[ min( $ids ), $this->get_start( $run_id ), ...$id_args, '%[%=%]%', '%<!-- wp:%{%' ]
+		);
+	}
+
+	/**
+	 * Finds the images uploaded to a post with a gallery, which shows all of them when it names none.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param int[] $ids Attachment IDs.
+	 *
+	 * @return int[] The IDs that were found.
+	 */
+	protected function find_in_gallery_of_parent( array $ids ): array {
+		global $wpdb;
+
+		$rows = $this->items->read(
+			"SELECT image.ID FROM {$wpdb->posts} image INNER JOIN {$wpdb->posts} parent ON parent.ID = image.post_parent
+				WHERE image.ID IN ( {$this->get_placeholders( $ids )} ) AND ( parent.post_content LIKE %s OR parent.post_content LIKE %s )",
+			[ ...$ids, '%[gallery%', '%[playlist%' ]
+		);
+
+		return array_map( 'intval', array_column( $rows, 'ID' ) );
+	}
+
+	/**
+	 * Reads the image IDs in stored values. Values can be long, so only a few are in memory at a time.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param int[]             $ids   The IDs to look for.
+	 * @param string            $query Selects `row_id`, `name` and `value`, with the `row_id` to start after as the first placeholder.
+	 * @param array<int|string> $args  The values of the other placeholders.
+	 *
+	 * @return int[] The IDs that were found.
+	 */
+	protected function read_ids( array $ids, string $query, array $args ): array {
 		$held  = [];
 		$after = 0;
 
-		// Content can be long, so only a few posts are in memory at a time.
 		do {
-			$rows = $this->items->read(
-				"SELECT ID, post_content AS value FROM {$wpdb->posts} WHERE ID > %d AND ( ID > %d OR post_modified_gmt >= %s )
-					AND {$has_id} AND ( post_content LIKE CAST( %s AS BINARY ) OR post_content LIKE CAST( %s AS BINARY ) ) ORDER BY ID LIMIT 200",
-				[ $after, min( $ids ), $this->get_start( $run_id ), ...$id_args, '%[%=%]%', '%<!-- wp:%{%' ]
-			);
+			$rows = $this->items->read( "{$query} ORDER BY row_id LIMIT 200", [ $after, ...$args ] );
 
 			foreach ( $rows as $row ) {
-				$held  = array_merge( $held, array_intersect( $ids, $this->get_ids_in( $row->value, '' ) ) );
-				$after = (int) $row->ID;
+				$held  = array_merge( $held, array_intersect( $ids, $this->get_ids_in( $row->value, $row->name ) ) );
+				$after = (int) $row->row_id;
 			}
+
+			$held = array_unique( $held );
 		} while ( $rows );
 
 		return $held;
@@ -309,19 +366,32 @@ class Image_Usage {
 	 * @param mixed  $value The value.
 	 * @param string $key   The keys that lead to it, with slashes in between.
 	 *
+	 * @throws Run_Query_Failed When the value could not be searched.
+	 *
 	 * @return int[]
 	 */
-	protected function get_ids_in( $value, string $key ): array {
-		if ( is_string( $value ) ) {
-			// Without classes, so reading a value never runs code.
-			$data  = is_serialized( $value ) ? @unserialize( $value, [ 'allowed_classes' => false ] ) : json_decode( $value, true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- A broken value has no IDs, and maybe_unserialize() creates objects.
-			$value = is_array( $data ) || is_object( $data ) ? $data : $value;
+	protected function get_ids_in( mixed $value, string $key ): array {
+		if ( is_string( $value ) && is_serialized( $value ) ) {
+			// Without classes, so reading a value never runs code. JSON has no references, so it cannot be endless.
+			$data = json_decode( (string) json_encode( @unserialize( $value, [ 'allowed_classes' => false ] ) ), true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.WP.AlternativeFunctions.json_encode_json_encode -- maybe_unserialize() creates objects, wp_json_encode() follows a value inside itself, and a broken value is handled below.
+
+			if ( ! is_array( $data ) ) {
+				// It cannot be read, so any number in it can be an image.
+				return wp_parse_id_list( preg_replace( '/\D+/', ',', $value ) );
+			}
+
+			$value = $data;
 		}
 
-		if ( is_array( $value ) || is_object( $value ) ) {
+		if ( is_string( $value ) ) {
+			$data  = json_decode( $value, true );
+			$value = is_array( $data ) ? $data : $value;
+		}
+
+		if ( is_array( $value ) ) {
 			$ids = [];
 
-			foreach ( (array) $value as $name => $child ) {
+			foreach ( $value as $name => $child ) {
 				$ids = array_merge( $ids, $this->get_ids_in( $child, "{$key}/{$name}" ) );
 			}
 
@@ -338,7 +408,11 @@ class Image_Usage {
 			return $holds_images ? wp_parse_id_list( (string) $value ) : [];
 		}
 
-		preg_match_all( '/(?<![\w-])(?:ids|include|[\w-]*(?:' . self::IMAGE_KEYS . ')[\w-]*)"?\s*[=:]\s*["\'\[\s]*(\d[\d,\s]*)/i', (string) $value, $lists );
+		$pattern = '/(?<![\w-])(?:ids|include|[\w-]*(?:' . self::IMAGE_KEYS . ')[\w-]*)"?\s*[=:]\s*["\'\[\s]*(\d[\d,\s]*)/i';
+
+		if ( preg_match_all( $pattern, (string) $value, $lists ) === false ) {
+			throw new Run_Query_Failed( __( 'Some content is too long to tell which images it uses.', 'fakerpress' ) );
+		}
 
 		return wp_parse_id_list( implode( ',', $lists[1] ) );
 	}
@@ -367,7 +441,7 @@ class Image_Usage {
 	}
 
 	/**
-	 * Gets the query for the IDs of the images of a run, with placeholders for the meta key and the run ID.
+	 * Gets the query for the IDs of the images of a run. Its placeholders take `get_images_of_run_args()`.
 	 *
 	 * @since 0.12.2
 	 *
@@ -376,7 +450,21 @@ class Image_Usage {
 	protected function get_images_of_run_sql(): string {
 		global $wpdb;
 
-		return "SELECT run.post_id FROM {$wpdb->postmeta} run INNER JOIN {$wpdb->posts} image ON image.ID = run.post_id AND image.post_type = 'attachment' WHERE run.meta_key = %s AND run.meta_value = %s";
+		return "SELECT run.post_id FROM {$wpdb->postmeta} run INNER JOIN {$wpdb->posts} image ON image.ID = run.post_id AND image.post_type = 'attachment'
+			INNER JOIN {$wpdb->postmeta} flag ON flag.post_id = run.post_id AND flag.meta_key = %s AND flag.meta_value = '1' WHERE run.meta_key = %s AND run.meta_value = %s";
+	}
+
+	/**
+	 * Gets the values for the placeholders of `get_images_of_run_sql()`.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $run_id The run ID.
+	 *
+	 * @return string[]
+	 */
+	protected function get_images_of_run_args( string $run_id ): array {
+		return [ Attachment::get_flag(), Abstract_Module::RUN_ID_META_KEY, strtolower( $run_id ) ];
 	}
 
 	/**

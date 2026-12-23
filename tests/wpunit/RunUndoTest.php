@@ -331,6 +331,23 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		update_post_meta( $post, '_product_image_gallery', '1,' . $image( 'product' ) . ',2' );
 		update_post_meta( $post, 'gallery', [ [ 'id' => (string) $image( 'serialized' ) ] ] );
 		update_post_meta( $post, '_builder', wp_slash( wp_json_encode( [ 'url' => str_replace( 'builder.gif', 'builder-300x200.gif', wp_get_attachment_url( $image( 'builder' ) ) ) ] ) ) );
+		update_post_meta( $post, '_page_data', wp_slash( wp_json_encode( [ [ 'settings' => [ 'hero_image' => $image( 'nested-json' ) ] ] ] ) ) );
+		update_option( 'acme_settings', [ 'header' => [ 'logo' => $image( 'nested-option' ) ] ] );
+		// An array inside itself, which WordPress cannot save but a plugin can.
+		$GLOBALS['wpdb']->insert(
+			$GLOBALS['wpdb']->postmeta,
+			[
+				'post_id'    => $post,
+				'meta_key'   => 'endless',
+				'meta_value' => 'a:2:{s:7:"gallery";a:1:{i:0;i:' . $image( 'endless' ) . ';}s:6:"itself";R:1;}',
+			]
+		);
+		wp_update_post(
+			[
+				'ID'          => $image( 'uploaded-to' ),
+				'post_parent' => static::factory()->post->create( [ 'post_content' => '[gallery]' ] ),
+			]
+		);
 		update_term_meta( static::factory()->category->create(), 'thumbnail_id', $image( 'term' ) );
 		update_user_meta( get_current_user_id(), 'avatar', $image( 'user' ) );
 		update_option( 'widget_media_gallery', [ 2 => [ 'ids' => [ $image( 'widget' ) ] ] ] );
@@ -399,6 +416,35 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * An image stays when the image that holds it could not be deleted or is not marked as generated anymore.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_an_image_whose_holder_could_not_be_deleted(): void {
+		$held     = $this->make_image( 'held.gif' );
+		$refused  = $this->make_image( 'refused.gif' );
+		$adopted  = $this->make_image( 'adopted.gif' );
+		$unmarked = $this->make_image( 'unmarked.gif' );
+		update_post_meta( $refused, 'anything', $held );
+		update_post_meta( $unmarked, 'cover', $adopted );
+		delete_post_meta( $unmarked, 'fakerpress_flag' );
+		add_filter( 'pre_delete_attachment', static fn( $delete, \WP_Post $post ) => $post->ID === $refused ? false : $delete, 10, 2 );
+
+		$this->assertSame(
+			[
+				[],
+				[
+					'attachments' => [
+						Kept_Reason::IN_USE->value => [ $adopted, $held ],
+						Kept_Reason::FAILED->value => [ $refused ],
+					],
+				],
+			],
+			$this->undo()
+		);
+	}
+
+	/**
 	 * What a Navigation block links to stays, and an ID that is of another kind of item does not count.
 	 *
 	 * @test
@@ -415,9 +461,12 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 					. '<!-- wp:navigation-link {"label":"Other","type":"category","id":' . $other . ',"kind":"taxonomy"} /-->',
 			]
 		);
+		$in_page = $this->stamp( 'post', static::factory()->post->create( [ 'post_type' => 'page' ] ) );
+		static::factory()->post->create( [ 'post_content' => '<!-- wp:group --><!-- wp:navigation --><!-- wp:navigation-link { "id": ' . $in_page . ', "kind": "post-type" } /--><!-- /wp:navigation --><!-- /wp:group -->' ] );
 
 		$this->assertSame( [ 'posts' => 1 ], $this->undo()[0] );
 		$this->assertNull( get_post( $other ) );
+		$this->assertInstanceOf( \WP_Post::class, get_post( $in_page ) );
 	}
 
 	/**

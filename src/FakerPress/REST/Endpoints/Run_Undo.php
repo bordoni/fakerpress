@@ -102,8 +102,7 @@ class Run_Undo extends Abstract_Endpoint {
 				(int) $request->get_param( 'batch_size' ),
 				$type,
 				// An ID alone does not say which type it is of.
-				$type ? (int) ( $request->get_param( 'next_before' ) ?? PHP_INT_MAX ) : PHP_INT_MAX,
-				$this->get_ids_in_settings()
+				$type ? (int) ( $request->get_param( 'next_before' ) ?? PHP_INT_MAX ) : PHP_INT_MAX
 			);
 		} catch ( Run_Undo_Stopped $exception ) {
 			return $this->error_response(
@@ -156,26 +155,6 @@ class Run_Undo extends Abstract_Endpoint {
 			'deleted' => (object) $batch->deleted,
 			'kept'    => $kept,
 		];
-	}
-
-	/**
-	 * Gets the IDs of the posts and images the site's settings name. WordPress resets a setting when they are deleted.
-	 *
-	 * @since 0.12.2
-	 *
-	 * @return int[]
-	 */
-	protected function get_ids_in_settings(): array {
-		return array_filter(
-			array_map(
-				'intval',
-				[
-					get_option( 'page_on_front' ),
-					get_option( 'page_for_posts' ),
-					get_option( 'wp_page_for_privacy_policy' ),
-				]
-			)
-		);
 	}
 
 	/**
