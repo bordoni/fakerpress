@@ -5,7 +5,7 @@
 FakerPress is a clean way to generate fake and dummy content to your WordPress, great for developers who need testing
 
 **Contributors:** [bordoni](http://profiles.wordpress.org/bordoni)  
-**Tags:** [generator](http://wordpress.org/plugins/tags/generator), [dummy content](http://wordpress.org/plugins/tags/dummy+content), [lorem ipsun](http://wordpress.org/plugins/tags/lorem+ipsun), [testing](http://wordpress.org/plugins/tags/testing), [developer](http://wordpress.org/plugins/tags/developer)  
+**Tags:** [generator](http://wordpress.org/plugins/tags/generator), [dummy content](http://wordpress.org/plugins/tags/dummy+content), [lorem ipsum](http://wordpress.org/plugins/tags/lorem+ipsum), [testing](http://wordpress.org/plugins/tags/testing), [developer](http://wordpress.org/plugins/tags/developer)  
 **Requires at least:** 6.6  
 **Tested up to:** 7.2  
 **Stable tag:** 0.12.1  
@@ -21,7 +21,7 @@ The goal of FakerPress is to fill this gap, offering a solution for both develop
 
 > **Note: This plugin requires WordPress 6.6 and PHP 8.1 or higher to be activated.**
 
-[**Checkout our GitHub Repository**](http://fakerpress.com/r/github)
+[**Check out our GitHub Repository**](https://fakerpress.com/r/github)
 ### Components Included ###
 * Posts
 * Custom Post Types
@@ -32,7 +32,7 @@ The goal of FakerPress is to fill this gap, offering a solution for both develop
 * Categories
 * Comments
 * Custom Comment Types
-* Attachments (NEW)
+* Attachments
 
 ### Create Dummy Content ###
 During the development process, a WordPress developer will often need to fill up an empty theme or test site with placeholder content. Doing so manually can be time consuming. FakerPress allows you to speed up this process.
@@ -41,10 +41,10 @@ During the development process, a WordPress developer will often need to fill up
 FakerPress creates randomly generated attachments as Featured Images for your WordPress test content.
 
 ### Random Meta Information ###
-FakerPress enables you to generate custom placeholder meta information for Users, Posts, Terms, and Comments with 20 types of data.
+FakerPress enables you to generate custom placeholder meta information for Posts, Attachments, Users, Terms, and Comments with 20 types of data.
 
 ### Delete Generated Content ###
-After testing is complete, you can delete any FakerPress-generated dummy content all at once.
+After testing is complete, you can delete the content FakerPress generated from **FakerPress > Settings**. It is erased in batches, with a progress bar. Items FakerPress cannot confirm it generated, and generated posts with comments it did not create, are kept, and the page says how many.
 
 ### Randomized HTML ###
 When creating placeholder posts, FakerPress creates randomized HTML to allow you to catch bugs that an XML import may not.
@@ -52,8 +52,8 @@ When creating placeholder posts, FakerPress creates randomized HTML to allow you
 ### Include Images in HTML ###
 FakerPress also allows you to output images to your HTML tests, enabling testing for placeholder media.
 
-### Comments with Real Browser Data ###
-FakerPress includes examples of real browser data with generated comments, allowing for more robust testing.
+### Comments with Browser Data ###
+Generated comments include a random browser user agent, like the ones WordPress stores with the comments of real visitors.
 
 ### Generate Random Terms ###
 FakerPress includes custom settings to determine the quantity and type of terms generated for test content. The plugin then handles randomization to generate terms within those parameters for tailored test data.
@@ -61,11 +61,23 @@ FakerPress includes custom settings to determine the quantity and type of terms 
 ### Random User Profiles ###
 Manually generated data for test profiles might not catch edge cases. With FakerPress, randomized data fills up relevant fields with randomized information for more robust testing.
 
-### Modern REST API ###
-FakerPress now includes a comprehensive REST API for programmatic content generation. All modules support REST endpoints with batching capabilities for large-scale generation. Full OpenAPI documentation is available at `/wp-json/fakerpress/v1/docs`.
+### Names and Addresses in Ten Languages ###
+Every generator has a Locale field. Names, addresses, companies and phone numbers can be generated in English, French, German, Spanish, Portuguese (Brazil), Italian, Dutch, Japanese, Chinese (Simplified) or Russian. Japanese, Chinese and Russian need the PHP `intl` extension. Titles and body text stay Lorem Ipsum.
+
+### Scramble Real Users ###
+The **FakerPress > Scramble** page replaces the names, emails and author slugs of the existing users on a copy of a site with fake ones, up to 500 users at a time. It also clears their websites and biographies, logs them out, and replaces the name and email and clears the website, IP address and browser on the comments they wrote while logged in. Your own account, users FakerPress generated, usernames, passwords and data stored by other plugins are not changed, and a username can still contain a real name. Scrambling cannot be undone: run it on a copy, never on the live site.
+
+### Run Tracking ###
+Every item created by one click on Generate stores the same run ID in its `_fakerpress_run_id` meta, so you can tell which items were made together. The last 50 runs are kept in the `fakerpress_recent_runs` option, with the generator, the number of items, and when each run started and finished.
+
+### Who Can Generate ###
+Only administrators can generate content by default. They can open the generators to other roles under **FakerPress > Settings**; each generator still asks for its own capability, such as `create_users` for users.
+
+### REST API ###
+Every generator has a REST endpoint, which creates large amounts of content in batches. The OpenAPI specification is at `/wp-json/fakerpress/v1/docs/openapi`, for users who can generate.
 
 ### Generate Attachments ###
-Create realistic image attachments with customizable dimensions, multiple image providers (Placehold.co, Lorem Picsum), and automatic generation of alt text, captions, and descriptions. All images include proper attribution - Lorem Picsum images credit the original Unsplash photographers.
+Create image attachments with the dimensions you choose, from Placehold.co or Lorem Picsum, with optional alt text, captions, and descriptions. The caption always credits the source, and Lorem Picsum images name the Unsplash photographer when it is known.
 
 ### Types of Meta Included ###
 * Attachment
@@ -97,7 +109,7 @@ Great! There are several ways you can get involved to help make FakerPress bette
 
 1. **Report Bugs:** If you find a bug, error, or other problem, please report it! You can do this by [creating a new topic](https://wordpress.org/support/plugin/fakerpress) in the plugin forum. Once a developer can verify the bug by reproducing it, they will create an official bug report in GitHub where the bug will be worked on.
 2. **Suggest New Features:** Have an awesome idea? Please share it! Simply [create a new topic](https://wordpress.org/support/plugin/fakerpress) in the plugin forum to express your thoughts on why the feature should be included and get a discussion going around your idea.
-3. **Issue Pull Requests:** If you're a developer, the easiest way to get involved is to help out on [issues already reported](https://github.com/bordoni/fakerpress/issues) in GitHub. Be sure to check out the [contributing guide](https://github.com/bordoni/fakerpress/blob/master/contributing.md) for developers.
+3. **Issue Pull Requests:** If you're a developer, the easiest way to get involved is to help out on [issues already reported](https://github.com/bordoni/fakerpress/issues) in GitHub. Be sure to check out the [contributing guide](https://github.com/bordoni/fakerpress/blob/main/contributing.md) for developers.
 
 Thank you for wanting to make FakerPress better for everyone! [We salute you](https://www.youtube.com/watch?v=8fPf6L0XNvM).
 
@@ -119,12 +131,12 @@ FakerPress can generate the following types of content:
 ### Can I customize the placeholder content from FakerPress? ###
 Yes. There are a number of settings you can customize and change when generating placeholder content with FakerPress.
 
-With FakerPress, each type of content is generated individually via the related administration page in your WordPress Dashboard under the FakerPress Settings. Each type of content includes options for how many items you would like to generate, as well as related customizations, such as:
+With FakerPress, each type of content is generated individually on its own page under the FakerPress menu in your WordPress Dashboard. Each type of content includes options for how many items you would like to generate, as well as related customizations. Each one also has a Locale field and custom meta rules. For example:
 
 * Attachments: When generating attachment data, you can select the date range, image provider ([Placehold.co](https://placehold.co/) and [Lorem Picsum](https://picsum.photos/)), as well as the height and width or aspect ratio of the image. You can also assign images to parent posts and ask FakerPress to generate captions, alt text, and image descriptions.
-* Comments: FakerPress-generated comments can include different comment and/or post types. You can choose the number of comments generated, length, and whether HTML should be included in the sample comments, including specific HTML tags.
-* Posts: Posts generated by FakerPress include options for the quantity of posts, the desired date range, and post type. FakerPress allows you to choose the post size (in paragraphs), HTML tags, image provider, and the post excerpt size. You can also toggle comments and HTML.
-* Terms: Terms allow you to generate tags, categories, and other relevant post terms by quantity, size, and taxonomy.
+* Comments: You can choose which post types receive the comments, how many are generated, their dates and length, and whether HTML should be included in the sample comments, including specific HTML tags.
+* Posts: Posts generated by FakerPress include options for the quantity of posts, the desired date range, and post type. FakerPress allows you to choose the post size (in paragraphs), HTML tags, image provider, and the post excerpt size. You can also set the authors, parent posts, taxonomy terms and comment status, and turn HTML off.
+* Terms: Terms allow you to generate tags, categories, and terms of other public taxonomies by quantity, name size, and taxonomy.
 * Users: FakerPress will generate randomized users on your site, based on quantity and user roles. You can also add user descriptions, which includes settings for the length of the description, as well as HTML.
 
 ### Where does the dummy data come from? ###
@@ -134,7 +146,7 @@ FakerPress pulls from a handful of sources, primarily leveraging data from the P
 No, though there are plans to add as an optional feature in the future.
 
 ### How can I remove FakerPress-generated content? ###
-When finished with testing, you can remove all content generated by FakerPress via the **FakerPress > Settings** page in your WordPress Dashboard. Here, follow the instructions on the page to confirm and then delete the relevant content.
+When finished with testing, you can remove the content generated by FakerPress on the **FakerPress > Settings** page in your WordPress Dashboard. Type the phrase shown there, confirm, and wait for the progress bar to finish. Back up your database and uploads first: erasing cannot be undone.
 
 ### Where can I report a bug or request a feature? ###
 You can report any issues or feature requests via the [WordPress Plugin Forums](https://wordpress.org/support/plugin/fakerpress/) or via [GitHub](https://github.com/bordoni/fakerpress).
