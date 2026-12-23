@@ -479,7 +479,7 @@ class Attachment extends Abstract_Module {
 	 * @since 0.5.0
 	 * @since 0.12.0 Respects the multisite upload space, accepts JPEG, PNG, GIF, WebP and AVIF images only, and always
 	 *               deletes the temporary file.
-	 * @since 0.12.2 Refuses a URL that is not a valid http(s) URL before any request is made.
+	 * @since 0.12.2 Refuses a URL without an http(s) scheme and a host before any request is made. The request checks the host.
 	 *
 	 * @param string  $url            Which URL we are using to download.
 	 * @param integer $post_parent_id Which post this will be attached to.
