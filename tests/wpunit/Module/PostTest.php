@@ -372,11 +372,11 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 		$this->register_type( 'fp_no_comments', [ 'title' ] );
 
 		$always_open = new class( Factory::create() ) extends Post_Provider {
-			public function comment_status( $haystack = [] ) {
+			public function comment_status( mixed $haystack = [] ): string {
 				return 'open';
 			}
 
-			public function ping_status( $haystack = [] ) {
+			public function ping_status( mixed $haystack = [] ): string {
 				return 'open';
 			}
 		};

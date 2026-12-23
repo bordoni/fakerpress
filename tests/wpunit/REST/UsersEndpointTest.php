@@ -302,21 +302,26 @@ class UsersEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A login over the 50 characters WordPress allows in a nicename does not make the user fail to save.
+	 * A very long name still makes a user, also when its login needs a counter for the login and one for the email.
 	 *
 	 * @since 0.12.2
 	 *
 	 * @test
 	 */
-	public function it_should_save_a_user_whose_login_is_longer_than_a_nicename_may_be(): void {
+	public function it_should_save_users_with_a_very_long_name(): void {
 		$this->set_admin_user();
 
-		$login = str_repeat( 'a', 26 ) . '.' . str_repeat( 'b', 24 );
-		$ids   = $this->generate_users_named( str_repeat( 'a', 26 ), str_repeat( 'b', 24 ), 2 );
+		$login = str_repeat( 'a', 30 ) . '.' . str_repeat( 'b', 9 );
+		static::factory()->user->create( [ 'user_login' => $login ] );
 
-		$this->assertSame( $login, get_userdata( $ids[0] )->user_login );
+		foreach ( [ 'com', 'net', 'org' ] as $tld ) {
+			static::factory()->user->create( [ 'user_email' => "{$login}-1@example.{$tld}" ] );
+		}
 
-		$this->assertCount( 2, array_unique( array_map( static fn( $id ) => get_userdata( $id )->user_nicename, $ids ) ) );
+		$ids = $this->generate_users_named( str_repeat( 'a', 30 ), str_repeat( 'b', 30 ), 2 );
+
+		$this->assertSame( "{$login}-1-1", get_userdata( $ids[0] )->user_login );
+		$this->assertSame( "{$login}-1-2", get_userdata( $ids[1] )->user_login );
 	}
 
 	/**
