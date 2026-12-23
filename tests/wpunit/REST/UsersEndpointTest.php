@@ -9,7 +9,10 @@
 
 namespace FakerPress\Tests\REST;
 
+use FakerPress\Module\User;
+use FakerPress\Provider\WP_User as User_Provider;
 use FakerPress\Tests\Traits\REST_Test_Case;
+use FakerPress\ThirdParty\Faker\Factory;
 
 /**
  * Class UsersEndpointTest
@@ -267,5 +270,98 @@ class UsersEndpointTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertNotFalse( $user );
 			$this->assertNotEmpty( array_intersect( [ 'editor', 'author' ], $user->roles ) );
 		}
+	}
+
+	/**
+	 * An email held by an account with a different login, such as a scrambled one, is not given to a new user.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @test
+	 */
+	public function it_should_not_reuse_an_email_held_by_an_account_with_another_login(): void {
+		$this->set_admin_user();
+
+		foreach ( [ 'com', 'net', 'org' ] as $tld ) {
+			static::factory()->user->create(
+				[
+					'user_login' => "real.person.{$tld}",
+					'user_email' => "jane.doe@example.{$tld}",
+				]
+			);
+		}
+
+		$ids = $this->generate_users_named( 'Jane', 'Doe', 3 );
+
+		foreach ( $ids as $index => $id ) {
+			$user = get_userdata( $id );
+
+			$this->assertSame( 'jane.doe-' . ( $index + 1 ), $user->user_login );
+			$this->assertMatchesRegularExpression( '/^' . preg_quote( $user->user_login, '/' ) . '@example\.(com|net|org)$/', $user->user_email );
+		}
+	}
+
+	/**
+	 * A very long name still makes a user, also when its login needs a counter for the login and one for the email.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @test
+	 */
+	public function it_should_save_users_with_a_very_long_name(): void {
+		$this->set_admin_user();
+
+		$login = str_repeat( 'a', 30 ) . '.' . str_repeat( 'b', 9 );
+		static::factory()->user->create( [ 'user_login' => $login ] );
+
+		foreach ( [ 'com', 'net', 'org' ] as $tld ) {
+			static::factory()->user->create( [ 'user_email' => "{$login}-1@example.{$tld}" ] );
+		}
+
+		$ids = $this->generate_users_named( str_repeat( 'a', 30 ), str_repeat( 'b', 30 ), 2 );
+
+		$this->assertSame( "{$login}-1-1", get_userdata( $ids[0] )->user_login );
+		$this->assertSame( "{$login}-1-2", get_userdata( $ids[1] )->user_login );
+	}
+
+	/**
+	 * Generates users who all have the same name, over REST.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $first    First name.
+	 * @param string $last     Last name.
+	 * @param int    $quantity How many users to generate.
+	 *
+	 * @return int[] The user IDs.
+	 */
+	private function generate_users_named( string $first, string $last, int $quantity ): array {
+		$provider = new class( Factory::create() ) extends User_Provider {
+			public static string $first = '';
+			public static string $last  = '';
+
+			public function first_name( ?string $first_name = null, array $gender = [] ): ?string {
+				return self::$first;
+			}
+
+			public function last_name( ?string $last_name = null ): ?string {
+				return self::$last;
+			}
+		};
+
+		$provider::$first = $first;
+		$provider::$last  = $last;
+
+		add_filter( 'fakerpress.modules', static fn() => [ new User() ] );
+		add_filter( 'fakerpress.module.users.provider_class', static fn() => get_class( $provider ) );
+
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'quantity' => $quantity ] );
+
+		$this->assert_success_response( $response );
+
+		$ids = $response->get_data()['data']['ids'];
+		$this->assertCount( $quantity, $ids );
+
+		return $ids;
 	}
 }
