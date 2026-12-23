@@ -204,6 +204,7 @@ class RunUndoEndpointTest extends \Codeception\TestCase\WPTestCase {
 
 		$run_id = $response->get_data()['data']['run_id'];
 
+		$this->assertSame( 2, $response->get_data()['data']['generated'] );
 		$this->assertSame( 2, make( Run_Index::class )->get( $run_id )->items );
 		$this->assertSame( 2, $this->get_run_items( $run_id )->get_data()['data']['total'] );
 
@@ -352,13 +353,15 @@ class RunUndoEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$pages = $this->generate_run(
 			'posts',
 			[
-				'quantity'   => 3,
+				'quantity'   => 4,
 				'post_types' => 'page',
 			]
 		);
 		$image = $this->generate_run( 'attachments', [ 'quantity' => 1 ] );
 		update_option( 'page_on_front', $pages['ids'][0] );
 		update_option( 'page_for_posts', $pages['ids'][1] );
+		update_option( 'woocommerce_shop_page_id', $pages['ids'][2] );
+		update_option( 'posts_per_page', $pages['ids'][3] );
 		update_option( 'site_icon', $image['ids'][0] );
 
 		$this->assertSame( [ 'posts' => 1 ], $this->undo_run( $pages['run_id'] )['deleted'] );

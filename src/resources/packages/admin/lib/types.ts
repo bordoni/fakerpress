@@ -108,6 +108,8 @@ export interface GenerateError {
 	/** What was left out: of the earlier batches, and of the request that was refused. */
 	warnings: GenerateWarning[];
 	runId: string | null;
+	/** How many items the batch that failed had saved. */
+	saved?: number;
 	batches: GenerateBatch[];
 	finishedAt: string;
 }

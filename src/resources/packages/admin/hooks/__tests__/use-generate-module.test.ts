@@ -462,6 +462,7 @@ describe( 'useGenerateModule', () => {
 			data: {
 				status: 500,
 				run_id: '01936c1e-8f2a-7c3b-9d4e-5f60718293a4',
+				generated: 2,
 			},
 		} );
 
@@ -474,6 +475,7 @@ describe( 'useGenerateModule', () => {
 		expect( result.current.errorDetails?.runId ).toBe(
 			'01936c1e-8f2a-7c3b-9d4e-5f60718293a4'
 		);
+		expect( result.current.errorDetails?.saved ).toBe( 2 );
 	} );
 
 	it( 'reads the message, code and status from a REST error body', async () => {

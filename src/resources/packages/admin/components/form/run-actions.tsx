@@ -150,7 +150,7 @@ export function RunActions( {
 					</ul>
 					<p className="fp:m-0 fp:text-sm fp:text-muted-foreground">
 						{ __(
-							'Anything the rest of the site depends on is kept, such as a post with other comments or an image another post uses. You’ll see what was kept and why.',
+							'What FakerPress can tell the rest of the site uses is kept, such as a post with other comments or an image in another post. You’ll see what was kept and why.',
 							'fakerpress'
 						) }
 					</p>

@@ -125,7 +125,7 @@ export function GenerateButton( {
 		.slice( 0, 3 );
 	const partial = errorDetails?.batches.reduce(
 		( sum, batch ) => sum + batch.generated,
-		0
+		errorDetails.saved ?? 0
 	);
 	const warnings =
 		( ! isGenerating && ( results?.warnings ?? errorDetails?.warnings ) ) ||

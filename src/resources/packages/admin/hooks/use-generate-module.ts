@@ -259,6 +259,9 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					response: err instanceof Error ? null : err,
 					warnings: [ ...allWarnings.values() ],
 					runId: runId ?? getErrorRunId( err ) ?? null,
+					saved:
+						( err as { data?: { generated?: number } } | null )
+							?.data?.generated ?? 0,
 					batches,
 					finishedAt: new Date().toISOString(),
 				} );

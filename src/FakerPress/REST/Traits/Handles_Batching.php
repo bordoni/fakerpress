@@ -360,7 +360,7 @@ trait Handles_Batching {
 	 * @param string    $run_id The run ID of the batch.
 	 * @param string    $module The module slug that generated the batch.
 	 *
-	 * @return \WP_REST_Response With the run ID, unless the run has nothing on the site.
+	 * @return \WP_REST_Response With the run ID and how many items the batch saved, unless the run has nothing on the site.
 	 */
 	protected function stopped_batch_response( \WP_Error $error, string $run_id, string $module ): \WP_REST_Response {
 		$status = $error->get_error_data()['status'] ?? 400;
@@ -377,8 +377,11 @@ trait Handles_Batching {
 			$made  = array_sum( array_map( static fn( Run_Item_Count $count ): int => $count->type->value === $module ? $count->count : 0, $counts ?? [] ) );
 			$known = $this->get_run_index()->get( $run_id )->items ?? 0;
 
-			$this->record_run_batch( $run_id, $module, max( 0, $made - $known ) );
-			$data['run_id'] = $run_id;
+			$saved = max( 0, $made - $known );
+
+			$this->record_run_batch( $run_id, $module, $saved );
+			$data['run_id']    = $run_id;
+			$data['generated'] = $saved;
 		}
 
 		return $this->error_response( $error->get_error_message(), $error->get_error_code(), $status, $data );
