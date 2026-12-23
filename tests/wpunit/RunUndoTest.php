@@ -564,9 +564,8 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @param callable $nest  Puts a value inside another one.
 	 * @param int      $times How often.
-	 * @param bool     $reads Whether it can still be read, and only its gallery counts.
 	 */
-	public function it_should_keep_what_a_value_that_takes_too_long_could_use( callable $nest, int $times, bool $reads = false ): void {
+	public function it_should_keep_what_a_value_that_takes_too_long_could_use( callable $nest, int $times ): void {
 		// IDs above the lengths that are in the values.
 		static::factory()->post->create( [ 'import_id' => 900000 ] );
 		$post  = $this->stamp( 'post', static::factory()->post->create() );
@@ -595,7 +594,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame(
 			[
-				'posts'       => $reads ? 2 : 1,
+				'posts'       => 1,
 				'terms'       => 1,
 				'attachments' => 1,
 			],
@@ -603,7 +602,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		);
 		$this->assertNull( get_term( $other ) );
 		$this->assertSame( [ $image ], $kept['attachments'][ Kept_Reason::IN_USE->value ] );
-		$this->assertSame( $reads ? [] : [ $post ], $kept['posts'][ Kept_Reason::IN_USE->value ] ?? [] );
+		$this->assertSame( [ $post ], $kept['posts'][ Kept_Reason::IN_USE->value ] );
 	}
 
 	/**
@@ -611,7 +610,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @since 0.12.2
 	 *
-	 * @return array<string, array{0: callable, 1: int, 2?: bool}>
+	 * @return array<string, array{0: callable, 1: int}>
 	 */
 	public static function endless_values(): array {
 		$block = static fn( string $value ): string => serialize( '<!-- wp:x ' . json_encode( [ 'a' => $value ], JSON_HEX_TAG | JSON_HEX_QUOT ) . ' /-->' );
@@ -619,19 +618,19 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		return [
 			'arrays'            => [ static fn( string $value ): string => serialize( [ $value ] ), 2000 ],
 			'references'        => [
+				// A name that looks like the format PHP stores values in changes nothing.
 				static function ( string $value ): string {
 					$data = [ $value ];
 					for ( $i = 0; $i < 28; $i++ ) {
 						$inner = $data;
 						unset( $data );
-						$data = [ &$inner, &$inner ];
+						$data = [ &$inner, ';s:8:"' => &$inner ];
 						unset( $inner );
 					}
 
 					return serialize( $data );
 				},
 				1,
-				true,
 			],
 			'quotes'            => [ static fn( string $value ): string => serialize( [ str_starts_with( $value, 'a:' ) ? $value : $value . str_repeat( ' a="1"', 25000 ) ] ), 1500 ],
 			'null byte'         => [ static fn( string $value ): string => serialize( [ "\0", $value ] ), 2000 ],
@@ -651,9 +650,26 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 			$images[] = $this->make_image( "list-{$i}.gif" );
 		}
 
+		$spaced_album = static::factory()->post->create();
+		$spaced       = $this->make_image( 'spaced.gif' );
+		wp_update_post(
+			[
+				'ID'          => $spaced,
+				'post_parent' => $spaced_album,
+			]
+		);
+		$GLOBALS['wpdb']->insert(
+			$GLOBALS['wpdb']->postmeta,
+			[
+				'post_id'    => static::factory()->post->create(),
+				'meta_key'   => 'spaced',
+				'meta_value' => "\n" . serialize( wp_json_encode( [ 'text' => "[gallery id=\"{$spaced_album}\"]" ] ) ),
+			]
+		);
+
 		$dates = array_fill( $images[0] - 1000, 2000, '2026-12-23 10:00:00' );
 		update_option( 'acme_schedule', $dates );
-		update_option( 'acme_style', [ 'width' => $images[0], 'style' => 'color:red;r:5px' ] );
+		update_option( 'acme_style', [ 'defaults' => [], 'off' => 'b:0;', 'width' => $images[0], 'format;S:seconds' => 'color:red;r:5px' ] );
 		static::factory()->post->create( [ 'post_content' => str_repeat( "[time at=12:00 id={$images[0]}]", 1000 ) ] );
 		update_option( 'acme_urls', wp_json_encode( [ 'urls' => array_map( static fn( int $i ): string => "https://a.co/{$i}", array_keys( $dates ) ) ] ) );
 		update_post_meta( static::factory()->post->create(), 'image', [ 'padded' => sprintf( '%09d', $images[1] ) ] );
@@ -669,7 +685,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		[ $deleted, $kept ] = $this->undo();
 
 		$this->assertSame( [ 'attachments' => 1 ], $deleted );
-		$this->assertSame( [ $images[2], $images[1] ], $kept['attachments'][ Kept_Reason::IN_USE->value ] );
+		$this->assertSame( [ $spaced, $images[2], $images[1] ], $kept['attachments'][ Kept_Reason::IN_USE->value ] );
 	}
 
 	/**

@@ -62,7 +62,7 @@ class Image_Usage {
 	protected array $shown_posts = [];
 
 	/**
-	 * How many more characters can be read to find out what the current value uses.
+	 * How many more characters and values can be read to find out what the current value uses.
 	 *
 	 * @since 0.12.2
 	 *
@@ -78,15 +78,6 @@ class Image_Usage {
 	 * @var int
 	 */
 	protected int $texts = 0;
-
-	/**
-	 * The IDs to look for in the current value, as keys.
-	 *
-	 * @since 0.12.2
-	 *
-	 * @var array<int, int>
-	 */
-	protected array $wanted = [];
 
 	/**
 	 * Builds the finder.
@@ -603,8 +594,7 @@ class Image_Usage {
 	protected function read_value( string $value, string $key, int $post_id, array $ids ): array {
 		// Values inside each other are read once more each time, and a long list has many texts that are read once.
 		$this->budget      = 100000 + 10 * strlen( $value );
-		$this->texts       = 2000 + 4 * ( substr_count( $value, '"' ) + substr_count( $value, "'" ) + substr_count( $value, '[' ) );
-		$this->wanted      = array_flip( $ids );
+		$this->texts       = 2000 + 4 * ( substr_count( $value, '"' ) + substr_count( $value, "'" ) + substr_count( $value, '[' ) + substr_count( $value, 'u0022' ) );
 		$this->shown_posts = [];
 
 		try {
@@ -634,33 +624,22 @@ class Image_Usage {
 	 * @return int[]
 	 */
 	protected function get_ids_in( mixed $value, string $key, int $post_id = 0 ): array {
-		// A long name is searched again for each value under it.
-		$this->budget -= ( is_string( $value ) ? strlen( $value ) : 0 ) + max( 0, strlen( $key ) - 200 );
+		// Also for what is not text, as references can make a short value endless, and for a long name, which is searched again for each value under it.
+		$this->budget -= 1 + ( is_string( $value ) ? strlen( $value ) : 0 ) + max( 0, strlen( $key ) - 200 );
 
 		if ( $this->budget < 0 ) {
 			throw new Value_Too_Complex( 'The value has too many values inside each other.' );
 		}
 
 		if ( is_string( $value ) && is_serialized( $value ) ) {
-			// Without classes, so reading a value never runs code.
-			[ $strings, $structure ] = $this->split_serialized( $value );
+			// Without classes, so reading a value never runs code. maybe_unserialize() creates objects.
+			$data = @unserialize( trim( $value ), [ 'allowed_classes' => false ] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- See above, and a broken value is handled below.
 
-			// References can make a short value endless, so one with them is not decoded. Nor is one PHP did not write.
-			$data = preg_match( '/(?<![^;{])[RrSC]:/', $structure ) ? null : json_decode( (string) json_encode( @unserialize( $value, [ 'allowed_classes' => false ] ) ), true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.WP.AlternativeFunctions.json_encode_json_encode -- maybe_unserialize() creates objects, wp_json_encode() repairs what cannot be encoded, and a broken value is handled below.
-
-			// The names of private properties have null bytes around them, and JSON leaves those properties out.
-			if ( ! is_array( $data ) || str_contains( $value, "\0" ) ) {
-				// It cannot be read in full, so any number in it can be an image, and each text in it is read on its own.
-				$ids = array_merge( array_keys( array_intersect_key( $this->wanted, $this->get_numbers( $value ) ) ), $this->get_ids_in_text( $value, $post_id ) );
-
-				foreach ( $strings as $text ) {
-					$ids = array_merge( $ids, $this->get_ids_in( $text, $key, $post_id ) );
-				}
-
-				return $ids;
+			if ( $data === false && trim( $value ) !== 'b:0;' ) {
+				throw new Value_Too_Complex( 'The value is broken.' );
 			}
 
-			$value = $data;
+			return $this->get_ids_in( $data, $key, $post_id );
 		}
 
 		if ( is_string( $value ) ) {
@@ -668,11 +647,13 @@ class Image_Usage {
 			$value = is_array( $data ) ? $data : $value;
 		}
 
-		if ( is_array( $value ) ) {
+		if ( is_array( $value ) || is_object( $value ) ) {
 			$ids = [];
 
-			foreach ( $value as $name => $child ) {
-				$ids = array_merge( $ids, $this->get_ids_in( $child, "{$key}/{$name}" ) );
+			foreach ( (array) $value as $name => $child ) {
+				// The names of private properties start with the class between null bytes.
+				$name = substr( "\0{$name}", strrpos( "\0{$name}", "\0" ) + 1 );
+				$ids  = array_merge( $ids, $this->get_ids_in( $child, "{$key}/{$name}" ) );
 			}
 
 			return $ids;
@@ -689,50 +670,6 @@ class Image_Usage {
 		}
 
 		return is_string( $value ) ? $this->get_ids_in_text( $value, $post_id ) : [];
-	}
-
-	/**
-	 * Gets the whole numbers in a text.
-	 *
-	 * @since 0.12.2
-	 *
-	 * @param string $text The text.
-	 *
-	 * @return array<int, int> The numbers, as keys.
-	 */
-	protected function get_numbers( string $text ): array {
-		return array_flip( array_map( 'intval', (array) preg_split( '/\D+/', $text ) ) );
-	}
-
-	/**
-	 * Splits a serialized value into the texts in it, those in private properties included, and the rest.
-	 *
-	 * @since 0.12.2
-	 *
-	 * @param string $value The serialized value.
-	 *
-	 * @return array{0: string[], 1: string} The texts, and the value without them.
-	 */
-	protected function split_serialized( string $value ): array {
-		$strings   = [];
-		$structure = '';
-		$offset    = 0;
-		$length    = strlen( $value );
-
-		while ( $offset < $length && preg_match( '/(?<![^;{])s:(\d++):"/', $value, $found, PREG_OFFSET_CAPTURE, $offset ) ) {
-			$start      = $found[0][1] + strlen( $found[0][0] );
-			$size       = (int) $found[1][0];
-			$structure .= substr( $value, $offset, $start - $offset );
-			$offset     = $start;
-
-			// A text cannot be longer than what is left of the value.
-			if ( $size <= $length - $start ) {
-				$strings[] = substr( $value, $start, $size );
-				$offset    = $start + $size;
-			}
-		}
-
-		return [ $strings, $structure . substr( $value, $offset ) ];
 	}
 
 	/**
