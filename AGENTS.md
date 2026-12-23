@@ -76,10 +76,11 @@ No workflow publishes `assets/`: the release workflows only write `tags/` and `t
 svn import assets/blueprints https://plugins.svn.wordpress.org/fakerpress/assets/blueprints \
   -m "Add the Live Preview blueprint" --username <wordpress.org username>
 
-# Later changes.
-svn checkout https://plugins.svn.wordpress.org/fakerpress/assets/blueprints /tmp/fakerpress-blueprints
-cp assets/blueprints/blueprint.json /tmp/fakerpress-blueprints/
-svn commit /tmp/fakerpress-blueprints -m "Update the Live Preview blueprint" --username <wordpress.org username>
+# Later changes, in a fresh folder each time.
+SVN_DIR="$(mktemp -d)" &&
+  svn checkout https://plugins.svn.wordpress.org/fakerpress/assets/blueprints "$SVN_DIR" &&
+  cp assets/blueprints/blueprint.json "$SVN_DIR/" &&
+  svn commit "$SVN_DIR/blueprint.json" -m "Update the Live Preview blueprint" --username <wordpress.org username>
 ```
 
 Once WordPress.org has imported the commit, committers see a **Test Preview** button on the [plugin page](https://wordpress.org/plugins/fakerpress/). To show **Live Preview** to everyone, go to the page's [Advanced view](https://wordpress.org/plugins/fakerpress/advanced/), find **Toggle Live Preview** and press **Please toggle the Live Preview link for FakerPress**. The same button turns it off.
