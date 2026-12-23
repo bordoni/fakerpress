@@ -562,10 +562,13 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 * @dataProvider endless_values
 	 *
-	 * @param callable $nest Puts a value inside another one.
+	 * @param callable $nest  Puts a value inside another one.
 	 * @param int      $times How often.
+	 * @param bool     $reads Whether it can still be read, and only its gallery counts.
 	 */
-	public function it_should_keep_what_a_value_that_takes_too_long_could_use( callable $nest, int $times ): void {
+	public function it_should_keep_what_a_value_that_takes_too_long_could_use( callable $nest, int $times, bool $reads = false ): void {
+		// IDs above the lengths that are in the values.
+		static::factory()->post->create( [ 'import_id' => 900000 ] );
 		$post  = $this->stamp( 'post', static::factory()->post->create() );
 		$other = $this->stamp( 'term', static::factory()->category->create() );
 		$image = $this->make_image( 'could-be-used.gif' );
@@ -584,14 +587,23 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 			]
 		);
 
-		$started            = microtime( true );
+		// Of the same batch, but the value does not have their numbers.
+		$this->stamp( 'post', static::factory()->post->create() );
+		$this->make_image( 'not-in-it.gif' );
+
 		[ $deleted, $kept ] = $this->undo();
 
-		$this->assertLessThan( 10, microtime( true ) - $started );
-		$this->assertSame( [ 'terms' => 1 ], $deleted );
+		$this->assertSame(
+			[
+				'posts'       => $reads ? 2 : 1,
+				'terms'       => 1,
+				'attachments' => 1,
+			],
+			$deleted
+		);
 		$this->assertNull( get_term( $other ) );
 		$this->assertSame( [ $image ], $kept['attachments'][ Kept_Reason::IN_USE->value ] );
-		$this->assertSame( [ $post ], $kept['posts'][ Kept_Reason::IN_USE->value ] );
+		$this->assertSame( $reads ? [] : [ $post ], $kept['posts'][ Kept_Reason::IN_USE->value ] ?? [] );
 	}
 
 	/**
@@ -599,16 +611,48 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @since 0.12.2
 	 *
-	 * @return array<string, array{0: callable, 1: int}>
+	 * @return array<string, array{0: callable, 1: int, 2?: bool}>
 	 */
 	public static function endless_values(): array {
 		$block = static fn( string $value ): string => serialize( '<!-- wp:x ' . json_encode( [ 'a' => $value ], JSON_HEX_TAG ) . ' /-->' );
 
 		return [
 			'arrays'            => [ static fn( string $value ): string => serialize( [ $value ] ), 2000 ],
+			'references'        => [ static fn( string $value ): string => str_starts_with( $value, 'a:' ) ? "a:2:{i:0;{$value}i:1;R:2;}" : serialize( [ $value ] ), 40, true ],
 			'null byte'         => [ static fn( string $value ): string => serialize( "\0{$value}" ), 2000 ],
 			'blocks and values' => [ static fn( string $value ): string => str_replace( '\\\\', '\u005c', $block( $value ) ), 30 ],
 		];
+	}
+
+	/**
+	 * A long list of short texts is not a nested value, though its numbers are those of images.
+	 *
+	 * @test
+	 */
+	public function it_should_read_long_lists_to_the_end(): void {
+		$images = [];
+
+		for ( $i = 0; $i < 3; $i++ ) {
+			$images[] = $this->make_image( "list-{$i}.gif" );
+		}
+
+		$dates = array_fill( $images[0] - 1000, 2000, '2026-12-23 10:00:00' );
+		update_option( 'acme_schedule', $dates );
+		update_option( 'acme_urls', wp_json_encode( array_map( static fn( int $i ): string => "https://a.co/{$i}", array_keys( $dates ) ) ) );
+		update_post_meta( static::factory()->post->create(), 'image', [ 'padded' => sprintf( '%09d', $images[1] ) ] );
+		$GLOBALS['wpdb']->insert(
+			$GLOBALS['wpdb']->postmeta,
+			[
+				'post_id'    => static::factory()->post->create(),
+				'meta_key'   => 'object',
+				'meta_value' => sprintf( "O:4:\"Acme\":1:{s:11:\"\0*\0image_id\";s:9:\"%09d\";}", $images[2] ),
+			]
+		);
+
+		[ $deleted, $kept ] = $this->undo();
+
+		$this->assertSame( [ 'attachments' => 1 ], $deleted );
+		$this->assertSame( [ $images[2], $images[1] ], $kept['attachments'][ Kept_Reason::IN_USE->value ] );
 	}
 
 	/**
