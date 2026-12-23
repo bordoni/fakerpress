@@ -268,7 +268,7 @@ class User extends Abstract_Module {
 	 *
 	 * WordPress skips its own email check while WP_IMPORTING is defined.
 	 *
-	 * @since 0.11.0
+	 * @since 0.12.2
 	 *
 	 * @param string $base_login   Unique login to use as the base.
 	 * @param string $email_domain Domain used to check the generated email.

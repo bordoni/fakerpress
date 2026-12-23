@@ -9,7 +9,10 @@
 
 namespace FakerPress\Tests\REST;
 
+use FakerPress\Module\User;
+use FakerPress\Provider\WP_User as User_Provider;
 use FakerPress\Tests\Traits\REST_Test_Case;
+use FakerPress\ThirdParty\Faker\Factory;
 
 /**
  * Class UsersEndpointTest
@@ -266,6 +269,53 @@ class UsersEndpointTest extends \Codeception\TestCase\WPTestCase {
 			$user = get_userdata( $user_id );
 			$this->assertNotFalse( $user );
 			$this->assertNotEmpty( array_intersect( [ 'editor', 'author' ], $user->roles ) );
+		}
+	}
+
+	/**
+	 * An email held by an account with a different login, such as a scrambled one, is not given to a new user.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @test
+	 */
+	public function it_should_not_reuse_an_email_held_by_an_account_with_another_login(): void {
+		$this->set_admin_user();
+
+		foreach ( [ 'com', 'net', 'org' ] as $tld ) {
+			static::factory()->user->create(
+				[
+					'user_login' => "real.person.{$tld}",
+					'user_email' => "jane.doe@example.{$tld}",
+				]
+			);
+		}
+
+		$jane_doe = new class( Factory::create() ) extends User_Provider {
+			public function first_name( ?string $first_name = null, array $gender = [] ): ?string {
+				return 'Jane';
+			}
+
+			public function last_name( ?string $last_name = null ): ?string {
+				return 'Doe';
+			}
+		};
+
+		add_filter( 'fakerpress.modules', static fn() => [ new User() ] );
+		add_filter( 'fakerpress.module.users.provider_class', static fn() => get_class( $jane_doe ) );
+
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'quantity' => 3 ] );
+
+		$this->assert_success_response( $response );
+
+		$ids = $response->get_data()['data']['ids'];
+		$this->assertCount( 3, $ids );
+
+		foreach ( $ids as $index => $id ) {
+			$user = get_userdata( $id );
+
+			$this->assertSame( 'jane.doe-' . ( $index + 1 ), $user->user_login );
+			$this->assertMatchesRegularExpression( '/^' . preg_quote( $user->user_login, '/' ) . '@example\.(com|net|org)$/', $user->user_email );
 		}
 	}
 }
