@@ -91,6 +91,41 @@ class Image_Usage {
 	}
 
 	/**
+	 * Finds the posts whose uploads a gallery in another post shows. Deleting such a post would empty the gallery.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param int[]  $ids    Post IDs.
+	 * @param string $run_id The run the posts are from.
+	 *
+	 * @throws Run_Query_Failed When the database could not answer.
+	 *
+	 * @return int[] The IDs of the posts that are shown.
+	 */
+	public function find_posts_in_galleries( array $ids, string $run_id ): array {
+		global $wpdb;
+
+		$has_id = implode( ' OR ', array_fill( 0, count( $ids ), 'post_content LIKE CAST( %s AS BINARY )' ) );
+		$found  = [];
+		$after  = 0;
+
+		do {
+			$rows = $this->items->read(
+				"SELECT ID, post_content FROM {$wpdb->posts} WHERE ID > %d AND ( ID > %d OR post_modified_gmt >= %s ) AND post_type <> 'revision'
+					AND ( post_content LIKE CAST( %s AS BINARY ) OR post_content LIKE CAST( %s AS BINARY ) ) AND ( {$has_id} ) ORDER BY ID LIMIT 200",
+				[ $after, min( $ids ), $this->get_start( $run_id ), '%[gallery%', '%[playlist%', ...array_map( [ $this, 'contains' ], array_map( 'strval', $ids ) ) ]
+			);
+
+			foreach ( $rows as $row ) {
+				$after = (int) $row->ID;
+				$found = array_merge( $found, array_diff( array_keys( $this->get_galleries( $row->post_content, $after ) ), [ $after ] ) );
+			}
+		} while ( $rows );
+
+		return array_values( array_intersect( $ids, $found ) );
+	}
+
+	/**
 	 * Finds which images of a run have other images of it in their meta or description. An image can hold one that
 	 * holds another, so those of the holders are looked up too.
 	 *
@@ -299,7 +334,7 @@ class Image_Usage {
 					$ids,
 					"SELECT {$row_id} AS row_id, {$key} AS name, {$value} AS value FROM {$table} WHERE {$row_id} > %d AND {$has_id}
 						AND ( {$key} REGEXP %s OR {$value} LIKE CAST( %s AS BINARY ) OR {$value} LIKE CAST( %s AS BINARY ) ) AND {$where}",
-					[ ...$id_args, self::IMAGE_KEYS, '%{%', '%[%=%]%', ...$args ]
+					[ ...$id_args, self::IMAGE_KEYS, '%{%', '%=%', ...$args ]
 				)
 			);
 		}
@@ -329,10 +364,10 @@ class Image_Usage {
 		return $this->read_ids(
 			$ids,
 			"SELECT ID AS row_id, '' AS name, post_content AS value, ID AS post_id FROM {$wpdb->posts} WHERE ID > %d AND (
-				( ( ID > %d OR post_modified_gmt >= %s ) AND {$has_id} AND ( post_content LIKE CAST( %s AS BINARY ) OR post_content LIKE CAST( %s AS BINARY ) ) )
+				( ( ID > %d OR post_modified_gmt >= %s ) AND {$has_id} )
 				OR ( ( post_content LIKE CAST( %s AS BINARY ) OR post_content LIKE CAST( %s AS BINARY ) ) AND ( ID IN ( {$this->get_placeholders( [ 0, ...$parents ] )} ) OR {$has_id} ) )
 			) AND ID NOT IN ( {$this->get_images_of_run_sql()} )",
-			[ min( $ids ), $this->get_start( $run_id ), ...$id_args, '%[%=%]%', '%<!-- wp:%{%', '%[gallery%', '%[playlist%', 0, ...$parents, ...$id_args, ...$this->get_images_of_run_args( $run_id ) ]
+			[ min( $ids ), $this->get_start( $run_id ), ...$id_args, '%[gallery%', '%[playlist%', 0, ...$parents, ...$id_args, ...$this->get_images_of_run_args( $run_id ) ]
 		);
 	}
 
@@ -397,8 +432,9 @@ class Image_Usage {
 			// Without classes, so reading a value never runs code. JSON has no references, so it cannot be endless.
 			$data = json_decode( (string) json_encode( @unserialize( $value, [ 'allowed_classes' => false ] ) ), true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.WP.AlternativeFunctions.json_encode_json_encode -- maybe_unserialize() creates objects, wp_json_encode() follows a value inside itself, and a broken value is handled below.
 
-			if ( ! is_array( $data ) ) {
-				// It cannot be read, so any number in it can be an image.
+			// The names of private properties have null bytes around them, and JSON leaves those properties out.
+			if ( ! is_array( $data ) || str_contains( $value, "\0" ) ) {
+				// It cannot be read in full, so any number in it can be an image.
 				return wp_parse_id_list( preg_replace( '/\D+/', ',', $value ) );
 			}
 
@@ -452,10 +488,8 @@ class Image_Usage {
 		$other_tag = '\[(?!(?:gallery|playlist)(?![\w-]))([\w-]++)';
 		// With a bracket in an attribute, and after text in brackets that is not a shortcode.
 		$shortcodes = array_merge( $this->match_all( "/{$other_tag}([^\]]*+)\]/", $closed ), $this->match_all( "/{$other_tag}([^\[\]]*+)\]/", $closed ) );
-		$lists      = $this->match_all( '/\[(?:gallery|playlist)(?![\w-])([^\]]*+)\]/', $closed );
 		// A list ends before a number that starts the next name, such as `2x_image`.
 		$attributes = $this->match_all( '/(?<![\w-])([\w-]++)"?\s*+[=:]\s*+["\'\[\s]*+(\d++(?![\w-])(?:[\s"\',]++\d++(?![\w-]))*+)/', $text );
-		$galleries  = [];
 
 		foreach ( $attributes as [ , $name, $list ] ) {
 			$ids = array_merge( $ids, $this->get_ids_in( str_replace( [ '"', "'" ], '', $list ), $name ) );
@@ -466,17 +500,7 @@ class Image_Usage {
 			$ids = array_merge( $ids, $this->get_ids_in( $this->get_attributes( $inside ), $tag ) );
 		}
 
-		foreach ( $lists as [ , $inside ] ) {
-			$attributes = $this->get_attributes( $inside );
-			$ids        = array_merge( $ids, $this->get_ids_in( $attributes, '' ) );
-
-			// It shows everything uploaded to a post, unless it names the images.
-			if ( empty( $attributes['ids'] ) && empty( $attributes['include'] ) ) {
-				$galleries[ (int) ( $attributes['id'] ?? $post_id ) ][ $attributes['exclude'] ?? '' ] = true;
-			}
-		}
-
-		foreach ( $galleries as $shown_post => $excludes ) {
+		foreach ( $this->get_galleries( $text, $post_id ) as $shown_post => $excludes ) {
 			$uploads = $this->get_uploads_of( $shown_post );
 
 			foreach ( array_keys( $excludes ) as $exclude ) {
@@ -485,6 +509,33 @@ class Image_Usage {
 		}
 
 		return $ids;
+	}
+
+	/**
+	 * Gets the posts whose uploads a gallery or playlist in a text shows. One that names its images shows no post's.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $text    The text.
+	 * @param int    $post_id The post it is the content of, or 0.
+	 *
+	 * @throws Run_Query_Failed When the text could not be searched.
+	 *
+	 * @return array<int, array<string, true>> For each post ID, the lists of images that are left out, as keys.
+	 */
+	protected function get_galleries( string $text, int $post_id ): array {
+		$closed    = substr( $text, 0, (int) strrpos( $text, ']' ) + 1 );
+		$galleries = [];
+
+		foreach ( $this->match_all( '/\[(?:gallery|playlist)(?![\w-])([^\]]*+)\]/', $closed ) as [ , $inside ] ) {
+			$attributes = $this->get_attributes( $inside );
+
+			if ( empty( $attributes['ids'] ) && empty( $attributes['include'] ) ) {
+				$galleries[ (int) ( $attributes['id'] ?? $post_id ) ][ $attributes['exclude'] ?? '' ] = true;
+			}
+		}
+
+		return $galleries;
 	}
 
 	/**

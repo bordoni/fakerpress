@@ -263,6 +263,7 @@ describe( 'GenerateButton', () => {
 					request: { offset: 0 },
 					response: { code: 'rest_forbidden' },
 					warnings: [],
+					runId: null,
 					batches: [],
 					finishedAt: '2026-10-18T14:00:01.000Z',
 				} }
@@ -297,6 +298,7 @@ describe( 'GenerateButton', () => {
 					request: { offset: 5 },
 					response: { code: 'fakerpress_generation_failed' },
 					warnings: [],
+					runId: null,
 					batches: [
 						{
 							generated: 3,
@@ -419,6 +421,7 @@ describe( 'GenerateButton', () => {
 							data: { field: 'taxonomies', value: 'tgas' },
 						},
 					],
+					runId: null,
 					batches: [],
 					finishedAt: '2026-10-18T14:00:01.000Z',
 				} }
@@ -460,6 +463,7 @@ describe( 'GenerateButton', () => {
 							data: { field: 'post_types', value: 'prodcut' },
 						},
 					],
+					runId: null,
 					batches: [
 						{
 							generated: 15,

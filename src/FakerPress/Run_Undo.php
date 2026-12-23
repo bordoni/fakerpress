@@ -301,7 +301,7 @@ class Run_Undo {
 
 		$found = match ( $type ) {
 			Run_Item_Type::COMMENTS    => [],
-			Run_Item_Type::POSTS       => array_merge( $this->find_in_menus( 'post_type', $ids ), $this->find_in_page_settings( $ids ) ),
+			Run_Item_Type::POSTS       => array_merge( $this->find_in_menus( 'post_type', $ids ), $this->find_in_page_settings( $ids ), $this->images->find_posts_in_galleries( $ids, $run_id ) ),
 			Run_Item_Type::TERMS       => $this->find_in_menus( 'taxonomy', $ids ),
 			Run_Item_Type::USERS       => $this->find_commenters( $ids ),
 			Run_Item_Type::ATTACHMENTS => array_merge( $this->images->find_used( $ids, $run_id ), $this->find_in_menus( 'post_type', $ids ) ),

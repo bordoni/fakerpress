@@ -370,7 +370,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		update_post_meta( $post, 'anything_json', wp_slash( '{"src":"https:\/\/cdn.example.org\/f\/9e2d"}' ) );
 		update_post_meta( $post, 'anything_more', 'https://cdn.example.org/f/no-file' );
 		update_post_meta( $post, 'anything_else', 'https://cdn.example.org/media/other-folder-300x200.gif' );
-		static::factory()->post->create( [ 'post_content' => '[x a="1"]<div data-gallery="3 ' . $image( 'spaced-list' ) . '"></div>' ] );
+		static::factory()->post->create( [ 'post_content' => '<div data-gallery="3 ' . $image( 'spaced-list' ) . '"></div>' ] );
 		update_post_meta( $post, 'gallery_markup', '<div data-gallery="3 ' . $image( 'spaced-meta' ) . '"></div>' );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:acme/gallery {"items":[{"id":' . $image( 'item-id' ) . '},' . $image( 'item' ) . ']} /-->' ] );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:acf/gallery {"data":{"items_0_file":' . $image( 'item-field' ) . '}} /-->' ] );
@@ -387,6 +387,15 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 			);
 		}
 		update_option( 'acme_settings', [ 'header' => [ 'logo' => $image( 'nested-option' ) ] ] );
+		// A private property, which JSON leaves out.
+		$GLOBALS['wpdb']->insert(
+			$GLOBALS['wpdb']->postmeta,
+			[
+				'post_id'    => $post,
+				'meta_key'   => 'object',
+				'meta_value' => "O:9:\"Acme_Hero\":1:{s:11:\"\0*\0image_id\";i:" . $image( 'private-property' ) . ';}',
+			]
+		);
 		// An array inside itself, which WordPress cannot save but a plugin can.
 		$GLOBALS['wpdb']->insert(
 			$GLOBALS['wpdb']->postmeta,
@@ -598,6 +607,49 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 			],
 			$this->undo()
 		);
+	}
+
+	/**
+	 * A post stays with its images when a gallery in another post shows them, and not for a gallery of its own.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_a_post_whose_images_another_post_shows(): void {
+		$shown = $this->stamp( 'post', static::factory()->post->create() );
+		$own   = $this->stamp( 'post', static::factory()->post->create( [ 'post_content' => '[gallery]' ] ) );
+		wp_update_post(
+			[
+				'ID'           => $own,
+				'post_content' => "[gallery id=\"{$own}\"]",
+			]
+		);
+
+		foreach ( [ $shown, $own ] as $post ) {
+			$images[] = $this->make_image( "of-{$post}.gif" );
+			wp_update_post(
+				[
+					'ID'          => end( $images ),
+					'post_parent' => $post,
+				]
+			);
+		}
+
+		static::factory()->post->create( [ 'post_content' => "[gallery id=\"{$shown}\"]" ] );
+
+		$this->assertSame(
+			[
+				[
+					'posts'       => 1,
+					'attachments' => 1,
+				],
+				[
+					'posts'       => [ Kept_Reason::IN_USE->value => [ $shown ] ],
+					'attachments' => [ Kept_Reason::IN_USE->value => [ $images[0] ] ],
+				],
+			],
+			$this->undo()
+		);
+		$this->assertSame( $shown, get_post( $images[0] )->post_parent );
 	}
 
 	/**
