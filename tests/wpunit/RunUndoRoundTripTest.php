@@ -104,8 +104,10 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 			'user'    => [],
 		];
 
+		$batch_ends_inside_a_type = 7;
+
 		foreach ( [ 'comments', 'posts', 'attachments', 'terms', 'users' ] as $module ) {
-			$undone = $this->undo_run( $first[ $module ]['run_id'], 7 );
+			$undone = $this->undo_run( $first[ $module ]['run_id'], $batch_ends_inside_a_type );
 
 			foreach ( $undone['kept'] as $type => $reasons ) {
 				$this->assertArrayNotHasKey( 'failed', $reasons );

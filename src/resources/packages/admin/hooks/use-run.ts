@@ -28,26 +28,24 @@ export function useRun( runId: string | null ): UseRunReturn {
 	const [ progress, setProgress ] =
 		useState< UseRunReturn[ 'progress' ] >( null );
 	const [ result, setResult ] = useState< UndoResult | null >( null );
-	const current = useRef( runId );
+	const shownRunId = useRef( runId );
 
 	const refresh = useCallback( async () => {
 		if ( ! runId ) {
 			return;
 		}
 
-		try {
-			const response = await apiFetch< { data: RunContents } >( {
-				path: `/fakerpress/v1/runs/items?run_id=${ runId }`,
-			} );
+		const response = await apiFetch< { data: RunContents } >( {
+			path: `/fakerpress/v1/runs/items?run_id=${ runId }`,
+		} ).catch( () => null );
 
-			if ( current.current === runId && response?.data ) {
-				setContents( response.data );
-			}
-		} catch {}
+		if ( shownRunId.current === runId && response?.data ) {
+			setContents( response.data );
+		}
 	}, [ runId ] );
 
 	useEffect( () => {
-		current.current = runId;
+		shownRunId.current = runId;
 		setContents( null );
 		setProgress( null );
 		setResult( null );

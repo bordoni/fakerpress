@@ -44,8 +44,6 @@ class Run_Items {
 	 * @return array<int, string> The post type or taxonomy of each item, empty for comments and users, keyed by item ID.
 	 */
 	public function find( Run_Item_Type $type, string $run_id, int $before, int $limit ): array {
-		global $wpdb;
-
 		$module = $this->modules->get( $type->value );
 
 		if ( ! $module ) {
@@ -55,18 +53,18 @@ class Run_Items {
 		[ $meta, $id, $join, $subtype ] = $this->get_source( $type );
 
 		$rows = $this->read(
-			$wpdb->prepare(
-				"SELECT DISTINCT run.{$id} AS id, {$subtype} AS subtype FROM {$meta} run
+			"SELECT DISTINCT run.{$id} AS id, {$subtype} AS subtype FROM {$meta} run
 				INNER JOIN {$meta} flag ON flag.{$id} = run.{$id} AND flag.meta_key = %s AND flag.meta_value = '1'
 				{$join}
 				WHERE run.meta_key = %s AND run.meta_value = %s AND run.{$id} < %d
 				ORDER BY id DESC LIMIT %d",
+			[
 				$module::get_flag(),
 				Abstract_Module::RUN_ID_META_KEY,
 				strtolower( $run_id ),
 				$before,
-				$limit
-			)
+				$limit,
+			]
 		);
 
 		return array_map( 'strval', array_column( $rows, 'subtype', 'id' ) );
@@ -84,8 +82,6 @@ class Run_Items {
 	 * @return Run_Item_Count[] One count per type, post type and taxonomy the run has items of.
 	 */
 	public function count( string $run_id ): array {
-		global $wpdb;
-
 		$counts = [];
 
 		foreach ( Run_Item_Type::cases() as $type ) {
@@ -98,16 +94,16 @@ class Run_Items {
 			[ $meta, $id, $join, $subtype ] = $this->get_source( $type );
 
 			$rows = $this->read(
-				$wpdb->prepare(
-					"SELECT {$subtype} AS subtype, COUNT( DISTINCT run.{$id} ) AS items FROM {$meta} run
+				"SELECT {$subtype} AS subtype, COUNT( DISTINCT run.{$id} ) AS items FROM {$meta} run
 					INNER JOIN {$meta} flag ON flag.{$id} = run.{$id} AND flag.meta_key = %s AND flag.meta_value = '1'
 					{$join}
 					WHERE run.meta_key = %s AND run.meta_value = %s
 					GROUP BY subtype ORDER BY items DESC, subtype",
+				[
 					$module::get_flag(),
 					Abstract_Module::RUN_ID_META_KEY,
-					strtolower( $run_id )
-				)
+					strtolower( $run_id ),
+				]
 			);
 
 			foreach ( $rows as $row ) {
@@ -132,42 +128,41 @@ class Run_Items {
 	 * @return string[] The values that were found.
 	 */
 	public function find_meta_values( Run_Item_Type $type, string $run_id, array $values ): array {
-		global $wpdb;
-
 		[ $meta, $id, $join ] = $this->get_source( $type );
 
 		$placeholders = implode( ', ', array_fill( 0, count( $values ), '%s' ) );
 
 		$rows = $this->read(
-			$wpdb->prepare(
-				"SELECT DISTINCT found.meta_value AS value FROM {$meta} run
+			"SELECT DISTINCT found.meta_value AS value FROM {$meta} run
 				INNER JOIN {$meta} found ON found.{$id} = run.{$id}
 				{$join}
 				WHERE run.meta_key = %s AND run.meta_value = %s AND found.meta_value IN ( {$placeholders} )",
+			[
 				Abstract_Module::RUN_ID_META_KEY,
 				strtolower( $run_id ),
-				...array_values( $values )
-			)
+				...array_values( $values ),
+			]
 		);
 
 		return array_column( $rows, 'value' );
 	}
 
 	/**
-	 * Runs a prepared query and makes sure it was answered.
+	 * Runs a query and makes sure it was answered.
 	 *
 	 * @since 0.12.2
 	 *
-	 * @param string $sql A prepared query.
+	 * @param string            $query A query with placeholders for `wpdb::prepare()`.
+	 * @param array<int|string> $args  The value of each placeholder.
 	 *
 	 * @throws Run_Query_Failed When the database could not answer.
 	 *
 	 * @return object[] Rows.
 	 */
-	public function read( string $sql ): array {
+	public function read( string $query, array $args ): array {
 		global $wpdb;
 
-		$rows = $wpdb->get_results( $sql );
+		$rows = $wpdb->get_results( $wpdb->prepare( $query, $args ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- The answer decides what gets deleted, so it is never cached. The callers only put table and column names in the query itself.
 
 		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) {
 			throw new Run_Query_Failed( __( 'The database could not say what this run made or what uses it.', 'fakerpress' ) );

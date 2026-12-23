@@ -246,7 +246,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_keep_images_other_content_uses(): void {
-		$older = static::factory()->post->create( [ 'post_date' => '2020-01-01 00:00:00' ] );
+		$older_but_edited = static::factory()->post->create( [ 'post_date' => '2020-01-01 00:00:00' ] );
 
 		$featured = $this->make_image( 'featured.gif' );
 		$inline   = $this->make_image( 'inline.gif' );
@@ -260,7 +260,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		add_post_meta( $post, '_thumbnail_id', $featured );
 		wp_update_post(
 			[
-				'ID'           => $older,
+				'ID'           => $older_but_edited,
 				'post_content' => '<img src="' . wp_get_attachment_url( $edited ) . '" />',
 			]
 		);
@@ -445,12 +445,22 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		$tag   = static::factory()->tag->create();
 		$group = static::factory()->term->create( [ 'taxonomy' => 'fp_user_group' ] );
 		wp_set_object_terms( $page, [ $tag ], 'post_tag' );
-		wp_set_object_terms( $page, [ $group ], 'fp_user_group' );
+		$user_with_the_same_id = $page;
+		wp_set_object_terms( $user_with_the_same_id, [ $group ], 'fp_user_group' );
 
 		$this->undo();
 
 		$this->assertSame( [], get_objects_in_term( $tag, 'post_tag' ) );
 		$this->assertSame( [ (string) $page ], get_objects_in_term( $group, 'fp_user_group' ) );
+	}
+
+	/**
+	 * What depends on something is undone before it, and images last, since any other item can hold one.
+	 *
+	 * @test
+	 */
+	public function it_should_undo_dependents_before_what_they_depend_on(): void {
+		$this->assertSame( [ 'comments', 'posts', 'terms', 'users', 'attachments' ], array_column( Run_Item_Type::cases(), 'value' ) );
 	}
 
 	/**

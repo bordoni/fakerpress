@@ -147,39 +147,33 @@ class Run_Undo {
 		switch ( $type ) {
 			case Run_Item_Type::COMMENTS:
 				$child = $this->items->read(
-					$wpdb->prepare(
-						"SELECT child.comment_ID FROM {$wpdb->comments} child
+					"SELECT child.comment_ID FROM {$wpdb->comments} child
 						LEFT JOIN {$wpdb->commentmeta} run ON run.comment_id = child.comment_ID AND run.meta_key = %s AND run.meta_value = %s
 						WHERE child.comment_parent = %d AND ( run.meta_id IS NULL OR child.comment_ID > %d ) LIMIT 1",
-						$run
-					)
+					$run
 				);
 
 				return $child ? Kept_Reason::HAS_CHILDREN : null;
 			case Run_Item_Type::POSTS:
 			case Run_Item_Type::ATTACHMENTS:
-				if ( $this->items->read( $wpdb->prepare( "SELECT comment_ID FROM {$wpdb->comments} WHERE comment_post_ID = %d LIMIT 1", $id ) ) ) {
+				if ( $this->items->read( "SELECT comment_ID FROM {$wpdb->comments} WHERE comment_post_ID = %d LIMIT 1", [ $id ] ) ) {
 					return Kept_Reason::HAS_COMMENTS;
 				}
 
 				$child = $this->items->read(
-					$wpdb->prepare(
-						"SELECT child.ID FROM {$wpdb->posts} child
+					"SELECT child.ID FROM {$wpdb->posts} child
 						LEFT JOIN {$wpdb->postmeta} run ON run.post_id = child.ID AND run.meta_key = %s AND run.meta_value = %s
 						WHERE child.post_parent = %d AND child.post_type <> 'revision' AND ( run.meta_id IS NULL OR ( child.ID > %d AND child.post_type <> 'attachment' ) ) LIMIT 1",
-						$run
-					)
+					$run
 				);
 
 				return $child ? Kept_Reason::HAS_CHILDREN : null;
 			case Run_Item_Type::TERMS:
 				$used = $this->items->read(
-					$wpdb->prepare(
-						"SELECT used.object_id FROM {$wpdb->term_relationships} used
+					"SELECT used.object_id FROM {$wpdb->term_relationships} used
 						INNER JOIN {$wpdb->term_taxonomy} term ON term.term_taxonomy_id = used.term_taxonomy_id
 						WHERE term.term_id = %d LIMIT 1",
-						$id
-					)
+					[ $id ]
 				);
 
 				if ( $used ) {
@@ -187,17 +181,15 @@ class Run_Undo {
 				}
 
 				$child = $this->items->read(
-					$wpdb->prepare(
-						"SELECT child.term_id FROM {$wpdb->term_taxonomy} child
+					"SELECT child.term_id FROM {$wpdb->term_taxonomy} child
 						LEFT JOIN {$wpdb->termmeta} run ON run.term_id = child.term_id AND run.meta_key = %s AND run.meta_value = %s
 						WHERE child.parent = %d AND ( run.meta_id IS NULL OR child.term_id > %d ) LIMIT 1",
-						$run
-					)
+					$run
 				);
 
 				return $child ? Kept_Reason::HAS_CHILDREN : null;
 			case Run_Item_Type::USERS:
-				$owned = $this->items->read( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_author = %d LIMIT 1", $id ) );
+				$owned = $this->items->read( "SELECT ID FROM {$wpdb->posts} WHERE post_author = %d LIMIT 1", [ $id ] );
 
 				return $owned ? Kept_Reason::OWNS_CONTENT : null;
 		}
@@ -224,16 +216,16 @@ class Run_Undo {
 		$placeholders = implode( ', ', array_fill( 0, count( $ids ), '%s' ) );
 
 		if ( $type === Run_Item_Type::USERS ) {
-			$authors = $this->items->read( $wpdb->prepare( "SELECT DISTINCT user_id AS id FROM {$wpdb->comments} WHERE user_id IN ( {$placeholders} )", $ids ) );
+			$authors = $this->items->read( "SELECT DISTINCT user_id AS id FROM {$wpdb->comments} WHERE user_id IN ( {$placeholders} )", $ids );
 
 			return array_fill_keys( array_map( 'intval', array_column( $authors, 'id' ) ), Kept_Reason::OWNS_CONTENT );
 		}
 
-		$featured = $this->items->read( $wpdb->prepare( "SELECT DISTINCT meta_value AS id FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value IN ( {$placeholders} )", $ids ) );
+		$featured = $this->items->read( "SELECT DISTINCT meta_value AS id FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value IN ( {$placeholders} )", $ids );
 		$in_use   = array_fill_keys( array_map( 'intval', array_column( $featured, 'id' ) ), Kept_Reason::IN_USE );
 		$names    = [];
 
-		$values = array_combine( $ids, $ids ) + array_flip( array_filter( array_combine( $ids, array_map( 'wp_get_attachment_url', $ids ) ) ) );
+		$values = $this->get_meta_values_of_images( $ids );
 
 		foreach ( Run_Item_Type::cases() as $holder ) {
 			if ( $holder === Run_Item_Type::ATTACHMENTS ) {
@@ -249,7 +241,7 @@ class Run_Undo {
 		}
 
 		foreach ( array_diff( $ids, array_keys( $in_use ) ) as $id ) {
-			$name = preg_replace( '/(?:-(?:scaled|rotated|e\d+))+$/D', '', pathinfo( (string) get_post_meta( $id, '_wp_attached_file', true ), PATHINFO_FILENAME ) );
+			$name = $this->get_name_all_sizes_share( $id );
 
 			if ( $name !== '' ) {
 				$names[ $id ] = '%' . $wpdb->esc_like( $name ) . '%';
@@ -260,13 +252,13 @@ class Run_Undo {
 			return $in_use;
 		}
 
+		$first_image_id  = min( array_keys( $names ) );
+		$run_started_gmt = gmdate( 'Y-m-d H:i:s', intdiv( (int) UUID::timestamp_ms( $run_id ), 1000 ) );
+
 		$columns = implode( ', ', array_map( static fn( int $id ): string => "MAX( post_content LIKE %s ) AS image_{$id}", array_keys( $names ) ) );
 		$found   = $this->items->read(
-			$wpdb->prepare(
-				"SELECT {$columns} FROM {$wpdb->posts} WHERE ID > %d OR post_modified_gmt >= %s",
-				...array_values( $names ),
-				...[ min( array_keys( $names ) ), gmdate( 'Y-m-d H:i:s', intdiv( (int) UUID::timestamp_ms( $run_id ), 1000 ) ) ]
-			)
+			"SELECT {$columns} FROM {$wpdb->posts} WHERE ID > %d OR post_modified_gmt >= %s",
+			[ ...array_values( $names ), $first_image_id, $run_started_gmt ]
 		);
 
 		foreach ( array_keys( $names ) as $id ) {
@@ -276,5 +268,43 @@ class Run_Undo {
 		}
 
 		return $in_use;
+	}
+
+	/**
+	 * Gets the part of the file name that every size of an image has.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param int $id Attachment ID.
+	 *
+	 * @return string The name without its extension, empty when the attachment has no file.
+	 */
+	protected function get_name_all_sizes_share( int $id ): string {
+		$name = pathinfo( (string) get_post_meta( $id, '_wp_attached_file', true ), PATHINFO_FILENAME );
+
+		return (string) preg_replace( '/(?:-(?:scaled|rotated|e\d+))+$/D', '', $name );
+	}
+
+	/**
+	 * Gets the values a meta field that holds one of these images can have: its ID or its address.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param int[] $ids Attachment IDs.
+	 *
+	 * @return array<int|string, int> Attachment IDs keyed by meta value.
+	 */
+	protected function get_meta_values_of_images( array $ids ): array {
+		$values = array_combine( $ids, $ids );
+
+		foreach ( $ids as $id ) {
+			$url = wp_get_attachment_url( $id );
+
+			if ( $url ) {
+				$values[ $url ] = $id;
+			}
+		}
+
+		return $values;
 	}
 }

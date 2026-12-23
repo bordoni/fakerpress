@@ -63,9 +63,9 @@ class Run_Filter {
 	 * @return ?string The run ID, or null when the request has none or it is not a version 7 UUID.
 	 */
 	public function get_run_id(): ?string {
-		$run_id = $_REQUEST[ self::PARAM ] ?? null;
+		$run_id = isset( $_REQUEST[ self::PARAM ] ) && is_string( $_REQUEST[ self::PARAM ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ self::PARAM ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only filters what a list shows.
 
-		return is_string( $run_id ) && UUID::is_v7( $run_id ) ? strtolower( $run_id ) : null;
+		return UUID::is_v7( $run_id ) ? strtolower( $run_id ) : null;
 	}
 
 	/**
