@@ -448,8 +448,10 @@ class Image_Usage {
 	protected function get_ids_in_text( string $text, int $post_id ): array {
 		$ids = $this->get_ids_in_blocks( str_contains( $text, '<!-- wp:' ) ? parse_blocks( $text ) : [] );
 		// After the last bracket no shortcode ends, so none of the open ones there is searched for its end.
-		$closed     = substr( $text, 0, (int) strrpos( $text, ']' ) + 1 );
-		$shortcodes = $this->match_all( '/\[(?!(?:gallery|playlist)(?![\w-]))([\w-]*?(?:' . self::IMAGE_KEYS . ')[\w-]*+)([^\]]*+)\]/i', $closed );
+		$closed    = substr( $text, 0, (int) strrpos( $text, ']' ) + 1 );
+		$other_tag = '\[(?!(?:gallery|playlist)(?![\w-]))([\w-]++)';
+		// With a bracket in an attribute, and after text in brackets that is not a shortcode.
+		$shortcodes = array_merge( $this->match_all( "/{$other_tag}([^\]]*+)\]/", $closed ), $this->match_all( "/{$other_tag}([^\[\]]*+)\]/", $closed ) );
 		$lists      = $this->match_all( '/\[(?:gallery|playlist)(?![\w-])([^\]]*+)\]/', $closed );
 		// A list ends before a number that starts the next name, such as `2x_image`.
 		$attributes = $this->match_all( '/(?<![\w-])([\w-]++)"?\s*+[=:]\s*+["\'\[\s]*+(\d++(?![\w-])(?:[\s"\',]++\d++(?![\w-]))*+)/', $text );

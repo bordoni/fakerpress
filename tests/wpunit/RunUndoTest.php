@@ -375,6 +375,9 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:acme/gallery {"items":[{"id":' . $image( 'item-id' ) . '},' . $image( 'item' ) . ']} /-->' ] );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:acf/gallery {"data":{"items_0_file":' . $image( 'item-field' ) . '}} /-->' ] );
 		static::factory()->post->create( [ 'post_content' => '[single_image id="' . $image( 'image-shortcode' ) . '" title="Photos [2024"]' ] );
+		static::factory()->post->create( [ 'post_content' => "[card image='{\"id\":" . $image( 'json-attribute' ) . ",\"size\":\"full\"}']" ] );
+		static::factory()->post->create( [ 'post_content' => '[Gallery id="' . $image( 'other-gallery' ) . '"]' ] );
+		static::factory()->post->create( [ 'post_content' => '[draft: see [single_image id="' . $image( 'after-bracket' ) . '"]' ] );
 		foreach ( [ 'closed' => '[gallery/]', 'bracket' => '[gallery title="Photos [2024"]', 'nbsp' => "[gallery\u{a0}columns=\"2\"]" ] as $name => $gallery ) {
 			wp_update_post(
 				[
@@ -421,7 +424,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		$unused = $this->make_image( 'unused.gif' );
 		static::factory()->post->create( [ 'post_content' => "[gallery id=\"{$named}\" exclude=\"{$unused}\"/]" ] );
 		// The ID of a user or a term, a time, an image left out, and how dark a cover is.
-		static::factory()->post->create( [ 'post_content' => "[acme_gallery ids=\"3\" interval=\"{$unused}\" exclude=\"{$unused}\"]<!-- wp:acme/gallery {\"termId\":{$unused}} /-->" ] );
+		static::factory()->post->create( [ 'post_content' => "[acme_gallery ids=\"3\" interval=\"{$unused}\" speed=\"{$unused}\" delay=\"{$unused}\" duration=\"{$unused}\" exclude=\"{$unused}\"]<!-- wp:acme/gallery {\"termId\":{$unused}} /-->" ] );
 		// Open shortcodes that never end, which takes minutes when each is searched to the end.
 		update_post_meta( $post, 'endless_text', '{' . str_repeat( "[gallery {$unused}", 60000 ) );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:avatar {"userId":' . $unused . '} /--><!-- wp:cover {"dimRatio":' . $unused . '} --><!-- /wp:cover -->' ] );

@@ -148,7 +148,7 @@ class Run_Items {
 	}
 
 	/**
-	 * Finds the items of a run directly under another one.
+	 * Finds the items of a run directly under another one. Images and users have none that count.
 	 *
 	 * @since 0.12.2
 	 *
@@ -163,9 +163,9 @@ class Run_Items {
 	public function find_children( Run_Item_Type $type, string $run_id, int $parent_id ): array {
 		$parent = match ( $type ) {
 			Run_Item_Type::COMMENTS => 'item.comment_parent',
-			Run_Item_Type::POSTS, Run_Item_Type::ATTACHMENTS => 'item.post_parent',
+			Run_Item_Type::POSTS    => 'item.post_parent',
 			Run_Item_Type::TERMS    => 'item.parent',
-			Run_Item_Type::USERS    => null,
+			Run_Item_Type::ATTACHMENTS, Run_Item_Type::USERS => null,
 		};
 		$module = $this->modules->get( $type->value );
 
