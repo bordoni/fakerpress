@@ -91,6 +91,8 @@ export interface GenerateResult {
 	time: number;
 	items: GeneratedItem[];
 	listUrl: string | null;
+	/** The run the items belong to, null when the server did not store it. */
+	runId: string | null;
 	batches: GenerateBatch[];
 	finishedAt: string;
 }
@@ -106,6 +108,8 @@ export interface GenerateError {
 	response: unknown;
 	/** What was left out: of the earlier batches, and of the request that was refused. */
 	warnings: GenerateWarning[];
+	/** The run that stopped: what it saved before the error belongs to it. */
+	runId: string | null;
 	batches: GenerateBatch[];
 	finishedAt: string;
 }
@@ -128,6 +132,48 @@ export interface GenerateResponse {
 	offset?: number;
 	items?: GeneratedItem[];
 	list_url?: string | null;
+}
+
+/**
+ * How many items of one kind a run has, and the WordPress list filtered to them.
+ */
+export interface RunItems {
+	type: string;
+	subtype: string;
+	label: string;
+	count: number;
+	/** Null when the user cannot open that list. */
+	url: string | null;
+}
+
+/**
+ * What a run has on the site, from the run items endpoint.
+ */
+export interface RunContents {
+	run_id: string;
+	total: number;
+	can_undo: boolean;
+	items: RunItems[];
+}
+
+/**
+ * Items an undo kept for the same reason.
+ */
+export interface RunKept {
+	type: string;
+	reason: string;
+	message: string;
+	ids: number[];
+}
+
+/**
+ * Response from one undo batch.
+ */
+export interface RunUndoBatch {
+	done: boolean;
+	next: { type: string; before: number } | null;
+	deleted: Record< string, number >;
+	kept: RunKept[];
 }
 
 /**
