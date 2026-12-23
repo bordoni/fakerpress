@@ -360,7 +360,7 @@ class User extends Abstract_Module {
 			$user_login                         = $this->build_unique_user_login_for_email( $user_login, $user_email_domain );
 
 			$this->set( 'user_login', $user_login );
-			$this->set( 'user_nicename', $user_login );
+			$this->set( 'user_nicename', mb_substr( $user_login, 0, 50 ) ); // WordPress refuses a longer one.
 			$this->set( 'user_email', $user_login . '@' . $user_email_domain );
 			$this->set( 'display_name', $this->get_value( 'first_name' ) );
 			$this->set( 'nickname', $user_login );

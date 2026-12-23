@@ -291,25 +291,7 @@ class UsersEndpointTest extends \Codeception\TestCase\WPTestCase {
 			);
 		}
 
-		$jane_doe = new class( Factory::create() ) extends User_Provider {
-			public function first_name( ?string $first_name = null, array $gender = [] ): ?string {
-				return 'Jane';
-			}
-
-			public function last_name( ?string $last_name = null ): ?string {
-				return 'Doe';
-			}
-		};
-
-		add_filter( 'fakerpress.modules', static fn() => [ new User() ] );
-		add_filter( 'fakerpress.module.users.provider_class', static fn() => get_class( $jane_doe ) );
-
-		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'quantity' => 3 ] );
-
-		$this->assert_success_response( $response );
-
-		$ids = $response->get_data()['data']['ids'];
-		$this->assertCount( 3, $ids );
+		$ids = $this->generate_users_named( 'Jane', 'Doe', 3 );
 
 		foreach ( $ids as $index => $id ) {
 			$user = get_userdata( $id );
@@ -317,5 +299,64 @@ class UsersEndpointTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertSame( 'jane.doe-' . ( $index + 1 ), $user->user_login );
 			$this->assertMatchesRegularExpression( '/^' . preg_quote( $user->user_login, '/' ) . '@example\.(com|net|org)$/', $user->user_email );
 		}
+	}
+
+	/**
+	 * A login over the 50 characters WordPress allows in a nicename does not make the user fail to save.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @test
+	 */
+	public function it_should_save_a_user_whose_login_is_longer_than_a_nicename_may_be(): void {
+		$this->set_admin_user();
+
+		$login = str_repeat( 'a', 26 ) . '.' . str_repeat( 'b', 24 );
+		$ids   = $this->generate_users_named( str_repeat( 'a', 26 ), str_repeat( 'b', 24 ), 2 );
+
+		$this->assertSame( $login, get_userdata( $ids[0] )->user_login );
+
+		$this->assertCount( 2, array_unique( array_map( static fn( $id ) => get_userdata( $id )->user_nicename, $ids ) ) );
+	}
+
+	/**
+	 * Generates users who all have the same name, over REST.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $first    First name.
+	 * @param string $last     Last name.
+	 * @param int    $quantity How many users to generate.
+	 *
+	 * @return int[] The user IDs.
+	 */
+	private function generate_users_named( string $first, string $last, int $quantity ): array {
+		$provider = new class( Factory::create() ) extends User_Provider {
+			public static string $first = '';
+			public static string $last  = '';
+
+			public function first_name( ?string $first_name = null, array $gender = [] ): ?string {
+				return self::$first;
+			}
+
+			public function last_name( ?string $last_name = null ): ?string {
+				return self::$last;
+			}
+		};
+
+		$provider::$first = $first;
+		$provider::$last  = $last;
+
+		add_filter( 'fakerpress.modules', static fn() => [ new User() ] );
+		add_filter( 'fakerpress.module.users.provider_class', static fn() => get_class( $provider ) );
+
+		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'quantity' => $quantity ] );
+
+		$this->assert_success_response( $response );
+
+		$ids = $response->get_data()['data']['ids'];
+		$this->assertCount( $quantity, $ids );
+
+		return $ids;
 	}
 }
