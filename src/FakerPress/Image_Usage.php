@@ -33,13 +33,13 @@ class Image_Usage {
 	protected const IMAGE_KEYS = 'image|img|photo|picture|thumb|gallery|logo|icon|avatar|banner|cover|hero|background|poster|portrait|media|attachment|slide';
 
 	/**
-	 * Matches the end of the keys that hold a number about an image instead of its ID, such as `logo_width`.
+	 * Matches the end of the keys that hold a number about an image, or the ID of something else, such as `logo_width`.
 	 *
 	 * @since 0.12.2
 	 *
 	 * @var string
 	 */
-	protected const NUMBER_KEYS = 'width|height|size|crop|count|columns|_w|_h|_x|_y';
+	protected const NUMBER_KEYS = 'width|height|size|crop|count|columns|ratio|user_?id|term_?id|_w|_h|_x|_y';
 
 	/**
 	 * The meta in which an attachment records its own files.
@@ -155,7 +155,8 @@ class Image_Usage {
 
 		$images   = $this->get_images_of_run_sql();
 		$run      = $this->get_images_of_run_args( $run_id );
-		$patterns = array_map( [ $this, 'contains' ], array_merge( array_map( 'strval', [ ...$ids, ...$this->get_parents( $ids ) ] ), ...array_values( $texts ) ) );
+		$parents  = $this->get_parents( $ids );
+		$patterns = array_map( [ $this, 'contains' ], array_merge( array_map( 'strval', [ ...$ids, ...$parents ] ), ...array_values( $texts ) ) );
 		$has_any  = static fn( string $column ): string => implode( ' OR ', array_fill( 0, count( $patterns ), "{$column} LIKE CAST( %s AS BINARY )" ) );
 
 		return array_merge(
@@ -164,7 +165,7 @@ class Image_Usage {
 					WHERE post_id IN ( {$images} ) AND meta_key NOT IN ( {$this->get_placeholders( self::OWN_KEYS )} ) AND ( {$has_any( 'meta_value' )} )",
 				[ ...$run, ...self::OWN_KEYS, ...$patterns ]
 			),
-			$this->items->read( "SELECT ID AS holder, '' AS name, post_content AS value FROM {$wpdb->posts} WHERE ID IN ( {$images} ) AND ( {$has_any( 'post_content' )} )", [ ...$run, ...$patterns ] ),
+			$this->items->read( "SELECT ID AS holder, '' AS name, post_content AS value FROM {$wpdb->posts} WHERE ID IN ( {$images} ) AND ( {$has_any( 'post_content' )} OR ID IN ( {$this->get_placeholders( [ 0, ...$parents ] )} ) )", [ ...$run, ...$patterns, 0, ...$parents ] ),
 			$this->items->read( "SELECT ID AS holder, '' AS name, post_excerpt AS value FROM {$wpdb->posts} WHERE ID IN ( {$images} ) AND ( {$has_any( 'post_excerpt' )} )", [ ...$run, ...$patterns ] )
 		);
 	}
@@ -234,12 +235,11 @@ class Image_Usage {
 		$matches  = [];
 
 		foreach ( $texts as $id => $named_by ) {
-			$folder  = dirname( (string) get_post_meta( $id, '_wp_attached_file', true ) );
-			$folder  = $folder === '.' ? '' : $folder;
-			$first[] = $folder;
-			$first[] = str_replace( '/', '\\/', $folder );
-			// Except for an image a plugin serves from somewhere else.
-			$first          = array_merge( $first, str_contains( (string) wp_get_attachment_url( $id ), $folder ) ? array_slice( $named_by, 1 ) : $named_by );
+			$folder       = dirname( (string) get_post_meta( $id, '_wp_attached_file', true ) );
+			$folder       = $folder === '.' ? '' : $folder;
+			$is_in_folder = $folder !== '' && str_contains( (string) wp_get_attachment_url( $id ), $folder );
+			// A plugin can serve an image from somewhere else.
+			$first          = array_merge( $first, $is_in_folder ? [ $folder, str_replace( '/', '\\/', $folder ), ...array_slice( $named_by, 1 ) ] : $named_by );
 			$patterns       = array_merge( $patterns, $named_by );
 			$matches[ $id ] = implode( ' OR ', array_fill( 0, count( $named_by ), '{column} LIKE CAST( %s AS BINARY )' ) );
 		}
@@ -448,23 +448,27 @@ class Image_Usage {
 	protected function get_ids_in_text( string $text, int $post_id ): array {
 		$ids = $this->get_ids_in_blocks( str_contains( $text, '<!-- wp:' ) ? parse_blocks( $text ) : [] );
 		// Up to the next bracket, so text full of open ones is not searched to its end for each.
-		$shortcodes = $this->match_all( '/\[([\w-]++)([^\[\]]*+)\]/', $text );
-		$galleries  = [];
+		$shortcodes = $this->match_all( '/\[(?!(?:gallery|playlist)(?![\w-]))([\w-]++)([^\[\]]*+)\]/', $text );
+		$lists      = $this->match_all( '/\[(?:gallery|playlist)(?![\w-])([^\]]*+)\]/', $text );
 		// A list ends before a number that starts the next name, such as `2x_image`.
-		$attributes = $this->match_all( '/(?<![\w-])([\w-]++)"?\s*+[=:]\s*+["\'\[\s]*+(\d++(?:[\s"\',]++\d++)*)(?![\w-])/', $text );
+		$attributes = $this->match_all( '/(?<![\w-])([\w-]++)"?\s*+[=:]\s*+["\'\[\s]*+(\d++(?![\w-])(?:[\s"\',]++\d++(?![\w-]))*+)/', $text );
+		$galleries  = [];
 
 		foreach ( $attributes as [ , $name, $list ] ) {
 			$ids = array_merge( $ids, $this->get_ids_in( str_replace( [ '"', "'" ], '', $list ), $name ) );
 		}
 
+		// The name of a shortcode or a block says what is in it.
 		foreach ( $shortcodes as [ , $tag, $inside ] ) {
-			$attributes = (array) shortcode_parse_atts( rtrim( $inside, " \n\r\t/" ) );
+			$ids = array_merge( $ids, $this->get_ids_in( $this->get_attributes( $inside ), $tag ) );
+		}
+
+		foreach ( $lists as [ , $inside ] ) {
+			$attributes = $this->get_attributes( $inside );
 			$ids        = array_merge( $ids, $this->get_ids_in( $attributes, '' ) );
 
-			if ( ! in_array( $tag, [ 'gallery', 'playlist' ], true ) ) {
-				$ids = array_merge( $ids, $this->get_ids_in( $attributes['id'] ?? '', $tag ) );
-			} elseif ( empty( $attributes['ids'] ) && empty( $attributes['include'] ) ) {
-				// These show everything uploaded to a post, unless they name the images.
+			// It shows everything uploaded to a post, unless it names the images.
+			if ( empty( $attributes['ids'] ) && empty( $attributes['include'] ) ) {
 				$galleries[ (int) ( $attributes['id'] ?? $post_id ) ][ $attributes['exclude'] ?? '' ] = true;
 			}
 		}
@@ -478,6 +482,19 @@ class Image_Usage {
 		}
 
 		return $ids;
+	}
+
+	/**
+	 * Reads the attributes of a shortcode.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $inside What is between its name and the closing bracket.
+	 *
+	 * @return array<int|string, string>
+	 */
+	protected function get_attributes( string $inside ): array {
+		return (array) shortcode_parse_atts( rtrim( $inside, " \n\r\t/" ) );
 	}
 
 	/**
@@ -497,9 +514,7 @@ class Image_Usage {
 		foreach ( $blocks as $block ) {
 			$ids = array_merge(
 				$ids,
-				$this->get_ids_in( $block['attrs'], '' ),
-				// The name of the block says what its ID is of.
-				$this->get_ids_in( $block['attrs']['id'] ?? '', (string) $block['blockName'] ),
+				$this->get_ids_in( $block['attrs'], (string) $block['blockName'] ),
 				$this->get_ids_in_blocks( $block['innerBlocks'] )
 			);
 		}

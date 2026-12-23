@@ -357,18 +357,25 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		update_option( 'options_footer_text', '[gallery ids="' . $image( 'options-page' ) . '"]' );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:acme/avatar {"id":' . $image( 'image-block' ) . '} /-->' ] );
 		static::factory()->post->create( [ 'post_content' => '[card count="1" 2x_image="' . $image( 'digit-name' ) . '"] {"hero_image":"100","16x9_thumbnail":"' . $image( 'digit-json' ) . '"}' ] );
+		$no_file = $image( 'no-file' );
+		delete_post_meta( $no_file, '_wp_attached_file' );
 		$served = [
-			$image( 'opaque' )      => 'https://cdn.example.org/f/8d1c',
-			$image( 'opaque-json' ) => 'https://cdn.example.org/f/9e2d',
+			$no_file                 => 'https://cdn.example.org/f/no-file',
+			$image( 'opaque' )       => 'https://cdn.example.org/f/8d1c',
+			$image( 'opaque-json' )  => 'https://cdn.example.org/f/9e2d',
 			$image( 'other-folder' ) => 'https://cdn.example.org/media/other-folder.gif',
 		];
 		add_filter( 'wp_get_attachment_url', static fn( $url, $id ) => $served[ $id ] ?? $url, 10, 2 );
 		update_post_meta( $post, 'anything', 'https://cdn.example.org/f/8d1c?w=300' );
 		update_post_meta( $post, 'anything_json', wp_slash( '{"src":"https:\/\/cdn.example.org\/f\/9e2d"}' ) );
+		update_post_meta( $post, 'anything_more', 'https://cdn.example.org/f/no-file' );
 		update_post_meta( $post, 'anything_else', 'https://cdn.example.org/media/other-folder-300x200.gif' );
 		static::factory()->post->create( [ 'post_content' => '[x a="1"]<div data-gallery="3 ' . $image( 'spaced-list' ) . '"></div>' ] );
+		update_post_meta( $post, 'gallery_markup', '<div data-gallery="3 ' . $image( 'spaced-meta' ) . '"></div>' );
+		static::factory()->post->create( [ 'post_content' => '<!-- wp:acme/gallery {"items":[{"id":' . $image( 'item-id' ) . '},' . $image( 'item' ) . ']} /-->' ] );
+		static::factory()->post->create( [ 'post_content' => '<!-- wp:acf/gallery {"data":{"items_0_file":' . $image( 'item-field' ) . '}} /-->' ] );
 		static::factory()->post->create( [ 'post_content' => '[single_image id="' . $image( 'image-shortcode' ) . '"]' ] );
-		foreach ( [ 'closed' => '[gallery/]', 'nbsp' => "[gallery\u{a0}columns=\"2\"]" ] as $name => $gallery ) {
+		foreach ( [ 'closed' => '[gallery/]', 'bracket' => '[gallery title="Photos [2024"]', 'nbsp' => "[gallery\u{a0}columns=\"2\"]" ] as $name => $gallery ) {
 			wp_update_post(
 				[
 					'ID'          => $image( "uploaded-{$name}" ),
@@ -424,6 +431,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		// Numbers that are not images, though they are the same.
 		update_post_meta( $post, '_price', $unused );
 		update_post_meta( $post, 'logo_width', $unused );
+		update_post_meta( $post, 'hero_image_ratio', $unused );
 		set_theme_mod( 'nav_menu_locations', [ 'primary' => $unused ] );
 		// What a plugin records on the image about itself.
 		update_post_meta( $unused, '_optimized_url', wp_get_attachment_url( $unused ) );
@@ -526,6 +534,22 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 			]
 		);
 		update_post_meta( $refused, 'text', "[gallery id=\"{$album}\"]" );
+		// Shows what was uploaded to it, without a number in its description.
+		$shows_own = $this->make_image( 'shows-own.gif' );
+		$own       = $this->make_image( 'own.gif' );
+		wp_update_post(
+			[
+				'ID'           => $shows_own,
+				'post_content' => '[gallery]',
+			]
+		);
+		wp_update_post(
+			[
+				'ID'          => $own,
+				'post_parent' => $shows_own,
+			]
+		);
+		static::factory()->comment->create( [ 'comment_post_ID' => $shows_own ] );
 		// Goes with the image that shows it.
 		$shown = $this->make_image( 'shown.gif' );
 		$shows = $this->make_image( 'shows.gif' );
@@ -546,7 +570,8 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				[
 					'attachments' => [
 						Kept_Reason::FAILED->value => [ $refused ],
-						Kept_Reason::IN_USE->value => [ $listed, $uploaded, $described, $adopted, $held ],
+						Kept_Reason::IN_USE->value => [ $listed, $own, $uploaded, $described, $adopted, $held ],
+						Kept_Reason::HAS_COMMENTS->value => [ $shows_own ],
 					],
 				],
 			],
