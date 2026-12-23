@@ -405,6 +405,22 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				'meta_value' => "O:9:\"Acme_Hero\":2:{s:11:\"\0*\0image_id\";i:" . $image( 'protected-property' ) . ';s:4:"text";s:' . strlen( "[gallery id='{$object_album}']" ) . ":\"[gallery id='{$object_album}']\";}",
 			]
 		);
+		$hidden_album = static::factory()->post->create();
+		wp_update_post(
+			[
+				'ID'          => $image( 'uploaded-for-hidden' ),
+				'post_parent' => $hidden_album,
+			]
+		);
+		$hidden = "[gallery id='{$hidden_album}']";
+		$GLOBALS['wpdb']->insert(
+			$GLOBALS['wpdb']->postmeta,
+			[
+				'post_id'    => $post,
+				'meta_key'   => 'hidden',
+				'meta_value' => "O:9:\"Acme_Hero\":1:{s:7:\"\0*\0text\";s:" . strlen( $hidden ) . ":\"{$hidden}\";}",
+			]
+		);
 		// An array inside itself, which WordPress cannot save but a plugin can.
 		$GLOBALS['wpdb']->insert(
 			$GLOBALS['wpdb']->postmeta,
@@ -669,19 +685,68 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				'post_content' => $gallery( $make() ),
 			]
 		);
+		// An image of the run shows this one, and has its turn later.
+		$by_image = $make();
+		$image    = $this->make_image( 'with-gallery.gif' );
+		update_post_meta( $image, 'text', $gallery( $by_image ) );
+		static::factory()->comment->create( [ 'comment_post_ID' => $image ] );
 		// It has no uploads, so the gallery is empty with or without it.
 		$empty = $this->stamp( 'post', static::factory()->post->create() );
 		static::factory()->post->create( [ 'post_content' => $gallery( $empty ) ] );
 
-		$stay                = [ $by_post, $by_widget, $by_block, $by_meta, $by_kept ];
+		$stay                = [ $by_image, $by_post, $by_widget, $by_block, $by_meta, $by_kept ];
 		[ $deleted, $found ] = $this->undo();
 
-		$this->assertSame( 6, $deleted['posts'] );
+		$this->assertSame(
+			[
+				'posts'       => 6,
+				'attachments' => 6,
+			],
+			$deleted
+		);
 		$this->assertEqualsCanonicalizing( $stay, $found['posts'][ Kept_Reason::IN_USE->value ] );
 		$this->assertSame( [ $kept ], $found['posts'][ Kept_Reason::HAS_COMMENTS->value ] );
 
 		foreach ( $stay as $post ) {
 			$this->assertSame( $post, get_post( $images[ $post ] )->post_parent );
+		}
+	}
+
+	/**
+	 * Posts that show each other in a row all stay when something outside the run shows the last, one item per batch.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_a_row_of_posts_that_show_each_other(): void {
+		$row  = [];
+		$kept = [];
+
+		for ( $i = 0; $i < 3; $i++ ) {
+			$post   = $this->stamp( 'post', static::factory()->post->create() );
+			$row[]  = $post;
+			$image  = $this->make_image( "row-{$i}.gif" );
+			$kept[] = $image;
+			wp_update_post(
+				[
+					'ID'          => $image,
+					'post_parent' => $post,
+				]
+			);
+		}
+
+		foreach ( [ 1, 2 ] as $i ) {
+			update_post_meta( $row[ $i - 1 ], 'text', "[gallery id=\"{$row[ $i ]}\"]" );
+		}
+		static::factory()->post->create( [ 'post_content' => "[gallery id=\"{$row[0]}\"]" ] );
+
+		$undo  = make( Run_Undo::class );
+		$batch = $undo->undo_batch( $this->run_id, 1 );
+		while ( $batch->next_type ) {
+			$batch = $undo->undo_batch( $this->run_id, 1, $batch->next_type, $batch->next_before );
+		}
+
+		foreach ( [ ...$row, ...$kept ] as $id ) {
+			$this->assertInstanceOf( \WP_Post::class, get_post( $id ) );
 		}
 	}
 

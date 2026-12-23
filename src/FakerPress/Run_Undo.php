@@ -132,7 +132,9 @@ class Run_Undo {
 		$holders = [];
 
 		if ( $ids && $type === Run_Item_Type::POSTS ) {
-			[ $shown, $holders ] = $this->images->find_shown_posts( $ids, $run_id );
+			$galleries = $this->images->find_shown_posts( $ids, $run_id );
+			$shown     = $galleries->used;
+			$holders   = $galleries->holders;
 		}
 
 		if ( $ids && $type === Run_Item_Type::ATTACHMENTS ) {

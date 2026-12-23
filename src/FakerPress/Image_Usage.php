@@ -111,9 +111,9 @@ class Image_Usage {
 	 *
 	 * @throws Run_Query_Failed When the database could not answer.
 	 *
-	 * @return array{0: int[], 1: array<int, int[]>} The IDs of the posts something outside the run shows, and the IDs of the posts of the run that show one, keyed by the ID of the post they show.
+	 * @return Shown_Posts
 	 */
-	public function find_shown_posts( array $ids, string $run_id ): array {
+	public function find_shown_posts( array $ids, string $run_id ): Shown_Posts {
 		$used    = [];
 		$holders = [];
 		$seen    = $ids;
@@ -124,7 +124,7 @@ class Image_Usage {
 			$of_run = $this->find_posts_of_run( array_merge( [], ...array_values( $shown ) ), $run_id );
 
 			foreach ( $shown as $id => $by ) {
-				$holders[ $id ] = array_intersect( $by, $of_run );
+				$holders[ $id ] = array_unique( array_intersect( $by, $of_run ) );
 				$found          = array_merge( $found, $holders[ $id ] );
 
 				if ( array_diff( $by, $of_run ) ) {
@@ -136,7 +136,7 @@ class Image_Usage {
 			$seen = array_merge( $seen, $ids );
 		}
 
-		return [ $used, $holders ];
+		return new Shown_Posts( $used, $holders );
 	}
 
 	/**
@@ -154,11 +154,15 @@ class Image_Usage {
 	protected function find_galleries_of( array $ids, string $run_id ): array {
 		global $wpdb;
 
-		$sources = [
-			[ $wpdb->posts, 'ID', "''", 'post_content', "( ID > %d OR post_modified_gmt >= %s ) AND post_type <> 'revision'", [ min( $ids ), $this->get_start( $run_id ) ], 'ID' ],
-			...$this->get_sources( $run_id ),
+		$where_new = "( ID > %d OR post_modified_gmt >= %s ) AND post_type <> 'revision'";
+		$args_new  = [ min( $ids ), $this->get_start( $run_id ) ];
+		$sources   = [
+			[ $wpdb->posts, 'ID', "''", 'post_content', $where_new, $args_new, 'ID' ],
+			[ $wpdb->posts, 'ID', "''", 'post_excerpt', $where_new, $args_new, 'ID' ],
+			// Images have their turn after the posts, so nobody knows yet whether one that shows a post stays.
+			...$this->get_sources( $run_id, true ),
 		];
-		$shown   = [];
+		$shown = [];
 
 		foreach ( $sources as [ $table, $row_id, $key, $value, $where, $args, $holder ] ) {
 			$has_id = implode( ' OR ', array_fill( 0, count( $ids ), "{$value} LIKE CAST( %s AS BINARY )" ) );
@@ -207,21 +211,28 @@ class Image_Usage {
 	}
 
 	/**
-	 * Gets where meta and options are stored. What images of the run hold is left out, see `find_holders()`.
+	 * Gets where meta and options are stored.
 	 *
 	 * @since 0.12.2
 	 *
-	 * @param string $run_id The run ID.
+	 * @param string $run_id      The run ID.
+	 * @param bool   $with_images Whether to include what images of the run hold. For images that is up to `find_holders()`.
 	 *
 	 * @return array<int, array{0: string, 1: string, 2: string, 3: string, 4: string, 5: array<int|string>, 6: string}> The table, its columns with the row ID, the name and the value, a condition, the values of its placeholders, and the column with the post it is of.
 	 */
-	protected function get_sources( string $run_id ): array {
+	protected function get_sources( string $run_id, bool $with_images ): array {
 		global $wpdb;
 
-		$own_keys = $this->get_placeholders( self::OWN_KEYS );
+		$where = "meta_key NOT IN ( {$this->get_placeholders( self::OWN_KEYS )} )";
+		$args  = self::OWN_KEYS;
+
+		if ( ! $with_images ) {
+			$where .= " AND post_id NOT IN ( {$this->get_images_of_run_sql()} )";
+			$args   = [ ...$args, ...$this->get_images_of_run_args( $run_id ) ];
+		}
 
 		return [
-			[ $wpdb->postmeta, 'meta_id', 'meta_key', 'meta_value', "meta_key NOT IN ( {$own_keys} ) AND post_id NOT IN ( {$this->get_images_of_run_sql()} )", [ ...self::OWN_KEYS, ...$this->get_images_of_run_args( $run_id ) ], 'post_id' ],
+			[ $wpdb->postmeta, 'meta_id', 'meta_key', 'meta_value', $where, $args, 'post_id' ],
 			[ $wpdb->termmeta, 'meta_id', 'meta_key', 'meta_value', '1 = %d', [ 1 ], '0' ],
 			[ $wpdb->usermeta, 'umeta_id', 'meta_key', 'meta_value', '1 = %d', [ 1 ], '0' ],
 			[ $wpdb->commentmeta, 'meta_id', 'meta_key', 'meta_value', '1 = %d', [ 1 ], '0' ],
@@ -292,8 +303,14 @@ class Image_Usage {
 	protected function read_values_of_images( array $ids, array $texts, string $run_id ): array {
 		global $wpdb;
 
-		$images   = $this->get_images_of_run_sql();
-		$run      = $this->get_images_of_run_args( $run_id );
+		// Read first: with a subquery here MySQL goes through all meta, which takes half a minute on a large site.
+		$run = array_column( $this->items->read( $this->get_images_of_run_sql(), $this->get_images_of_run_args( $run_id ) ), 'post_id' );
+
+		if ( ! $run ) {
+			return [];
+		}
+
+		$images   = $this->get_placeholders( $run );
 		$parents  = $this->get_parents( $ids );
 		$patterns = array_map( [ $this, 'contains' ], array_merge( array_map( 'strval', [ ...$ids, ...$parents ] ), ...array_values( $texts ) ) );
 		$has_any  = static fn( string $column ): string => implode( ' OR ', array_fill( 0, count( $patterns ), "{$column} LIKE CAST( %s AS BINARY )" ) );
@@ -418,7 +435,7 @@ class Image_Usage {
 	protected function find_by_id_in_meta( array $ids, string $run_id ): array {
 		$held = [];
 
-		foreach ( $this->get_sources( $run_id ) as [ $table, $row_id, $key, $value, $where, $args ] ) {
+		foreach ( $this->get_sources( $run_id, false ) as [ $table, $row_id, $key, $value, $where, $args ] ) {
 			[ $has_id, $id_args ] = $this->get_id_condition( $value, $ids );
 
 			// Under a key that holds images, or under any key when the value can name what is inside it.
@@ -550,7 +567,7 @@ class Image_Usage {
 				// It cannot be read in full, so any number in it can be an image.
 				$numbers = wp_parse_id_list( preg_replace( '/\D+/', ',', $value ) );
 
-				return is_array( $data ) ? array_merge( $numbers, $this->get_ids_in( $data, $key ) ) : $numbers;
+				return is_array( $data ) ? array_merge( $numbers, $this->get_ids_in( $data, $key ), $this->get_ids_in_text( $value, 0 ) ) : $numbers;
 			}
 
 			$value = $data;
@@ -643,7 +660,6 @@ class Image_Usage {
 
 		return $ids;
 	}
-
 
 	/**
 	 * Reads the attributes of a shortcode.
