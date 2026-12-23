@@ -126,7 +126,6 @@ class RunUndoEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( 403, $this->dispatch_rest_request( 'POST', $this->undo_route, $undo )->get_status() );
 		$this->assertInstanceOf( \WP_Post::class, get_post( $run['ids'][0] ) );
 
-		// Another user's run answers like a missing one.
 		$this->set_user_with_role( 'author' );
 		$this->assert_error_response( $this->get_run_items( $run['run_id'] ), 'fakerpress_run_not_found', 404 );
 		$this->assert_error_response( $this->get_run_items( UUID::v7() ), 'fakerpress_run_not_found', 404 );

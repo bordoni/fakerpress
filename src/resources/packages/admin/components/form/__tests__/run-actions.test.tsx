@@ -53,12 +53,6 @@ function contents( ...items: RunContents[ 'items' ] ): RunContents {
 	};
 }
 
-/**
- * Answers the run endpoints: the last item list repeats, each undo batch is used once.
- *
- * @param lists   Answers of the items endpoint.
- * @param batches Answers of the undo endpoint, or errors to reject with.
- */
 function answer(
 	lists: RunContents[],
 	batches: ( Partial< RunUndoBatch > | Error )[] = []
@@ -215,7 +209,6 @@ describe( 'the run in the result bar', () => {
 		expect( screen.getByRole( 'alert' ) ).toHaveTextContent(
 			'2 posts: comments from outside this run'
 		);
-		// What stayed can still be opened.
 		expect(
 			screen.getByRole( 'link', { name: /view in list/i } )
 		).toHaveAttribute( 'href', posts.url );

@@ -246,7 +246,6 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_keep_images_other_content_uses(): void {
-		// A post older than the images, edited since.
 		$older = static::factory()->post->create( [ 'post_date' => '2020-01-01 00:00:00' ] );
 
 		$featured = $this->make_image( 'featured.gif' );
@@ -290,7 +289,6 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		$photo  = $this->make_image( 'photo.gif' );
 		$unused = $this->make_image( 'unused.gif' );
 		$avatar = $this->make_image( 'avatar.gif' );
-		// An image another image of the run names goes too.
 		$cover = $this->make_image( 'cover.gif' );
 
 		add_post_meta( $stays, 'photo', wp_get_attachment_url( $photo ) );
@@ -418,7 +416,6 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( [ 'posts' => 2 ], $second->deleted );
 		$this->assertSame( [], $second->kept );
 
-		// The page was closed here. Starting over finds the one that is left, and the one that stays.
 		$this->assertSame( [ [ 'posts' => 1 ], [ 'posts' => [ Kept_Reason::HAS_COMMENTS->value => [ $posts[4] ] ] ] ], $this->undo() );
 	}
 
@@ -448,7 +445,6 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		$tag   = static::factory()->tag->create();
 		$group = static::factory()->term->create( [ 'taxonomy' => 'fp_user_group' ] );
 		wp_set_object_terms( $page, [ $tag ], 'post_tag' );
-		// A user with the same ID as the page.
 		wp_set_object_terms( $page, [ $group ], 'fp_user_group' );
 
 		$this->undo();

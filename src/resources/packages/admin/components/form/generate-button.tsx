@@ -69,8 +69,6 @@ function useElapsed( running: boolean ): number {
  * On wide screens the status sits to the right of the button as one control; on narrow
  * screens it hangs below the full-width button.
  *
- * What the request asked for and was left out, and what an undo kept, is listed in a notice below, one line each.
- *
  * @param props              Component props.
  * @param props.onClick
  * @param props.isGenerating

@@ -91,7 +91,6 @@ export interface GenerateResult {
 	time: number;
 	items: GeneratedItem[];
 	listUrl: string | null;
-	/** The run the items belong to, null when the server did not store it. */
 	runId: string | null;
 	batches: GenerateBatch[];
 	finishedAt: string;
@@ -108,7 +107,6 @@ export interface GenerateError {
 	response: unknown;
 	/** What was left out: of the earlier batches, and of the request that was refused. */
 	warnings: GenerateWarning[];
-	/** The run that stopped: what it saved before the error belongs to it. */
 	runId: string | null;
 	batches: GenerateBatch[];
 	finishedAt: string;
@@ -142,7 +140,6 @@ export interface RunItems {
 	subtype: string;
 	label: string;
 	count: number;
-	/** Null when the user cannot open that list. */
 	url: string | null;
 }
 

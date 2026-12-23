@@ -16,8 +16,6 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Links to the WordPress lists filtered to one run, and filters them.
  *
- * Only the query of the list itself changes. Each screen keeps its own capability checks, pages and filters.
- *
  * @since 0.12.2
  */
 class Run_Filter {
@@ -65,7 +63,7 @@ class Run_Filter {
 	 * @return ?string The run ID, or null when the request has none or it is not a version 7 UUID.
 	 */
 	public function get_run_id(): ?string {
-		$run_id = $_REQUEST[ self::PARAM ] ?? null; // phpcs:ignore WordPress.Security -- Read-only filter, and only a version 7 UUID gets past the next line.
+		$run_id = $_REQUEST[ self::PARAM ] ?? null;
 
 		return is_string( $run_id ) && UUID::is_v7( $run_id ) ? strtolower( $run_id ) : null;
 	}

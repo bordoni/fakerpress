@@ -21,7 +21,6 @@ import type { RunContents } from '../../lib/types';
 
 interface RunActionsProps {
 	contents: RunContents;
-	/** Classes of the bar's text buttons. */
 	className: string;
 	onRefresh: () => void;
 	onUndo: () => void;

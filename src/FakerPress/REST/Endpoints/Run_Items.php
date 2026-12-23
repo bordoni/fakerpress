@@ -83,9 +83,6 @@ class Run_Items extends Abstract_Endpoint {
 	/**
 	 * Counts the items of a run.
 	 *
-	 * Administrators can ask for any run, one the index no longer lists included. Anyone else only for a run
-	 * they started, and gets the same answer for another user's run as for a missing one.
-	 *
 	 * @since 0.12.2
 	 *
 	 * @param WP_REST_Request $request The REST request object.

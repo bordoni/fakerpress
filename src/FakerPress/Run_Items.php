@@ -16,9 +16,6 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Finds and counts the items that have the FakerPress flag and the ID of a run.
  *
- * Reads the tables directly: the WordPress queries leave out some statuses, post types and taxonomies, and any
- * plugin can filter them. The ID on the items is all it needs, so it also works for a run the index dropped.
- *
  * @since 0.12.2
  */
 class Run_Items {
@@ -57,7 +54,6 @@ class Run_Items {
 
 		[ $meta, $id, $join, $subtype ] = $this->get_source( $type );
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- The names all come from get_source(), and the result decides what gets deleted, so it is never cached.
 		$rows = $this->read(
 			$wpdb->prepare(
 				"SELECT DISTINCT run.{$id} AS id, {$subtype} AS subtype FROM {$meta} run
@@ -72,7 +68,6 @@ class Run_Items {
 				$limit
 			)
 		);
-		// phpcs:enable
 
 		return array_map( 'strval', array_column( $rows, 'subtype', 'id' ) );
 	}
@@ -102,7 +97,6 @@ class Run_Items {
 
 			[ $meta, $id, $join, $subtype ] = $this->get_source( $type );
 
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- The names all come from get_source(), and the count changes with every batch of an undo.
 			$rows = $this->read(
 				$wpdb->prepare(
 					"SELECT {$subtype} AS subtype, COUNT( DISTINCT run.{$id} ) AS items FROM {$meta} run
@@ -115,7 +109,6 @@ class Run_Items {
 					strtolower( $run_id )
 				)
 			);
-			// phpcs:enable
 
 			foreach ( $rows as $row ) {
 				$counts[] = new Run_Item_Count( $type, (string) $row->subtype, (int) $row->items );
@@ -145,7 +138,6 @@ class Run_Items {
 
 		$placeholders = implode( ', ', array_fill( 0, count( $values ), '%s' ) );
 
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- The names all come from get_source(), and $placeholders only holds placeholders.
 		$rows = $this->read(
 			$wpdb->prepare(
 				"SELECT DISTINCT found.meta_value AS value FROM {$meta} run
@@ -157,7 +149,6 @@ class Run_Items {
 				...array_values( $values )
 			)
 		);
-		// phpcs:enable
 
 		return array_column( $rows, 'value' );
 	}
@@ -176,7 +167,7 @@ class Run_Items {
 	public function read( string $sql ): array {
 		global $wpdb;
 
-		$rows = $wpdb->get_results( $sql ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Every caller prepares its query, and the answer decides what gets deleted, so it is never cached.
+		$rows = $wpdb->get_results( $sql );
 
 		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) {
 			throw new Run_Query_Failed( __( 'The database could not say what this run made or what uses it.', 'fakerpress' ) );
@@ -187,8 +178,6 @@ class Run_Items {
 
 	/**
 	 * Gets the parts of the SQL that differ per type.
-	 *
-	 * The join makes sure the item itself is still there, since meta can outlive it.
 	 *
 	 * @since 0.12.2
 	 *

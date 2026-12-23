@@ -164,7 +164,6 @@ class Attachments extends Abstract_Endpoint {
 				$results->get_error_message(),
 				$results->get_error_code(),
 				$results->get_error_data()['status'] ?? 400,
-				// What the batch saved before it stopped has this run ID.
 				[
 					'status' => $results->get_error_data()['status'] ?? 400,
 					'run_id' => $run_id,

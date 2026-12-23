@@ -86,7 +86,6 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( 2, $first['comments']['batches'], 'The comments run should take more than one batch.' );
 		$this->assertRunMadeAttachmentsOnTheSide( $first['posts'] );
 
-		// The second generation writes as a user, and files posts under a term, of the first.
 		$second = $this->generate_everything( $first['users']['ids'][0], $first['terms']['ids'][0] );
 
 		$first_items  = $this->get_stamped_ids( $first );
@@ -105,7 +104,6 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 			'user'    => [],
 		];
 
-		// An odd batch size, so batches end in the middle of a type.
 		foreach ( [ 'comments', 'posts', 'attachments', 'terms', 'users' ] as $module ) {
 			$undone = $this->undo_run( $first[ $module ]['run_id'], 7 );
 
@@ -118,7 +116,6 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 			}
 		}
 
-		// Nothing of the first generation is left, except what the rest of the site needs, and every such item was reported.
 		foreach ( $this->get_stamped_ids( $first ) as $object => $left ) {
 			$this->assertEqualsCanonicalizing( $expected[ $object ], $left, "Left over of type {$object}." );
 			$this->assertEqualsCanonicalizing( $left, $kept[ $object ], "Reported as kept of type {$object}." );
@@ -126,24 +123,20 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 
 		$after = $this->get_rows();
 
-		// Every row that is not of the first generation is the same as before: the real content and the second generation.
 		$this->assertSameRows( $this->without( $before, $first_items ), $this->without( $after, $first_items ) );
 		$this->assertSame( $second_items, $this->get_stamped_ids( $second ) );
 
-		// And the real content is the same as before anything was generated.
 		foreach ( $real as $table => $rows ) {
 			$this->assertSame( [], array_diff_key( $rows, $after[ $table ] ), "Rows missing from {$table}." );
 			$this->assertSame( $rows, array_intersect_key( $after[ $table ], $rows ), "Rows changed in {$table}." );
 		}
 
-		// No meta or relationship of a deleted item stays behind.
 		$gone = [];
 		foreach ( $first_items as $object => $ids ) {
 			$gone[ $object ] = array_diff( $ids, $expected[ $object ] );
 		}
 		$this->assertSameRows( $this->without( $after, $gone ), $after );
 
-		// The files of the deleted images are gone, and no other.
 		$files = $this->get_uploads();
 		$this->assertSame( [], array_diff( $real_files, $files ) );
 		$this->assertSame( [], array_values( array_intersect( array_diff( $first_files, $this->get_files_of( $expected['post'] ) ), $files ) ) );
@@ -153,7 +146,6 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertCountsMatch();
 
-		// Undoing again changes nothing.
 		foreach ( $first as $run ) {
 			$this->assertSame( [], $this->undo_run( $run['run_id'] )['deleted'] );
 		}
@@ -340,7 +332,6 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 		$posts  = $first['posts']['ids'];
 		$images = array_diff( $first_items['post'], $posts );
 
-		// Posts the second comments run commented on.
 		foreach ( $second['comments']['ids'] as $comment ) {
 			$post = (int) get_comment( $comment )->comment_post_ID;
 			if ( in_array( $post, $posts, true ) ) {
@@ -349,7 +340,6 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 		}
 		$stay['post'] = array_unique( $stay['post'] );
 
-		// What the posts that stay use, whichever run they are from.
 		$staying = array_merge( $second['posts']['ids'], $stay['post'] );
 
 		foreach ( $staying as $post ) {

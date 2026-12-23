@@ -6,12 +6,10 @@ import type { RunContents, RunKept, RunUndoBatch } from '../lib/types';
 export interface UndoResult {
 	deleted: number;
 	kept: RunKept[];
-	/** Why the undo stopped before the end, or null when it went through the whole run. */
 	error: string | null;
 }
 
 interface UseRunReturn {
-	/** What the run has on the site, or null while that is not known. */
 	contents: RunContents | null;
 	refresh: () => Promise< void >;
 	undo: () => Promise< void >;
@@ -30,7 +28,6 @@ export function useRun( runId: string | null ): UseRunReturn {
 	const [ progress, setProgress ] =
 		useState< UseRunReturn[ 'progress' ] >( null );
 	const [ result, setResult ] = useState< UndoResult | null >( null );
-	// The run on screen: an answer about an earlier one is dropped.
 	const current = useRef( runId );
 
 	const refresh = useCallback( async () => {
@@ -46,9 +43,7 @@ export function useRun( runId: string | null ): UseRunReturn {
 			if ( current.current === runId && response?.data ) {
 				setContents( response.data );
 			}
-		} catch {
-			// Without an answer there is nothing to link to or undo; the result itself still shows.
-		}
+		} catch {}
 	}, [ runId ] );
 
 	useEffect( () => {
@@ -109,7 +104,6 @@ export function useRun( runId: string | null ): UseRunReturn {
 					: __( 'The run could not be undone.', 'fakerpress' );
 		}
 
-		// What is left can be looked at, and undone again once nothing needs it.
 		await refresh();
 		setProgress( null );
 		setResult( { deleted, kept: [ ...kept.values() ], error } );

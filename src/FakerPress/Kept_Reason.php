@@ -24,7 +24,7 @@ enum Kept_Reason: string {
 	case FAILED        = 'failed';
 
 	/**
-	 * Gets the reason in words. It follows a count, such as "2 posts: ", so it has to read right for one item and for many.
+	 * Gets the reason in words.
 	 *
 	 * @since 0.12.2
 	 *

@@ -11,10 +11,6 @@ import type {
 	GeneratedItem,
 } from '../lib/types';
 
-/**
- * Reads the run ID out of an error a batch stopped with.
- * @param err
- */
 function getErrorRunId( err: unknown ): string | undefined {
 	const runId = ( err as { data?: { run_id?: unknown } } | null )?.data
 		?.run_id;

@@ -20,13 +20,6 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Deletes what one run made, in batches, and keeps what the rest of the site depends on.
  *
- * The modules delete the items, so everything they refuse to delete stays here too. On top of that, an item
- * stays when deleting it would change something outside the run: WordPress deletes the comments of a post with
- * it, takes a deleted image off the posts that feature it, and moves the children of whatever it deletes.
- *
- * Items go newest first, and what depends on something goes before it. So whatever still depends on an item
- * when its turn comes is there to stay.
- *
  * @since 0.12.2
  */
 class Run_Undo {
@@ -45,9 +38,6 @@ class Run_Undo {
 	/**
 	 * Undoes one batch of a run.
 	 *
-	 * Call it again with the `next_type` and `next_before` of the result until `next_type` is null. It keeps no
-	 * state, so an undo that stopped halfway can start over.
-	 *
 	 * @since 0.12.2
 	 *
 	 * @param string         $run_id The run ID.
@@ -60,7 +50,6 @@ class Run_Undo {
 	 * @return Run_Undo_Batch
 	 */
 	public function undo_batch( string $run_id, int $limit, ?Run_Item_Type $type = null, int $before = PHP_INT_MAX ): Run_Undo_Batch {
-		// A closed run takes no more batches, so a tab that still generates cannot add to it meanwhile.
 		$this->runs->finish( $run_id );
 
 		$deleted = [];
@@ -142,8 +131,6 @@ class Run_Undo {
 	/**
 	 * Finds what is attached to an item or nested under it, and stays.
 	 *
-	 * A child from this run with a higher ID already had its turn, so it stays as well.
-	 *
 	 * @since 0.12.2
 	 *
 	 * @param Run_Item_Type $type   The type of the item.
@@ -157,7 +144,6 @@ class Run_Undo {
 
 		$run = [ Abstract_Module::RUN_ID_META_KEY, strtolower( $run_id ), $id, $id ];
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Decides what gets deleted right after, so it has to match what is in the tables.
 		switch ( $type ) {
 			case Run_Item_Type::COMMENTS:
 				$child = $this->items->read(
@@ -172,12 +158,10 @@ class Run_Undo {
 				return $child ? Kept_Reason::HAS_CHILDREN : null;
 			case Run_Item_Type::POSTS:
 			case Run_Item_Type::ATTACHMENTS:
-				// The comments of this run had their turn, so any that is left stays.
 				if ( $this->items->read( $wpdb->prepare( "SELECT comment_ID FROM {$wpdb->comments} WHERE comment_post_ID = %d LIMIT 1", $id ) ) ) {
 					return Kept_Reason::HAS_COMMENTS;
 				}
 
-				// Revisions are part of the post, and the images of this run have their turn after the posts.
 				$child = $this->items->read(
 					$wpdb->prepare(
 						"SELECT child.ID FROM {$wpdb->posts} child
@@ -217,13 +201,10 @@ class Run_Undo {
 
 				return $owned ? Kept_Reason::OWNS_CONTENT : null;
 		}
-		// phpcs:enable
 	}
 
 	/**
 	 * Finds the images and users that content on the site refers to.
-	 *
-	 * The columns searched here have no index, so each is searched once per batch, not once per item.
 	 *
 	 * @since 0.12.2
 	 *
@@ -242,7 +223,6 @@ class Run_Undo {
 
 		$placeholders = implode( ', ', array_fill( 0, count( $ids ), '%s' ) );
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- Decides what gets deleted right after, so it has to match what is in the tables. $placeholders only holds placeholders.
 		if ( $type === Run_Item_Type::USERS ) {
 			$authors = $this->items->read( $wpdb->prepare( "SELECT DISTINCT user_id AS id FROM {$wpdb->comments} WHERE user_id IN ( {$placeholders} )", $ids ) );
 
@@ -253,11 +233,9 @@ class Run_Undo {
 		$in_use   = array_fill_keys( array_map( 'intval', array_column( $featured, 'id' ) ), Kept_Reason::IN_USE );
 		$names    = [];
 
-		// What the run made on the side for an item that stays, such as the avatar of a user, stays with it.
 		$values = array_combine( $ids, $ids ) + array_flip( array_filter( array_combine( $ids, array_map( 'wp_get_attachment_url', $ids ) ) ) );
 
 		foreach ( Run_Item_Type::cases() as $holder ) {
-			// The images themselves have their turn now, so none of them is a reason to keep another.
 			if ( $holder === Run_Item_Type::ATTACHMENTS ) {
 				continue;
 			}
@@ -271,7 +249,6 @@ class Run_Undo {
 		}
 
 		foreach ( array_diff( $ids, array_keys( $in_use ) ) as $id ) {
-			// The part of the file name every size of the image has.
 			$name = preg_replace( '/(?:-(?:scaled|rotated|e\d+))+$/D', '', pathinfo( (string) get_post_meta( $id, '_wp_attached_file', true ), PATHINFO_FILENAME ) );
 
 			if ( $name !== '' ) {
@@ -283,7 +260,6 @@ class Run_Undo {
 			return $in_use;
 		}
 
-		// Generated posts reuse the images of earlier runs. Only posts made or changed since the images can have them.
 		$columns = implode( ', ', array_map( static fn( int $id ): string => "MAX( post_content LIKE %s ) AS image_{$id}", array_keys( $names ) ) );
 		$found   = $this->items->read(
 			$wpdb->prepare(
@@ -298,7 +274,6 @@ class Run_Undo {
 				$in_use[ $id ] = Kept_Reason::IN_USE;
 			}
 		}
-		// phpcs:enable
 
 		return $in_use;
 	}

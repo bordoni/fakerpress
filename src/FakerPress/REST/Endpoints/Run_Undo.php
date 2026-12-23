@@ -81,8 +81,6 @@ class Run_Undo extends Abstract_Endpoint {
 	/**
 	 * Undoes one batch of a run.
 	 *
-	 * The run does not have to be in the index: the ID on the items is enough. A run with nothing left is done.
-	 *
 	 * @since 0.12.2
 	 *
 	 * @param WP_REST_Request $request The REST request object.
@@ -127,7 +125,6 @@ class Run_Undo extends Abstract_Endpoint {
 					'type'   => $batch->next_type->value,
 					'before' => $batch->next_before,
 				],
-				// An object even when it is empty.
 				'deleted' => (object) $batch->deleted,
 				'kept'    => $kept,
 			]
