@@ -92,8 +92,8 @@ class Image_Usage {
 	}
 
 	/**
-	 * Finds which images of a run have other images of it in their meta, where a meta rule can store them. An image
-	 * can hold one that holds another, so those of the holders are looked up too.
+	 * Finds which images of a run have other images of it in their meta or description. An image can hold one that
+	 * holds another, so those of the holders are looked up too.
 	 *
 	 * @since 0.12.2
 	 *
@@ -111,35 +111,49 @@ class Image_Usage {
 		$seen    = $ids;
 
 		while ( $ids ) {
-			$values = array_combine( $ids, $ids );
+			$names = [];
 
 			foreach ( $ids as $id ) {
-				$url = wp_get_attachment_url( $id );
+				$name = $this->get_name_all_sizes_share( (string) get_post_meta( $id, '_wp_attached_file', true ) );
 
-				if ( $url ) {
-					$values[ $url ] = $id;
+				if ( $name !== '' ) {
+					$names[ $id ] = $name;
 				}
 			}
 
-			$rows = $this->items->read(
-				"SELECT post_id AS holder, meta_value AS value FROM {$wpdb->postmeta}
-					WHERE post_id IN ( {$this->get_images_of_run_sql()} ) AND meta_value IN ( {$this->get_placeholders( $values )} )",
-				[ ...$this->get_images_of_run_args( $run_id ), ...array_map( 'strval', array_keys( $values ) ) ]
+			$is_id    = "meta_value IN ( {$this->get_placeholders( $ids )} )";
+			$patterns = array_map( [ $this, 'contains' ], array_values( $names ) );
+			$by_name  = static fn( string $column ): string => $names ? implode( ' OR ', array_fill( 0, count( $names ), "{$column} LIKE CAST( %s AS BINARY )" ) ) : '1 = 0';
+			$run      = $this->get_images_of_run_args( $run_id );
+			$rows     = array_merge(
+				$this->items->read(
+					"SELECT post_id AS holder, meta_value AS value FROM {$wpdb->postmeta}
+						WHERE post_id IN ( {$this->get_images_of_run_sql()} ) AND meta_key NOT IN ( {$this->get_placeholders( self::OWN_KEYS )} )
+						AND ( {$is_id} OR {$by_name( 'meta_value' )} )",
+					[ ...$run, ...self::OWN_KEYS, ...array_map( 'strval', $ids ), ...$patterns ]
+				),
+				$this->items->read(
+					"SELECT ID AS holder, CONCAT( post_content, ' ', post_excerpt ) AS value FROM {$wpdb->posts}
+						WHERE ID IN ( {$this->get_images_of_run_sql()} ) AND ( {$by_name( 'post_content' )} OR {$by_name( 'post_excerpt' )} )",
+					[ ...$run, ...$patterns, ...$patterns ]
+				)
 			);
-			$ids  = [];
+			$found    = [];
 
 			foreach ( $rows as $row ) {
 				$holder = (int) $row->holder;
-				// The database compares text more loosely than PHP does.
-				$image = $values[ $row->value ] ?? $holder;
 
-				if ( $image !== $holder ) {
-					$holders[ $image ][] = $holder;
-					$ids[]               = $holder;
+				foreach ( $ids as $id ) {
+					$is_held = $row->value === (string) $id || ( isset( $names[ $id ] ) && str_contains( $row->value, $names[ $id ] ) );
+
+					if ( $is_held && $id !== $holder ) {
+						$holders[ $id ][] = $holder;
+						$found[]          = $holder;
+					}
 				}
 			}
 
-			$ids  = array_values( array_diff( array_unique( $ids ), $seen ) );
+			$ids  = array_values( array_diff( array_unique( $found ), $seen ) );
 			$seen = array_merge( $seen, $ids );
 		}
 
@@ -279,7 +293,7 @@ class Image_Usage {
 				$ids,
 				"SELECT option_id AS row_id, option_name AS name, option_value AS value FROM {$wpdb->options}
 					WHERE option_id > %d AND option_name NOT LIKE %s AND ( option_name REGEXP %s OR option_value LIKE CAST( %s AS BINARY ) ) AND {$has_id}",
-				[ $this->contains( '_transient_' ), '^(options_|site_logo$|site_icon$)', '%{%', ...$id_args ]
+				[ $this->contains( '_transient_' ), self::IMAGE_KEYS, '%{%', ...$id_args ]
 			)
 		);
 	}
@@ -308,24 +322,41 @@ class Image_Usage {
 	}
 
 	/**
-	 * Finds the images uploaded to a post with a gallery, which shows all of them when it names none.
+	 * Finds the images uploaded to a post whose gallery shows all of them, in that post or in one that names it.
 	 *
 	 * @since 0.12.2
 	 *
 	 * @param int[] $ids Attachment IDs.
+	 *
+	 * @throws Run_Query_Failed When the database could not answer.
 	 *
 	 * @return int[] The IDs that were found.
 	 */
 	protected function find_in_gallery_of_parent( array $ids ): array {
 		global $wpdb;
 
-		$rows = $this->items->read(
-			"SELECT image.ID FROM {$wpdb->posts} image INNER JOIN {$wpdb->posts} parent ON parent.ID = image.post_parent
-				WHERE image.ID IN ( {$this->get_placeholders( $ids )} ) AND ( parent.post_content LIKE %s OR parent.post_content LIKE %s )",
-			[ ...$ids, '%[gallery%', '%[playlist%' ]
-		);
+		$rows    = $this->items->read( "SELECT ID, post_parent FROM {$wpdb->posts} WHERE post_parent > 0 AND ID IN ( {$this->get_placeholders( $ids )} )", $ids );
+		$parents = array_map( 'intval', array_column( $rows, 'post_parent', 'ID' ) );
 
-		return array_map( 'intval', array_column( $rows, 'ID' ) );
+		if ( ! $parents ) {
+			return [];
+		}
+
+		$names_parent = implode( ' OR ', array_fill( 0, count( $parents ), 'post_content LIKE %s' ) );
+		$posts        = $this->items->read(
+			"SELECT ID, post_content AS value FROM {$wpdb->posts} WHERE ( post_content LIKE %s OR post_content LIKE %s )
+				AND ( ID IN ( {$this->get_placeholders( $parents )} ) OR {$names_parent} )",
+			[ '%[gallery%', '%[playlist%', ...array_values( $parents ), ...array_map( [ $this, 'contains' ], array_map( 'strval', array_values( $parents ) ) ) ]
+		);
+		$shown        = [];
+
+		foreach ( $posts as $post ) {
+			$shown[] = (int) $post->ID;
+			preg_match_all( '/\[(?:gallery|playlist)\s[^\]]*?\bid\s*=\s*["\']?(\d+)/', $post->value, $named );
+			$shown = array_merge( $shown, array_map( 'intval', $named[1] ) );
+		}
+
+		return array_keys( array_intersect( $parents, $shown ) );
 	}
 
 	/**
@@ -408,13 +439,45 @@ class Image_Usage {
 			return $holds_images ? wp_parse_id_list( (string) $value ) : [];
 		}
 
-		$pattern = '/(?<![\w-])(?:ids|include|[\w-]*(?:' . self::IMAGE_KEYS . ')[\w-]*)"?\s*[=:]\s*["\'\[\s]*(\d[\d,\s]*)/i';
+		if ( is_int( $value ) ) {
+			return [];
+		}
 
-		if ( preg_match_all( $pattern, (string) $value, $lists ) === false ) {
+		$ids = $this->get_ids_in_blocks( str_contains( $value, '<!-- wp:' ) ? parse_blocks( $value ) : [] );
+
+		// Each name is matched whole and never again, or a long word would make this take forever.
+		if ( preg_match_all( '/(?<![\w-])([\w-]++)"?\s*+[=:]\s*+["\'\[\s]*+(\d[\d,\s"\']*+)/', $value, $matches, PREG_SET_ORDER ) === false ) {
 			throw new Run_Query_Failed( __( 'Some content is too long to tell which images it uses.', 'fakerpress' ) );
 		}
 
-		return wp_parse_id_list( implode( ',', $lists[1] ) );
+		foreach ( $matches as [ , $name, $list ] ) {
+			if ( preg_match( '~^(?:ids|include)$|' . self::IMAGE_KEYS . '~i', $name ) ) {
+				$ids = array_merge( $ids, wp_parse_id_list( str_replace( [ '"', "'" ], '', $list ) ) );
+			}
+		}
+
+		return $ids;
+	}
+
+	/**
+	 * Gets the image IDs in the attributes of blocks, those inside other blocks included.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param array[] $blocks Parsed blocks.
+	 *
+	 * @throws Run_Query_Failed When a value could not be searched.
+	 *
+	 * @return int[]
+	 */
+	protected function get_ids_in_blocks( array $blocks ): array {
+		$ids = [];
+
+		foreach ( $blocks as $block ) {
+			$ids = array_merge( $ids, $this->get_ids_in( $block['attrs'], '' ), $this->get_ids_in_blocks( $block['innerBlocks'] ) );
+		}
+
+		return $ids;
 	}
 
 	/**

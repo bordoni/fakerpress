@@ -86,7 +86,7 @@ Every item created by one click on Generate stores the same run ID in its `_fake
 
 = View and Undo a Run =
 
-When Generate finishes, **View in list** opens the WordPress list of posts, media, users, comments or terms filtered to what that run made. **Undo** permanently deletes only that run, after showing how many items of each type it made. What FakerPress can tell the rest of the site uses is kept, with the reason: posts with other comments, images and terms something else uses, pages in a menu or set as the homepage, and users who own content. It cannot tell when a plugin stores only the ID of an image or a page under a name that does not say so, such as a custom field called "headshot". Undoing is for administrators.
+When Generate finishes, **View in list** opens the WordPress list of posts, media, users, comments or terms filtered to what that run made. **Undo** permanently deletes only that run, after showing how many items of each type it made. What FakerPress can tell the rest of the site uses is kept, with the reason: posts with other comments, images and terms something else uses, pages in a menu or set as the homepage, and users who own content. It cannot tell when a plugin stores only the ID of an image or a page under a name that does not say so, such as a custom field called "headshot", or the ID of a page inside a group of settings. Undoing is for administrators.
 
 = Who Can Generate =
 

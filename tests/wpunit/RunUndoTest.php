@@ -332,6 +332,19 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		update_post_meta( $post, 'gallery', [ [ 'id' => (string) $image( 'serialized' ) ] ] );
 		update_post_meta( $post, '_builder', wp_slash( wp_json_encode( [ 'url' => str_replace( 'builder.gif', 'builder-300x200.gif', wp_get_attachment_url( $image( 'builder' ) ) ) ] ) ) );
 		update_post_meta( $post, '_page_data', wp_slash( wp_json_encode( [ [ 'settings' => [ 'hero_image' => $image( 'nested-json' ) ] ] ] ) ) );
+		update_option( 'acme_logo_id', $image( 'plain-option' ) );
+		static::factory()->post->create( [ 'post_content' => '<!-- wp:acf/slider {"data":{"gallery":["3","' . $image( 'quoted-list' ) . '"]}} /-->' ] );
+		static::factory()->post->create( [ 'post_content' => '<!-- wp:group --><!-- wp:acme/hero {"image":{"id":' . $image( 'nested-block' ) . '}} /--><!-- /wp:group -->' ] );
+		// A word this long made a pattern that goes back over it give up.
+		static::factory()->post->create( [ 'post_content' => str_repeat( 'image', 40000 ) . ' [gallery ids="' . $image( 'long-word' ) . '"]' ] );
+		$album = static::factory()->post->create();
+		wp_update_post(
+			[
+				'ID'          => $image( 'uploaded-elsewhere' ),
+				'post_parent' => $album,
+			]
+		);
+		static::factory()->post->create( [ 'post_content' => "[gallery columns=\"2\" id=\"{$album}\"]" ] );
 		update_option( 'acme_settings', [ 'header' => [ 'logo' => $image( 'nested-option' ) ] ] );
 		// An array inside itself, which WordPress cannot save but a plugin can.
 		$GLOBALS['wpdb']->insert(
@@ -427,6 +440,13 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		$unmarked = $this->make_image( 'unmarked.gif' );
 		update_post_meta( $refused, 'anything', $held );
 		update_post_meta( $unmarked, 'cover', $adopted );
+		$described = $this->make_image( 'described.gif' );
+		wp_update_post(
+			[
+				'ID'           => $refused,
+				'post_content' => wp_get_attachment_url( $described ),
+			]
+		);
 		delete_post_meta( $unmarked, 'fakerpress_flag' );
 		add_filter( 'pre_delete_attachment', static fn( $delete, \WP_Post $post ) => $post->ID === $refused ? false : $delete, 10, 2 );
 
@@ -435,8 +455,8 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				[],
 				[
 					'attachments' => [
-						Kept_Reason::IN_USE->value => [ $adopted, $held ],
 						Kept_Reason::FAILED->value => [ $refused ],
+						Kept_Reason::IN_USE->value => [ $described, $adopted, $held ],
 					],
 				],
 			],
