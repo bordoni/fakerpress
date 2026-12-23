@@ -39,7 +39,7 @@ class Image_Usage {
 	 *
 	 * @var string
 	 */
-	protected const NUMBER_KEYS = 'width|height|size|crop|count|columns|ratio|_w|_h|_x|_y';
+	protected const NUMBER_KEYS = 'width|height|size|crop|count|columns|_w|_h|_x|_y';
 
 	/**
 	 * The meta in which an attachment records its own files.
@@ -155,7 +155,7 @@ class Image_Usage {
 
 		$images   = $this->get_images_of_run_sql();
 		$run      = $this->get_images_of_run_args( $run_id );
-		$patterns = array_map( [ $this, 'contains' ], array_merge( array_map( 'strval', $ids ), ...array_values( $texts ) ) );
+		$patterns = array_map( [ $this, 'contains' ], array_merge( array_map( 'strval', [ ...$ids, ...$this->get_parents( $ids ) ] ), ...array_values( $texts ) ) );
 		$has_any  = static fn( string $column ): string => implode( ' OR ', array_fill( 0, count( $patterns ), "{$column} LIKE CAST( %s AS BINARY )" ) );
 
 		return array_merge(
@@ -234,11 +234,12 @@ class Image_Usage {
 		$matches  = [];
 
 		foreach ( $texts as $id => $named_by ) {
-			$folder         = dirname( (string) get_post_meta( $id, '_wp_attached_file', true ) );
-			$folder         = $folder === '.' ? '' : $folder;
-			$first[]        = $folder;
-			$first[]        = str_replace( '/', '\\/', $folder );
-			$first          = array_merge( $first, array_slice( $named_by, 1 ) );
+			$folder  = dirname( (string) get_post_meta( $id, '_wp_attached_file', true ) );
+			$folder  = $folder === '.' ? '' : $folder;
+			$first[] = $folder;
+			$first[] = str_replace( '/', '\\/', $folder );
+			// Except for an image a plugin serves from somewhere else.
+			$first          = array_merge( $first, str_contains( (string) wp_get_attachment_url( $id ), $folder ) ? array_slice( $named_by, 1 ) : $named_by );
 			$patterns       = array_merge( $patterns, $named_by );
 			$matches[ $id ] = implode( ' OR ', array_fill( 0, count( $named_by ), '{column} LIKE CAST( %s AS BINARY )' ) );
 		}
@@ -330,8 +331,8 @@ class Image_Usage {
 			"SELECT ID AS row_id, '' AS name, post_content AS value, ID AS post_id FROM {$wpdb->posts} WHERE ID > %d AND (
 				( ( ID > %d OR post_modified_gmt >= %s ) AND {$has_id} AND ( post_content LIKE CAST( %s AS BINARY ) OR post_content LIKE CAST( %s AS BINARY ) ) )
 				OR ( ( post_content LIKE CAST( %s AS BINARY ) OR post_content LIKE CAST( %s AS BINARY ) ) AND ( ID IN ( {$this->get_placeholders( [ 0, ...$parents ] )} ) OR {$has_id} ) )
-			)",
-			[ min( $ids ), $this->get_start( $run_id ), ...$id_args, '%[%=%]%', '%<!-- wp:%{%', '%[gallery%', '%[playlist%', 0, ...$parents, ...$id_args ]
+			) AND ID NOT IN ( {$this->get_images_of_run_sql()} )",
+			[ min( $ids ), $this->get_start( $run_id ), ...$id_args, '%[%=%]%', '%<!-- wp:%{%', '%[gallery%', '%[playlist%', 0, ...$parents, ...$id_args, ...$this->get_images_of_run_args( $run_id ) ]
 		);
 	}
 
@@ -347,7 +348,6 @@ class Image_Usage {
 	protected function get_parents( array $ids ): array {
 		return array_values( array_unique( array_filter( array_map( 'wp_get_post_parent_id', $ids ) ) ) );
 	}
-
 
 	/**
 	 * Reads the image IDs in stored values. Values can be long, so only a few are in memory at a time.
@@ -446,22 +446,34 @@ class Image_Usage {
 	 * @return int[]
 	 */
 	protected function get_ids_in_text( string $text, int $post_id ): array {
-		$ids        = $this->get_ids_in_blocks( str_contains( $text, '<!-- wp:' ) ? parse_blocks( $text ) : [] );
-		$shortcodes = $this->match_all( '/\[([\w-]++)((?:\s[^\]]*+)?)\]/', $text );
+		$ids = $this->get_ids_in_blocks( str_contains( $text, '<!-- wp:' ) ? parse_blocks( $text ) : [] );
+		// Up to the next bracket, so text full of open ones is not searched to its end for each.
+		$shortcodes = $this->match_all( '/\[([\w-]++)([^\[\]]*+)\]/', $text );
+		$galleries  = [];
 		// A list ends before a number that starts the next name, such as `2x_image`.
-		$attributes = $this->match_all( '/(?<![\w-])([\w-]++)"?\s*+[=:]\s*+["\'\[\s]*+(\d++(?:[\s"\']*+,[\s"\']*+\d++)*)(?![\w-])/', $text );
+		$attributes = $this->match_all( '/(?<![\w-])([\w-]++)"?\s*+[=:]\s*+["\'\[\s]*+(\d++(?:[\s"\',]++\d++)*)(?![\w-])/', $text );
 
 		foreach ( $attributes as [ , $name, $list ] ) {
 			$ids = array_merge( $ids, $this->get_ids_in( str_replace( [ '"', "'" ], '', $list ), $name ) );
 		}
 
 		foreach ( $shortcodes as [ , $tag, $inside ] ) {
-			$attributes = (array) shortcode_parse_atts( $inside );
+			$attributes = (array) shortcode_parse_atts( rtrim( $inside, " \n\r\t/" ) );
 			$ids        = array_merge( $ids, $this->get_ids_in( $attributes, '' ) );
 
-			// These show everything uploaded to a post, unless they name the images.
-			if ( in_array( $tag, [ 'gallery', 'playlist' ], true ) && empty( $attributes['ids'] ) && empty( $attributes['include'] ) ) {
-				$ids = array_merge( $ids, $this->get_uploads_of( (int) ( $attributes['id'] ?? $post_id ) ) );
+			if ( ! in_array( $tag, [ 'gallery', 'playlist' ], true ) ) {
+				$ids = array_merge( $ids, $this->get_ids_in( $attributes['id'] ?? '', $tag ) );
+			} elseif ( empty( $attributes['ids'] ) && empty( $attributes['include'] ) ) {
+				// These show everything uploaded to a post, unless they name the images.
+				$galleries[ (int) ( $attributes['id'] ?? $post_id ) ][ $attributes['exclude'] ?? '' ] = true;
+			}
+		}
+
+		foreach ( $galleries as $shown_post => $excludes ) {
+			$uploads = $this->get_uploads_of( $shown_post );
+
+			foreach ( array_keys( $excludes ) as $exclude ) {
+				$ids = array_merge( $ids, array_diff( $uploads, wp_parse_id_list( (string) $exclude ) ) );
 			}
 		}
 
@@ -483,7 +495,13 @@ class Image_Usage {
 		$ids = [];
 
 		foreach ( $blocks as $block ) {
-			$ids = array_merge( $ids, $this->get_ids_in( $block['attrs'], (string) $block['blockName'] ), $this->get_ids_in_blocks( $block['innerBlocks'] ) );
+			$ids = array_merge(
+				$ids,
+				$this->get_ids_in( $block['attrs'], '' ),
+				// The name of the block says what its ID is of.
+				$this->get_ids_in( $block['attrs']['id'] ?? '', (string) $block['blockName'] ),
+				$this->get_ids_in_blocks( $block['innerBlocks'] )
+			);
 		}
 
 		return $ids;
@@ -547,7 +565,7 @@ class Image_Usage {
 		$any     = static fn( array $of ): string => implode( ' OR ', array_fill( 0, count( $of ), $like ) );
 
 		// The digits all images start with rule out most rows in one comparison.
-		$condition = "( {$like} AND ( {$any( $ids )} ) )" . ( $parents ? " OR {$any( $parents )}" : '' );
+		$condition = "( {$like} AND ( {$any( $ids )} ) )" . ( $parents ? " OR ( ( {$column} LIKE '%%[gallery%%' OR {$column} LIKE '%%[playlist%%' ) AND ( {$any( $parents )} ) )" : '' );
 
 		return [
 			"( {$condition} )",
@@ -590,7 +608,7 @@ class Image_Usage {
 	 *
 	 * @param int[] $ids Attachment IDs.
 	 *
-	 * @return array<int, string[]> Texts keyed by attachment ID, none for one without a file.
+	 * @return array<int, string[]> Texts keyed by attachment ID, none for one without a file or an address.
 	 */
 	protected function get_texts( array $ids ): array {
 		$texts = [];
@@ -602,8 +620,9 @@ class Image_Usage {
 
 			$texts[ $id ] = $name === '' ? [] : [ $name ];
 
-			if ( $name !== '' && $url !== '' && ! str_contains( $url, $name ) ) {
-				$texts[ $id ][] = $url;
+			if ( $url !== '' && ( $name === '' || ! str_contains( $url, $name ) ) ) {
+				// JSON escapes the slashes.
+				array_push( $texts[ $id ], $url, str_replace( '/', '\\/', $url ) );
 			}
 		}
 

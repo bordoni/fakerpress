@@ -357,9 +357,25 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		update_option( 'options_footer_text', '[gallery ids="' . $image( 'options-page' ) . '"]' );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:acme/avatar {"id":' . $image( 'image-block' ) . '} /-->' ] );
 		static::factory()->post->create( [ 'post_content' => '[card count="1" 2x_image="' . $image( 'digit-name' ) . '"] {"hero_image":"100","16x9_thumbnail":"' . $image( 'digit-json' ) . '"}' ] );
-		$opaque = $image( 'opaque' );
-		add_filter( 'wp_get_attachment_url', static fn( $url, $id ) => $id === $opaque ? 'https://cdn.example.org/f/8d1c' : $url, 10, 2 );
+		$served = [
+			$image( 'opaque' )      => 'https://cdn.example.org/f/8d1c',
+			$image( 'opaque-json' ) => 'https://cdn.example.org/f/9e2d',
+			$image( 'other-folder' ) => 'https://cdn.example.org/media/other-folder.gif',
+		];
+		add_filter( 'wp_get_attachment_url', static fn( $url, $id ) => $served[ $id ] ?? $url, 10, 2 );
 		update_post_meta( $post, 'anything', 'https://cdn.example.org/f/8d1c?w=300' );
+		update_post_meta( $post, 'anything_json', wp_slash( '{"src":"https:\/\/cdn.example.org\/f\/9e2d"}' ) );
+		update_post_meta( $post, 'anything_else', 'https://cdn.example.org/media/other-folder-300x200.gif' );
+		static::factory()->post->create( [ 'post_content' => '[x a="1"]<div data-gallery="3 ' . $image( 'spaced-list' ) . '"></div>' ] );
+		static::factory()->post->create( [ 'post_content' => '[single_image id="' . $image( 'image-shortcode' ) . '"]' ] );
+		foreach ( [ 'closed' => '[gallery/]', 'nbsp' => "[gallery\u{a0}columns=\"2\"]" ] as $name => $gallery ) {
+			wp_update_post(
+				[
+					'ID'          => $image( "uploaded-{$name}" ),
+					'post_parent' => static::factory()->post->create( [ 'post_content' => $gallery ] ),
+				]
+			);
+		}
 		update_option( 'acme_settings', [ 'header' => [ 'logo' => $image( 'nested-option' ) ] ] );
 		// An array inside itself, which WordPress cannot save but a plugin can.
 		$GLOBALS['wpdb']->insert(
@@ -396,6 +412,9 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		$named = static::factory()->post->create( [ 'post_content' => '[gallery ids="3"]' ] );
 
 		$unused = $this->make_image( 'unused.gif' );
+		static::factory()->post->create( [ 'post_content' => "[gallery id=\"{$named}\" exclude=\"{$unused}\"/]" ] );
+		// The ID of a user, and how dark a cover is.
+		static::factory()->post->create( [ 'post_content' => '<!-- wp:avatar {"userId":' . $unused . '} /--><!-- wp:cover {"dimRatio":' . $unused . '} --><!-- /wp:cover -->' ] );
 		wp_update_post(
 			[
 				'ID'          => $unused,
@@ -498,6 +517,24 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				'post_content' => wp_get_attachment_url( $described ),
 			]
 		);
+		$album    = static::factory()->post->create();
+		$uploaded = $this->make_image( 'uploaded.gif' );
+		wp_update_post(
+			[
+				'ID'          => $uploaded,
+				'post_parent' => $album,
+			]
+		);
+		update_post_meta( $refused, 'text', "[gallery id=\"{$album}\"]" );
+		// Goes with the image that shows it.
+		$shown = $this->make_image( 'shown.gif' );
+		$shows = $this->make_image( 'shows.gif' );
+		wp_update_post(
+			[
+				'ID'           => $shows,
+				'post_content' => "[gallery ids=\"{$shown}\"]",
+			]
+		);
 		$listed = $this->make_image( 'listed.gif' );
 		update_post_meta( $refused, 'gallery', [ [ 'id' => $listed ] ] );
 		delete_post_meta( $unmarked, 'fakerpress_flag' );
@@ -505,11 +542,11 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame(
 			[
-				[],
+				[ 'attachments' => 2 ],
 				[
 					'attachments' => [
 						Kept_Reason::FAILED->value => [ $refused ],
-						Kept_Reason::IN_USE->value => [ $listed, $described, $adopted, $held ],
+						Kept_Reason::IN_USE->value => [ $listed, $uploaded, $described, $adopted, $held ],
 					],
 				],
 			],
