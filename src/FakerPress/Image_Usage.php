@@ -61,6 +61,24 @@ class Image_Usage {
 	protected array $shown_posts = [];
 
 	/**
+	 * How many more characters can be read to find out what the current value uses.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var int
+	 */
+	protected int $budget = 0;
+
+	/**
+	 * The IDs to look for in the current value, as keys.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var array<int, int>
+	 */
+	protected array $wanted = [];
+
+	/**
 	 * Builds the finder.
 	 *
 	 * @since 0.12.2
@@ -174,7 +192,7 @@ class Image_Usage {
 
 			foreach ( $rows as $row ) {
 				$this->shown_posts = [];
-				$this->get_ids_in( $row->value, $row->name );
+				$this->read_value( $row->value, $row->name, 0, $ids );
 
 				foreach ( array_diff( array_intersect( $ids, $this->shown_posts ), [ (int) $row->holder ] ) as $id ) {
 					$shown[ $id ][] = (int) $row->holder;
@@ -263,7 +281,7 @@ class Image_Usage {
 
 			foreach ( $this->read_values_of_images( $ids, $texts, $run_id ) as $row ) {
 				$holder = (int) $row->holder;
-				$held   = $this->get_ids_in( $row->value, $row->name, $holder );
+				$held   = $this->read_value( $row->value, $row->name, $holder, $ids );
 
 				foreach ( $ids as $id ) {
 					// A meta rule can store an image under any key.
@@ -525,7 +543,7 @@ class Image_Usage {
 		$held = [];
 
 		foreach ( $this->read_rows( $query, $args ) as $row ) {
-			$held = array_values( array_unique( array_merge( $held, array_intersect( $ids, $this->get_ids_in( $row->value, $row->name, (int) ( $row->post_id ?? 0 ) ) ) ) ) );
+			$held = array_values( array_unique( array_merge( $held, array_intersect( $ids, $this->read_value( $row->value, $row->name, (int) ( $row->post_id ?? 0 ), $ids ) ) ) ) );
 		}
 
 		return $held;
@@ -557,6 +575,37 @@ class Image_Usage {
 	}
 
 	/**
+	 * Reads the image IDs in a stored value, and the posts whose uploads it shows into `$shown_posts`.
+	 *
+	 * Values can be inside each other without end, by accident or because somebody wants to stop an undo. One that
+	 * takes too much to read counts as using all there is to look for: that deletes nothing by mistake.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $value   The value.
+	 * @param string $key     The name it is stored under.
+	 * @param int    $post_id The post it is the content of, or 0.
+	 * @param int[]  $ids     The IDs of the images or posts to look for.
+	 *
+	 * @throws Run_Query_Failed When the database could not answer.
+	 *
+	 * @return int[]
+	 */
+	protected function read_value( string $value, string $key, int $post_id, array $ids ): array {
+		// Each time a value is inside another one it is read once more.
+		$this->budget = 100000 + 10 * strlen( $value );
+		$this->wanted = array_flip( $ids );
+
+		try {
+			return $this->get_ids_in( $value, $key, $post_id );
+		} catch ( \OverflowException $exception ) {
+			$this->shown_posts = $ids;
+
+			return $ids;
+		}
+	}
+
+	/**
 	 * Gets the image IDs in a stored value: a number or a list with commas under a name that holds images, in an
 	 * array or JSON at any depth, in blocks, in shortcodes or in the attributes of HTML.
 	 *
@@ -565,34 +614,38 @@ class Image_Usage {
 	 * @param mixed  $value   The value.
 	 * @param string $key     The names that lead to it, with slashes in between.
 	 * @param int    $post_id Optional. The post the value is the content of.
-	 * @param int    $depth   Optional. How many stored values it was inside of.
 	 *
-	 * @throws Run_Query_Failed When the value could not be searched.
+	 * @throws \OverflowException When finding out takes too much.
 	 *
 	 * @return int[]
 	 */
-	protected function get_ids_in( mixed $value, string $key, int $post_id = 0, int $depth = 0 ): array {
-		// Nobody puts values inside each other this deep but to make reading them take forever.
-		$is_deep = $depth >= 10;
+	protected function get_ids_in( mixed $value, string $key, int $post_id = 0 ): array {
+		if ( is_string( $value ) ) {
+			$this->budget -= strlen( $value );
+
+			if ( $this->budget < 0 ) {
+				throw new \OverflowException( 'The value has too many values inside each other.' );
+			}
+		}
 
 		if ( is_string( $value ) && is_serialized( $value ) ) {
 			// Without classes, so reading a value never runs code. JSON has no references, so it cannot be endless.
-			$data = $is_deep ? null : json_decode( (string) json_encode( @unserialize( $value, [ 'allowed_classes' => false ] ) ), true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.WP.AlternativeFunctions.json_encode_json_encode -- maybe_unserialize() creates objects, wp_json_encode() follows a value inside itself, and a broken value is handled below.
+			$data = json_decode( (string) json_encode( @unserialize( $value, [ 'allowed_classes' => false ] ) ), true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.WP.AlternativeFunctions.json_encode_json_encode -- maybe_unserialize() creates objects, wp_json_encode() follows a value inside itself, and a broken value is handled below.
 
 			// The names of private properties have null bytes around them, and JSON leaves those properties out.
 			if ( ! is_array( $data ) || str_contains( $value, "\0" ) ) {
 				// It cannot be read in full, so any number in it can be an image, and each text in it is read on its own.
-				$ids = array_merge( array_values( wp_parse_id_list( preg_replace( '/\D+/', ',', $value ) ) ), $this->get_ids_in_text( $value, $post_id ) );
+				$numbers = array_flip( preg_split( '/\D+/', $value ) );
+				$ids     = array_merge( array_keys( array_intersect_key( $this->wanted, $numbers ) ), $this->get_ids_in_text( $value, $post_id ) );
 
-				foreach ( $is_deep ? [] : $this->get_serialized_strings( $value ) as $text ) {
-					$ids = array_merge( $ids, $this->get_ids_in( $text, $key, $post_id, $depth + 1 ) );
+				foreach ( $this->get_serialized_strings( $value ) as $text ) {
+					$ids = array_merge( $ids, $this->get_ids_in( $text, $key, $post_id ) );
 				}
 
 				return $ids;
 			}
 
 			$value = $data;
-			++$depth;
 		}
 
 		if ( is_string( $value ) ) {
@@ -604,7 +657,7 @@ class Image_Usage {
 			$ids = [];
 
 			foreach ( $value as $name => $child ) {
-				$ids = array_merge( $ids, $this->get_ids_in( $child, "{$key}/{$name}", 0, $depth ) );
+				$ids = array_merge( $ids, $this->get_ids_in( $child, "{$key}/{$name}" ) );
 			}
 
 			return $ids;
@@ -662,11 +715,18 @@ class Image_Usage {
 	 * @param string $text    The text.
 	 * @param int    $post_id The post it is the content of, or 0.
 	 *
-	 * @throws Run_Query_Failed When the text could not be searched.
+	 * @throws \OverflowException When finding out takes too much.
 	 *
 	 * @return int[]
 	 */
 	protected function get_ids_in_text( string $text, int $post_id ): array {
+		if ( strpbrk( $text, '[=:' ) === false ) {
+			return [];
+		}
+
+		// Searching even a short text takes a while.
+		$this->budget -= 500;
+
 		$ids = $this->get_ids_in_blocks( str_contains( $text, '<!-- wp:' ) ? parse_blocks( $text ) : [] );
 		// After the last bracket no shortcode ends, so none of the open ones there is searched for its end.
 		$closed    = substr( $text, 0, (int) strrpos( $text, ']' ) + 1 );
@@ -734,7 +794,7 @@ class Image_Usage {
 	 *
 	 * @param array[] $blocks Parsed blocks.
 	 *
-	 * @throws Run_Query_Failed When a value could not be searched.
+	 * @throws \OverflowException When finding out takes too much.
 	 *
 	 * @return int[]
 	 */
@@ -779,13 +839,13 @@ class Image_Usage {
 	 * @param string $pattern The pattern.
 	 * @param string $text    The text.
 	 *
-	 * @throws Run_Query_Failed When PHP gave up on the text.
+	 * @throws \OverflowException When PHP gave up on the text.
 	 *
 	 * @return array<int, string[]>
 	 */
 	protected function match_all( string $pattern, string $text ): array {
 		if ( preg_match_all( $pattern, $text, $matches, PREG_SET_ORDER ) === false ) {
-			throw new Run_Query_Failed( __( 'Some content is too long to tell which images it uses.', 'fakerpress' ) );
+			throw new \OverflowException( 'PHP gave up on searching the value.' );
 		}
 
 		return $matches;

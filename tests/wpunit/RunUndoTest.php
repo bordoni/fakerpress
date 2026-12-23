@@ -422,13 +422,18 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				'meta_value' => "O:9:\"Acme_Hero\":1:{s:7:\"\0*\0text\";s:" . strlen( $hidden ) . ":\"{$hidden}\";}",
 			]
 		);
-		// Values inside each other, as somebody could store them to make this take forever.
-		$nested = "\0[gallery ids='" . $image( 'nested-value' ) . "']";
-		$broken = str_repeat( 's:999999:"', 20000 ) . '[gallery] ' . $image( 'broken-value' ) . '";';
-		for ( $i = 0; $i < 2000; $i++ ) {
+		// Values inside each other, as plugins store them.
+		$nested_album = static::factory()->post->create();
+		wp_update_post(
+			[
+				'ID'          => $image( 'nested-value' ),
+				'post_parent' => $nested_album,
+			]
+		);
+		$nested = wp_json_encode( [ 'text' => "[gallery id=\"{$nested_album}\"]" ] );
+		for ( $i = 0; $i < 12; $i++ ) {
 			$nested = serialize( [ $nested ] );
 		}
-		static::factory()->post->create( [ 'post_content' => $broken ] );
 		$GLOBALS['wpdb']->insert(
 			$GLOBALS['wpdb']->postmeta,
 			[
@@ -437,6 +442,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				'meta_value' => $nested,
 			]
 		);
+		static::factory()->post->create( [ 'post_content' => str_repeat( 's:999999:"', 20000 ) . '[gallery] ' . $image( 'broken-value' ) . '";' ] );
 		$endless_album = static::factory()->post->create();
 		wp_update_post(
 			[
@@ -548,6 +554,61 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		foreach ( [ $inner, $holder, $middle ] as $id ) {
 			$this->assertInstanceOf( \WP_Post::class, get_post( $id ) );
 		}
+	}
+
+	/**
+	 * Values nested to take forever stop nothing: what they could use stays, and everything else goes.
+	 *
+	 * @test
+	 * @dataProvider endless_values
+	 *
+	 * @param callable $nest Puts a value inside another one.
+	 * @param int      $times How often.
+	 */
+	public function it_should_keep_what_a_value_that_takes_too_long_could_use( callable $nest, int $times ): void {
+		$post  = $this->stamp( 'post', static::factory()->post->create() );
+		$other = $this->stamp( 'term', static::factory()->category->create() );
+		$image = $this->make_image( 'could-be-used.gif' );
+		$value = "[gallery ids='{$image}'] {$post}";
+
+		for ( $i = 0; $i < $times; $i++ ) {
+			$value = $nest( $value );
+		}
+
+		$GLOBALS['wpdb']->insert(
+			$GLOBALS['wpdb']->postmeta,
+			[
+				'post_id'    => static::factory()->post->create(),
+				'meta_key'   => 'image',
+				'meta_value' => $value,
+			]
+		);
+
+		$started            = microtime( true );
+		[ $deleted, $kept ] = $this->undo();
+
+		$this->assertLessThan( 10, microtime( true ) - $started );
+		$this->assertSame( [ 'terms' => 1 ], $deleted );
+		$this->assertNull( get_term( $other ) );
+		$this->assertSame( [ $image ], $kept['attachments'][ Kept_Reason::IN_USE->value ] );
+		$this->assertSame( [ $post ], $kept['posts'][ Kept_Reason::IN_USE->value ] );
+	}
+
+	/**
+	 * Ways to put values inside each other.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @return array<string, array{0: callable, 1: int}>
+	 */
+	public static function endless_values(): array {
+		$block = static fn( string $value ): string => serialize( '<!-- wp:x ' . json_encode( [ 'a' => $value ], JSON_HEX_TAG ) . ' /-->' );
+
+		return [
+			'arrays'            => [ static fn( string $value ): string => serialize( [ $value ] ), 2000 ],
+			'null byte'         => [ static fn( string $value ): string => serialize( "\0{$value}" ), 2000 ],
+			'blocks and values' => [ static fn( string $value ): string => str_replace( '\\\\', '\u005c', $block( $value ) ), 30 ],
+		];
 	}
 
 	/**
