@@ -247,7 +247,6 @@ class Post extends Abstract_Module {
 	 * @return int|WP_Error The new post ID, or the error when the insert failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
-		$data    = $this->default_product_type( $data );
 		$post_id = wp_insert_post( $data, true );
 
 		if ( is_wp_error( $post_id ) ) {
@@ -258,40 +257,36 @@ class Post extends Abstract_Module {
 		update_post_meta( $post_id, static::get_flag(), 1 );
 		update_post_meta( $post_id, self::META_KEY_MODULE, static::get_slug() );
 
+		$this->assign_default_product_type( $post_id );
+
 		return $post_id;
 	}
 
 	/**
-	 * Gives a generated WooCommerce product a product type when none was configured.
+	 * Gives a generated WooCommerce product the `simple` type when it was saved without one.
 	 *
 	 * WooCommerce reads its product types from the `product_type` taxonomy, which is
 	 * not public, so it is absent from the taxonomy rules offered by FakerPress.
 	 *
-	 * @since 0.11.0
+	 * Runs after the insert because `wp_insert_post()` skips `tax_input` when the current user cannot assign
+	 * the terms, or when there is no user, as in WP-CLI and cron.
 	 *
-	 * @param array $data Generated post fields for `wp_insert_post()`.
+	 * @since 0.12.2
 	 *
-	 * @return array Post fields, keeping any explicitly configured product type.
+	 * @param int $post_id The generated post.
+	 *
+	 * @return void
 	 */
-	private function default_product_type( array $data ): array {
-		if ( 'product' !== ( $data['post_type'] ?? '' ) ) {
-			return $data;
+	private function assign_default_product_type( int $post_id ): void {
+		if ( get_post_type( $post_id ) !== 'product' || ! is_object_in_taxonomy( 'product', 'product_type' ) ) {
+			return;
 		}
 
-		if ( ! is_object_in_taxonomy( 'product', 'product_type' ) ) {
-			return $data;
+		if ( has_term( '', 'product_type', $post_id ) ) {
+			return;
 		}
 
-		$tax_input = is_array( $data['tax_input'] ?? null ) ? $data['tax_input'] : [];
-
-		if ( ! empty( $tax_input['product_type'] ) ) {
-			return $data;
-		}
-
-		$tax_input['product_type'] = [ 'simple' ];
-		$data['tax_input']         = $tax_input;
-
-		return $data;
+		wp_set_object_terms( $post_id, 'simple', 'product_type' );
 	}
 
 	/**
@@ -300,7 +295,7 @@ class Post extends Abstract_Module {
 	 * Post types without comments support are always closed, whatever the request says. An empty
 	 * or unexpected status falls back to the WordPress default for the generated post type.
 	 *
-	 * @since 0.11.0
+	 * @since 0.12.2
 	 *
 	 * @param string $post_type      Generated post type.
 	 * @param mixed  $comment_status Comment status the provider picked for this post.
@@ -316,7 +311,7 @@ class Post extends Abstract_Module {
 			$comment_status = get_default_comment_status( $post_type );
 		}
 
-		return 'open' === $comment_status ? 'open' : 'closed';
+		return $comment_status === 'open' ? 'open' : 'closed';
 	}
 
 	/**
@@ -416,7 +411,7 @@ class Post extends Abstract_Module {
 			$this->set( 'comment_status', $generated_comments );
 			$this->set(
 				'ping_status',
-				'open' === $generated_comments && post_type_supports( $generated_post_type, 'trackbacks' ) ? 'open' : 'closed'
+				$generated_comments === 'open' && post_type_supports( $generated_post_type, 'trackbacks' ) ? 'open' : 'closed'
 			);
 
 			$generated->generate();

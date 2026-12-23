@@ -2,13 +2,14 @@
 /**
  * Tests for the Post module comment and ping statuses.
  *
- * @since 0.11.0
+ * @since 0.12.2
  *
  * @package FakerPress\Tests\Module
  */
 
 namespace FakerPress\Tests\Module;
 
+use FakerPress\Module\Interface_Module;
 use FakerPress\Module\Post;
 
 use function FakerPress\make;
@@ -16,14 +17,14 @@ use function FakerPress\make;
 /**
  * Class PostTest
  *
- * @since 0.11.0
+ * @since 0.12.2
  */
 class PostTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Post types registered by the tests, removed again on teardown.
 	 *
-	 * @since 0.11.0
+	 * @since 0.12.2
 	 *
 	 * @var string[]
 	 */
@@ -32,7 +33,7 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Unregister the custom post types used by a test.
 	 *
-	 * @since 0.11.0
+	 * @since 0.12.2
 	 */
 	public function tear_down(): void {
 		foreach ( $this->post_types as $post_type ) {
@@ -45,7 +46,7 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Register a public post type with a controlled list of supports.
 	 *
-	 * @since 0.11.0
+	 * @since 0.12.2
 	 *
 	 * @param string   $name     Post type name.
 	 * @param string[] $supports Features the post type supports.
@@ -65,7 +66,7 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Generate posts and return the stored post objects.
 	 *
-	 * @since 0.11.0
+	 * @since 0.12.2
 	 *
 	 * @param int   $qty     Number of posts to generate.
 	 * @param array $request Request passed to the module.
@@ -223,5 +224,110 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( 'open', $posts[0]->comment_status );
 		$this->assertSame( 'open', $posts[0]->ping_status );
+	}
+
+	/**
+	 * Explicitly closed comments stay closed for every post type in a mixed batch, and pages open comments only.
+	 *
+	 * @test
+	 */
+	public function it_should_follow_an_explicit_status_across_a_mixed_batch(): void {
+		$this->register_type( 'fp_no_comments', [ 'title' ] );
+
+		$expected = [
+			'open'   => [
+				'post'           => [ 'open', 'open' ],
+				'page'           => [ 'open', 'closed' ],
+				'fp_no_comments' => [ 'closed', 'closed' ],
+			],
+			'closed' => [
+				'post'           => [ 'closed', 'closed' ],
+				'page'           => [ 'closed', 'closed' ],
+				'fp_no_comments' => [ 'closed', 'closed' ],
+			],
+		];
+
+		foreach ( $expected as $requested_status => $statuses ) {
+			$posts = $this->generate(
+				30,
+				[
+					'post_types'     => 'post,page,fp_no_comments',
+					'comment_status' => $requested_status,
+				]
+			);
+
+			$this->assertGreaterThan( 1, count( array_unique( wp_list_pluck( $posts, 'post_type' ) ) ) );
+
+			foreach ( $posts as $post ) {
+				$this->assertSame( $statuses[ $post->post_type ], [ $post->comment_status, $post->ping_status ], "{$post->post_type}, {$requested_status}" );
+			}
+		}
+	}
+
+	/**
+	 * Resolving the statuses generates each item a second time, which must leave every other field as it was.
+	 *
+	 * @test
+	 */
+	public function it_should_change_only_the_two_statuses_when_resolving_them(): void {
+		$this->register_type( 'fp_no_comments', [ 'title' ] );
+		static::factory()->user->create_many( 3 );
+		static::factory()->category->create_many( 5 );
+
+		$module = new class() extends Post {
+			/**
+			 * Values after each generate() call.
+			 *
+			 * @var array[]
+			 */
+			public array $snapshots = [];
+
+			public function generate( bool $force = false ): Interface_Module {
+				parent::generate( $force );
+				$this->snapshots[] = $this->get_values();
+
+				return $this;
+			}
+		};
+
+		$ids = $module->parse_request(
+			5,
+			[
+				'post_types'     => 'fp_no_comments',
+				'post_status'    => [ 'draft', 'publish', 'private' ],
+				'comment_status' => 'open',
+				'post_parent'    => implode( ',', static::factory()->post->create_many( 3 ) ),
+				'interval_date'  => [
+					'min' => '2020-01-01',
+					'max' => '2026-01-01',
+				],
+				'taxonomy'       => [
+					[
+						'taxonomies' => 'category',
+						'qty'        => 2,
+						'rate'       => 50,
+					],
+				],
+			]
+		);
+
+		$this->assertCount( 5, $ids );
+		$this->assertCount( 10, $module->snapshots );
+
+		foreach ( array_chunk( $module->snapshots, 2 ) as $index => [ $before, $after ] ) {
+			$this->assertSame( 'closed', $after['comment_status'] );
+			$this->assertSame( 'closed', $after['ping_status'] );
+
+			unset( $before['comment_status'], $after['comment_status'], $after['ping_status'] );
+
+			$this->assertNotEmpty( $before['post_title'] );
+			$this->assertEquals( $before, $after );
+
+			$post = get_post( $ids[ $index ] );
+			$this->assertSame( $before['post_title'], $post->post_title );
+			$this->assertSame( $before['post_date'], $post->post_date );
+			$this->assertEquals( $before['post_author'], $post->post_author );
+			$this->assertEquals( $before['post_parent'], $post->post_parent );
+		}
 	}
 }

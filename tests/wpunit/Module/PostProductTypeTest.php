@@ -2,7 +2,7 @@
 /**
  * Tests for the WooCommerce product type handling of the Post module.
  *
- * @since 0.11.0
+ * @since 0.12.2
  *
  * @package FakerPress\Tests\Module
  */
@@ -14,7 +14,7 @@ use FakerPress\Module\Post;
 /**
  * Class PostProductTypeTest
  *
- * @since 0.11.0
+ * @since 0.12.2
  */
 class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 
@@ -181,5 +181,36 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( 'product', get_post_type( $post_id ) );
 		$this->assertFalse( taxonomy_exists( 'product_type' ) );
+	}
+
+	/**
+	 * `wp_insert_post()` skips the terms of a user who cannot assign them, and the product still gets its type.
+	 *
+	 * @test
+	 */
+	public function it_should_assign_the_type_for_a_user_who_cannot_assign_terms(): void {
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'subscriber' ] ) );
+		$this->assertFalse( current_user_can( get_taxonomy( 'product_type' )->cap->assign_terms ) );
+
+		$post_id = $this->store_product( [] );
+
+		$this->assertSame( [ 'simple' ], $this->get_product_type_slugs( $post_id ) );
+	}
+
+	/**
+	 * Products generated with no signed-in user, as in WP-CLI and cron, get their type.
+	 *
+	 * @test
+	 */
+	public function it_should_assign_the_type_when_nobody_is_signed_in(): void {
+		wp_set_current_user( 0 );
+
+		$ids = ( new Post() )->parse_request( 2, [ 'post_types' => 'product' ] );
+
+		$this->assertCount( 2, $ids );
+
+		foreach ( $ids as $id ) {
+			$this->assertSame( [ 'simple' ], $this->get_product_type_slugs( $id ) );
+		}
 	}
 }
