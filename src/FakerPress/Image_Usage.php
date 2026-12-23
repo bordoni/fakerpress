@@ -71,6 +71,15 @@ class Image_Usage {
 	protected int $budget = 0;
 
 	/**
+	 * How many more texts can be searched to find that out.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var int
+	 */
+	protected int $texts = 0;
+
+	/**
 	 * The IDs to look for in the current value, as keys.
 	 *
 	 * @since 0.12.2
@@ -592,21 +601,21 @@ class Image_Usage {
 	 * @return int[]
 	 */
 	protected function read_value( string $value, string $key, int $post_id, array $ids ): array {
-		// Enough to read each text in it several times, as happens when values are inside each other.
-		$this->budget      = 100000 + 10 * strlen( $value ) + 600 * substr_count( $value, '"' );
+		// Values inside each other are read once more each time, and a long list has many texts that are read once.
+		$this->budget      = 100000 + 10 * strlen( $value );
+		$this->texts       = 2000 + 4 * ( substr_count( $value, '"' ) + substr_count( $value, "'" ) + substr_count( $value, '[' ) );
 		$this->wanted      = array_flip( $ids );
 		$this->shown_posts = [];
 
 		try {
 			return $this->get_ids_in( $value, $key, $post_id );
 		} catch ( Value_Too_Complex $exception ) {
-			$numbers             = $this->get_numbers( $value );
-			$this->shown_posts   = array_keys( array_intersect_key( $this->wanted, $numbers ) );
-			$numbers[ $post_id ] = true;
-			unset( $numbers[0] );
+			// Anywhere, also next to other digits: the quotes in a block are stored as `\u0022`.
+			$has_id            = static fn( int $id ): bool => $id > 0 && ( $id === $post_id || str_contains( $value, (string) $id ) );
+			$this->shown_posts = array_values( array_filter( $ids, $has_id ) );
 
 			// By its own number, or by that of the post it was uploaded to, for a gallery.
-			return array_values( array_filter( $ids, static fn( int $id ): bool => isset( $numbers[ $id ] ) || isset( $numbers[ (int) wp_get_post_parent_id( $id ) ] ) ) );
+			return array_values( array_filter( $ids, static fn( int $id ): bool => $has_id( $id ) || $has_id( (int) wp_get_post_parent_id( $id ) ) ) );
 		}
 	}
 
@@ -634,15 +643,17 @@ class Image_Usage {
 
 		if ( is_string( $value ) && is_serialized( $value ) ) {
 			// Without classes, so reading a value never runs code.
-			// References can make a short value endless, so one with them is not decoded.
-			$data = preg_match( '/[;{][Rr]:\d/', $value ) ? null : json_decode( (string) json_encode( @unserialize( $value, [ 'allowed_classes' => false ] ) ), true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.WP.AlternativeFunctions.json_encode_json_encode -- maybe_unserialize() creates objects, wp_json_encode() repairs what cannot be encoded, and a broken value is handled below.
+			[ $strings, $structure ] = $this->split_serialized( $value );
+
+			// References can make a short value endless, so one with them is not decoded. Nor is one PHP did not write.
+			$data = preg_match( '/(?<![^;{])[RrSC]:/', $structure ) ? null : json_decode( (string) json_encode( @unserialize( $value, [ 'allowed_classes' => false ] ) ), true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.WP.AlternativeFunctions.json_encode_json_encode -- maybe_unserialize() creates objects, wp_json_encode() repairs what cannot be encoded, and a broken value is handled below.
 
 			// The names of private properties have null bytes around them, and JSON leaves those properties out.
 			if ( ! is_array( $data ) || str_contains( $value, "\0" ) ) {
 				// It cannot be read in full, so any number in it can be an image, and each text in it is read on its own.
 				$ids = array_merge( array_keys( array_intersect_key( $this->wanted, $this->get_numbers( $value ) ) ), $this->get_ids_in_text( $value, $post_id ) );
 
-				foreach ( $this->get_serialized_strings( $value ) as $text ) {
+				foreach ( $strings as $text ) {
 					$ids = array_merge( $ids, $this->get_ids_in( $text, $key, $post_id ) );
 				}
 
@@ -694,34 +705,34 @@ class Image_Usage {
 	}
 
 	/**
-	 * Gets the texts in a serialized value, those in private properties included.
+	 * Splits a serialized value into the texts in it, those in private properties included, and the rest.
 	 *
 	 * @since 0.12.2
 	 *
 	 * @param string $value The serialized value.
 	 *
-	 * @return string[]
+	 * @return array{0: string[], 1: string} The texts, and the value without them.
 	 */
-	protected function get_serialized_strings( string $value ): array {
-		$strings = [];
-		$offset  = 0;
-		$length  = strlen( $value );
+	protected function split_serialized( string $value ): array {
+		$strings   = [];
+		$structure = '';
+		$offset    = 0;
+		$length    = strlen( $value );
 
-		while ( $offset < $length && preg_match( '/s:(\d++):"/', $value, $found, PREG_OFFSET_CAPTURE, $offset ) ) {
-			$start = $found[0][1] + strlen( $found[0][0] );
-			$size  = (int) $found[1][0];
+		while ( $offset < $length && preg_match( '/(?<![^;{])s:(\d++):"/', $value, $found, PREG_OFFSET_CAPTURE, $offset ) ) {
+			$start      = $found[0][1] + strlen( $found[0][0] );
+			$size       = (int) $found[1][0];
+			$structure .= substr( $value, $offset, $start - $offset );
+			$offset     = $start;
 
 			// A text cannot be longer than what is left of the value.
-			if ( $size > $length - $start ) {
-				$offset = $start;
-				continue;
+			if ( $size <= $length - $start ) {
+				$strings[] = substr( $value, $start, $size );
+				$offset    = $start + $size;
 			}
-
-			$strings[] = substr( $value, $start, $size );
-			$offset    = $start + $size;
 		}
 
-		return $strings;
+		return [ $strings, $structure . substr( $value, $offset ) ];
 	}
 
 	/**
@@ -732,7 +743,6 @@ class Image_Usage {
 	 * @param string $text    The text.
 	 * @param int    $post_id The post it is the content of, or 0.
 	 *
-	 * @throws Run_Query_Failed  When the database could not answer.
 	 * @throws Value_Too_Complex When finding out takes too much.
 	 *
 	 * @return int[]
@@ -742,8 +752,9 @@ class Image_Usage {
 			return [];
 		}
 
-		// Searching even a short text takes a while.
-		$this->budget -= 500;
+		if ( --$this->texts < 0 ) {
+			throw new Value_Too_Complex( 'The value has too many texts inside each other.' );
+		}
 
 		$ids = $this->get_ids_in_blocks( str_contains( $text, '<!-- wp:' ) ? parse_blocks( $text ) : [] );
 		// After the last bracket no shortcode ends, so none of the open ones there is searched for its end.
