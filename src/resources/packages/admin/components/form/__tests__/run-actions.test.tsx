@@ -266,6 +266,28 @@ describe( 'the run in the result bar', () => {
 		).toBeEnabled();
 	} );
 
+	it( 'ignores the answer for a dialog that was closed', async () => {
+		const user = userEvent.setup();
+		answer( [ contents( posts ) ] );
+		await renderResult();
+
+		const checks: Array< ( value: unknown ) => void > = [];
+		mockApiFetch.mockImplementation(
+			() => new Promise( ( resolve ) => checks.push( resolve ) )
+		);
+		await user.click( screen.getByRole( 'button', { name: 'Undo' } ) );
+		await user.click( screen.getByRole( 'button', { name: 'Cancel' } ) );
+		await user.click( screen.getByRole( 'button', { name: 'Undo' } ) );
+
+		await act( async () => checks[ 1 ]( { data: contents( posts ) } ) );
+		await act( async () => checks[ 0 ]( { data: contents( media ) } ) );
+
+		expect( screen.queryByRole( 'alert' ) ).not.toBeInTheDocument();
+		expect(
+			screen.getByRole( 'button', { name: 'Delete 2 items' } )
+		).toBeEnabled();
+	} );
+
 	it( 'does not delete when the counts could not be checked', async () => {
 		const user = userEvent.setup();
 		answer( [ contents( posts ) ] );

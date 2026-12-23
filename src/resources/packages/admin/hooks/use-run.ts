@@ -11,8 +11,8 @@ export interface UndoResult {
 
 interface UseRunReturn {
 	contents: RunContents | null;
-	/** Asks again what the run has, and tells whether that worked. */
-	refresh: () => Promise< boolean >;
+	/** Asks again what the run has, and tells whether that worked. Null when a later request took over. */
+	refresh: () => Promise< boolean | null >;
 	undo: () => Promise< void >;
 	progress: { current: number; total: number } | null;
 	result: UndoResult | null;
@@ -42,7 +42,11 @@ export function useRun( runId: string | null ): UseRunReturn {
 			path: `/fakerpress/v1/runs/items?run_id=${ runId }`,
 		} ).catch( () => null );
 
-		if ( request !== lastRequest.current || ! response?.data ) {
+		if ( request !== lastRequest.current ) {
+			return null;
+		}
+
+		if ( ! response?.data ) {
 			return false;
 		}
 

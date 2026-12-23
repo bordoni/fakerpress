@@ -22,7 +22,7 @@ import type { RunContents } from '../../lib/types';
 interface RunActionsProps {
 	contents: RunContents;
 	className: string;
-	onRefresh: () => Promise< boolean >;
+	onRefresh: () => Promise< boolean | null >;
 	onUndo: () => void;
 }
 
@@ -110,7 +110,11 @@ export function RunActions( {
 					onClick={ async () => {
 						setCheck( 'pending' );
 						setConfirming( true );
-						setCheck( ( await onRefresh() ) ? 'done' : 'failed' );
+
+						const worked = await onRefresh();
+						if ( worked !== null ) {
+							setCheck( worked ? 'done' : 'failed' );
+						}
 					} }
 				>
 					<Undo2 className="fp:size-3.5" />
