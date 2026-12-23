@@ -55,6 +55,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function tear_down(): void {
 		$this->remove_added_uploads();
+		unregister_taxonomy( 'fp_user_group' );
 		parent::tear_down();
 	}
 
@@ -752,8 +753,11 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		);
 
 		spl_autoload_register( $loader );
-		[ , $kept ] = $this->undo();
-		spl_autoload_unregister( $loader );
+		try {
+			[ , $kept ] = $this->undo();
+		} finally {
+			spl_autoload_unregister( $loader );
+		}
 
 		$this->assertNotContains( 'AcmeSize', $loaded );
 		$this->assertSame( [ $image ], $kept['attachments'][ Kept_Reason::IN_USE->value ] );
