@@ -11,6 +11,12 @@ import type {
 	GeneratedItem,
 } from '../lib/types';
 
+function getErrorRunId( err: unknown ): string | undefined {
+	const runId = ( err as { data?: { run_id?: unknown } } | null )?.data
+		?.run_id;
+	return typeof runId === 'string' ? runId : undefined;
+}
+
 interface UseGenerateModuleReturn {
 	generate: ( data: Record< string, unknown > ) => void;
 	isGenerating: boolean;
@@ -236,6 +242,7 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					time: totalTime,
 					items: allItems,
 					listUrl,
+					runId: runId ?? null,
 					batches,
 					finishedAt: new Date().toISOString(),
 				} );
@@ -251,6 +258,10 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					request,
 					response: err instanceof Error ? null : err,
 					warnings: [ ...allWarnings.values() ],
+					runId: runId ?? getErrorRunId( err ) ?? null,
+					saved:
+						( err as { data?: { generated?: number } } | null )
+							?.data?.generated ?? 0,
 					batches,
 					finishedAt: new Date().toISOString(),
 				} );

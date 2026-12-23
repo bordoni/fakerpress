@@ -194,6 +194,7 @@ class Post extends Abstract_Module {
 	 * comments FakerPress did not create, because deleting a post deletes all of its comments.
 	 *
 	 * @since 0.11.0 Keeps flagged posts FakerPress did not generate, and posts that have comments it did not create.
+	 * @since 0.12.2 Also takes the post out of the terms of taxonomies its post type does not have.
 	 *
 	 * @param int|\WP_Post|array $item Post ID, post object, or a list of either.
 	 *
@@ -232,7 +233,16 @@ class Post extends Abstract_Module {
 			return false;
 		}
 
-		return wp_delete_post( $item->ID, true );
+		$deleted = wp_delete_post( $item->ID, true );
+
+		// The generator can file a post under a taxonomy its post type does not have, and WordPress leaves those terms
+		// on the deleted post. A taxonomy links or users can have too numbers their objects the same way, so it is left alone.
+		if ( $deleted && ! \WP_Post::get_instance( $item->ID ) ) {
+			$taxonomies = array_filter( get_taxonomies( [], 'objects' ), static fn( $taxonomy ) => $taxonomy->object_type && ! array_diff( $taxonomy->object_type, get_post_types() ) );
+			wp_delete_object_term_relationships( $item->ID, array_keys( $taxonomies ) );
+		}
+
+		return $deleted;
 	}
 
 	/**
