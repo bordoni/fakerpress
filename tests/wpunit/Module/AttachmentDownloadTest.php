@@ -87,7 +87,6 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 				}
 
 				$this->temporary_files[] = $args['filename'];
-				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 				file_put_contents( $args['filename'], $body );
 
 				return [
@@ -236,12 +235,6 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * The image download goes out as a safe streamed request, like the attribution lookup.
 	 *
-	 * WordPress applies `reject_unsafe_urls` inside the HTTP API, after the `pre_http_request`
-	 * filter, so a stubbed request cannot prove the rejection itself. What can be proved here is
-	 * that FakerPress asks for it: download_url() streams to a temp file through
-	 * wp_safe_remote_get(), which sets the flag. If a future change swaps the download for a
-	 * plain wp_remote_get(), this test fails.
-	 *
 	 * @since 0.12.2
 	 *
 	 * @test
@@ -250,7 +243,6 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 		$sent = [];
 		add_filter(
 			'pre_http_request',
-			// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
 			static function ( $preempt, array $args ) use ( &$sent ) {
 				$sent = $args;
 				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents

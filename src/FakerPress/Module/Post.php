@@ -265,9 +265,6 @@ class Post extends Abstract_Module {
 	/**
 	 * Gives a generated WooCommerce product the `simple` type when it was saved without one.
 	 *
-	 * WooCommerce reads its product types from the `product_type` taxonomy, which is
-	 * not public, so it is absent from the taxonomy rules offered by FakerPress.
-	 *
 	 * Runs after the insert because `wp_insert_post()` skips `tax_input` when the current user cannot assign
 	 * the terms, or when there is no user, as in WP-CLI and cron.
 	 *
@@ -291,9 +288,6 @@ class Post extends Abstract_Module {
 
 	/**
 	 * Resolves the comment status a generated post may have, honouring the post type supports.
-	 *
-	 * Post types without comments support are always closed, whatever the request says. An empty
-	 * or unexpected status falls back to the WordPress default for the generated post type.
 	 *
 	 * @since 0.12.2
 	 *
@@ -401,7 +395,6 @@ class Post extends Abstract_Module {
 
 			$generated = $this->generate();
 
-			// The statuses depend on the post type picked for this item, which can differ inside one batch.
 			$generated_post_type = (string) $generated->get_value( 'post_type' );
 			$generated_comments  = $this->resolve_comment_status(
 				$generated_post_type,
