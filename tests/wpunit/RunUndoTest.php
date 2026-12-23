@@ -9,6 +9,7 @@
 
 namespace FakerPress\Tests;
 
+use FakerPress\Exceptions\Run_Undo_Stopped;
 use FakerPress\Kept_Reason;
 use FakerPress\Module\Abstract_Module;
 use FakerPress\Module\Attachment;
@@ -344,7 +345,21 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				'post_parent' => $album,
 			]
 		);
-		static::factory()->post->create( [ 'post_content' => "[gallery columns=\"2\" id=\"{$album}\"]" ] );
+		static::factory()->post->create( [ 'post_content' => "[gallery columns=\"2\" ID=\" {$album} \"]" ] );
+		$widget_album = static::factory()->post->create();
+		wp_update_post(
+			[
+				'ID'          => $image( 'uploaded-for-widget' ),
+				'post_parent' => $widget_album,
+			]
+		);
+		update_option( 'widget_text', [ 2 => [ 'text' => wp_get_attachment_url( $image( 'text-widget' ) ) . "[gallery id='{$widget_album}']" ] ] );
+		update_option( 'options_footer_text', '[gallery ids="' . $image( 'options-page' ) . '"]' );
+		static::factory()->post->create( [ 'post_content' => '<!-- wp:acme/avatar {"id":' . $image( 'image-block' ) . '} /-->' ] );
+		static::factory()->post->create( [ 'post_content' => '[card count="1" 2x_image="' . $image( 'digit-name' ) . '"] {"hero_image":"100","16x9_thumbnail":"' . $image( 'digit-json' ) . '"}' ] );
+		$opaque = $image( 'opaque' );
+		add_filter( 'wp_get_attachment_url', static fn( $url, $id ) => $id === $opaque ? 'https://cdn.example.org/f/8d1c' : $url, 10, 2 );
+		update_post_meta( $post, 'anything', 'https://cdn.example.org/f/8d1c?w=300' );
 		update_option( 'acme_settings', [ 'header' => [ 'logo' => $image( 'nested-option' ) ] ] );
 		// An array inside itself, which WordPress cannot save but a plugin can.
 		$GLOBALS['wpdb']->insert(
@@ -364,7 +379,6 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		update_term_meta( static::factory()->category->create(), 'thumbnail_id', $image( 'term' ) );
 		update_user_meta( get_current_user_id(), 'avatar', $image( 'user' ) );
 		update_option( 'widget_media_gallery', [ 2 => [ 'ids' => [ $image( 'widget' ) ] ] ] );
-		update_option( 'widget_text', [ 2 => [ 'text' => wp_get_attachment_url( $image( 'text-widget' ) ) ] ] );
 		static::factory()->post->create( [ 'post_content' => '[gallery ids="1,' . $image( 'shortcode' ) . '"]' ] );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:gallery {"ids":[' . $image( 'block' ) . ',2]} /-->' ] );
 		static::factory()->post->create( [ 'post_content' => "[gallery\n ids = '3, " . $image( 'spaced-shortcode' ) . "']" ] );
@@ -378,7 +392,16 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 
 		static::factory()->post->create( [ 'post_content' => str_repeat( '<p>Lorem 7 ipsum. </p>', 20000 ) . '[gallery ids="' . $image( 'long-content' ) . '"]' ] );
 
+		// A gallery that names its images shows no others.
+		$named = static::factory()->post->create( [ 'post_content' => '[gallery ids="3"]' ] );
+
 		$unused = $this->make_image( 'unused.gif' );
+		wp_update_post(
+			[
+				'ID'          => $unused,
+				'post_parent' => $named,
+			]
+		);
 		// Numbers that are not images, though they are the same.
 		update_post_meta( $post, '_price', $unused );
 		update_post_meta( $post, 'logo_width', $unused );
@@ -429,6 +452,34 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * On a network, a user who had left the site when a hook failed counts as deleted, though the account stays.
+	 *
+	 * @test
+	 */
+	public function it_should_count_a_user_who_left_the_site_before_the_error(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Runs on a multisite install only.' );
+		}
+
+		$user = $this->stamp( 'user', static::factory()->user->create() );
+		add_action(
+			'deleted_user',
+			static function (): void {
+				throw new \Error( 'Broken plugin.' );
+			}
+		);
+
+		try {
+			$this->undo();
+			$this->fail( 'The error did not stop the undo.' );
+		} catch ( Run_Undo_Stopped $exception ) {
+			$this->assertSame( [ 'users' => 1 ], $exception->batch->deleted );
+		}
+
+		$this->assertInstanceOf( \WP_User::class, get_userdata( $user ) );
+	}
+
+	/**
 	 * An image stays when the image that holds it could not be deleted or is not marked as generated anymore.
 	 *
 	 * @test
@@ -447,6 +498,8 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				'post_content' => wp_get_attachment_url( $described ),
 			]
 		);
+		$listed = $this->make_image( 'listed.gif' );
+		update_post_meta( $refused, 'gallery', [ [ 'id' => $listed ] ] );
 		delete_post_meta( $unmarked, 'fakerpress_flag' );
 		add_filter( 'pre_delete_attachment', static fn( $delete, \WP_Post $post ) => $post->ID === $refused ? false : $delete, 10, 2 );
 
@@ -456,7 +509,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				[
 					'attachments' => [
 						Kept_Reason::FAILED->value => [ $refused ],
-						Kept_Reason::IN_USE->value => [ $described, $adopted, $held ],
+						Kept_Reason::IN_USE->value => [ $listed, $described, $adopted, $held ],
 					],
 				],
 			],
