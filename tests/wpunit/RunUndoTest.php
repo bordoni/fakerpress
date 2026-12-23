@@ -422,6 +422,21 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				'meta_value' => "O:9:\"Acme_Hero\":1:{s:7:\"\0*\0text\";s:" . strlen( $hidden ) . ":\"{$hidden}\";}",
 			]
 		);
+		// Values inside each other, as somebody could store them to make this take forever.
+		$nested = "\0[gallery ids='" . $image( 'nested-value' ) . "']";
+		$broken = str_repeat( 's:999999:"', 20000 ) . '[gallery] ' . $image( 'broken-value' ) . '";';
+		for ( $i = 0; $i < 2000; $i++ ) {
+			$nested = serialize( [ $nested ] );
+		}
+		static::factory()->post->create( [ 'post_content' => $broken ] );
+		$GLOBALS['wpdb']->insert(
+			$GLOBALS['wpdb']->postmeta,
+			[
+				'post_id'    => $post,
+				'meta_key'   => 'deep',
+				'meta_value' => $nested,
+			]
+		);
 		$endless_album = static::factory()->post->create();
 		wp_update_post(
 			[
@@ -607,6 +622,21 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 			]
 		);
 		static::factory()->comment->create( [ 'comment_post_ID' => $shows_own ] );
+		$captioned = $this->make_image( 'captioned.gif' );
+		$in_it     = $this->make_image( 'in-it.gif' );
+		wp_update_post(
+			[
+				'ID'           => $captioned,
+				'post_excerpt' => '[gallery]',
+			]
+		);
+		wp_update_post(
+			[
+				'ID'          => $in_it,
+				'post_parent' => $captioned,
+			]
+		);
+		static::factory()->comment->create( [ 'comment_post_ID' => $captioned ] );
 		// Both go, though the one that shows the other as its upload is newer.
 		$older  = $this->make_image( 'older.gif' );
 		$parent = $this->make_image( 'parent.gif' );
@@ -642,8 +672,8 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				[
 					'attachments' => [
 						Kept_Reason::FAILED->value => [ $refused ],
-						Kept_Reason::IN_USE->value => [ $listed, $own, $uploaded, $described, $adopted, $held ],
-						Kept_Reason::HAS_COMMENTS->value => [ $shows_own ],
+						Kept_Reason::IN_USE->value => [ $listed, $in_it, $own, $uploaded, $described, $adopted, $held ],
+						Kept_Reason::HAS_COMMENTS->value => [ $captioned, $shows_own ],
 					],
 				],
 			],

@@ -322,7 +322,7 @@ class Image_Usage {
 				[ ...$run, ...self::OWN_KEYS, ...$patterns ]
 			),
 			$this->items->read( "SELECT ID AS holder, '' AS name, post_content AS value FROM {$wpdb->posts} WHERE ID IN ( {$images} ) AND ( {$has_any( 'post_content' )} OR ID IN ( {$this->get_placeholders( [ 0, ...$parents ] )} ) )", [ ...$run, ...$patterns, 0, ...$parents ] ),
-			$this->items->read( "SELECT ID AS holder, '' AS name, post_excerpt AS value FROM {$wpdb->posts} WHERE ID IN ( {$images} ) AND ( {$has_any( 'post_excerpt' )} )", [ ...$run, ...$patterns ] )
+			$this->items->read( "SELECT ID AS holder, '' AS name, post_excerpt AS value FROM {$wpdb->posts} WHERE ID IN ( {$images} ) AND ( {$has_any( 'post_excerpt' )} OR ID IN ( {$this->get_placeholders( [ 0, ...$parents ] )} ) )", [ ...$run, ...$patterns, 0, ...$parents ] )
 		);
 	}
 
@@ -492,7 +492,7 @@ class Image_Usage {
 			);
 		}
 
-		return $held;
+		return array_values( array_unique( $held ) );
 	}
 
 	/**
@@ -565,29 +565,34 @@ class Image_Usage {
 	 * @param mixed  $value   The value.
 	 * @param string $key     The names that lead to it, with slashes in between.
 	 * @param int    $post_id Optional. The post the value is the content of.
+	 * @param int    $depth   Optional. How many stored values it was inside of.
 	 *
 	 * @throws Run_Query_Failed When the value could not be searched.
 	 *
 	 * @return int[]
 	 */
-	protected function get_ids_in( mixed $value, string $key, int $post_id = 0 ): array {
+	protected function get_ids_in( mixed $value, string $key, int $post_id = 0, int $depth = 0 ): array {
+		// Nobody puts values inside each other this deep but to make reading them take forever.
+		$is_deep = $depth >= 10;
+
 		if ( is_string( $value ) && is_serialized( $value ) ) {
 			// Without classes, so reading a value never runs code. JSON has no references, so it cannot be endless.
-			$data = json_decode( (string) json_encode( @unserialize( $value, [ 'allowed_classes' => false ] ) ), true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.WP.AlternativeFunctions.json_encode_json_encode -- maybe_unserialize() creates objects, wp_json_encode() follows a value inside itself, and a broken value is handled below.
+			$data = $is_deep ? null : json_decode( (string) json_encode( @unserialize( $value, [ 'allowed_classes' => false ] ) ), true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.WP.AlternativeFunctions.json_encode_json_encode -- maybe_unserialize() creates objects, wp_json_encode() follows a value inside itself, and a broken value is handled below.
 
 			// The names of private properties have null bytes around them, and JSON leaves those properties out.
 			if ( ! is_array( $data ) || str_contains( $value, "\0" ) ) {
 				// It cannot be read in full, so any number in it can be an image, and each text in it is read on its own.
-				$ids = array_merge( array_values( wp_parse_id_list( preg_replace( '/\D+/', ',', $value ) ) ), $this->get_ids_in_text( $value, 0 ), is_array( $data ) ? $this->get_ids_in( $data, $key ) : [] );
+				$ids = array_merge( array_values( wp_parse_id_list( preg_replace( '/\D+/', ',', $value ) ) ), $this->get_ids_in_text( $value, $post_id ) );
 
-				foreach ( $this->get_serialized_strings( $value ) as $text ) {
-					$ids = array_merge( $ids, $this->get_ids_in( $text, $key ) );
+				foreach ( $is_deep ? [] : $this->get_serialized_strings( $value ) as $text ) {
+					$ids = array_merge( $ids, $this->get_ids_in( $text, $key, $post_id, $depth + 1 ) );
 				}
 
 				return $ids;
 			}
 
 			$value = $data;
+			++$depth;
 		}
 
 		if ( is_string( $value ) ) {
@@ -599,7 +604,7 @@ class Image_Usage {
 			$ids = [];
 
 			foreach ( $value as $name => $child ) {
-				$ids = array_merge( $ids, $this->get_ids_in( $child, "{$key}/{$name}" ) );
+				$ids = array_merge( $ids, $this->get_ids_in( $child, "{$key}/{$name}", 0, $depth ) );
 			}
 
 			return $ids;
@@ -633,9 +638,17 @@ class Image_Usage {
 		$length  = strlen( $value );
 
 		while ( $offset < $length && preg_match( '/s:(\d++):"/', $value, $found, PREG_OFFSET_CAPTURE, $offset ) ) {
-			$start     = $found[0][1] + strlen( $found[0][0] );
-			$strings[] = substr( $value, $start, (int) $found[1][0] );
-			$offset    = $start + (int) $found[1][0];
+			$start = $found[0][1] + strlen( $found[0][0] );
+			$size  = (int) $found[1][0];
+
+			// A text cannot be longer than what is left of the value.
+			if ( $size > $length - $start ) {
+				$offset = $start;
+				continue;
+			}
+
+			$strings[] = substr( $value, $start, $size );
+			$offset    = $start + $size;
 		}
 
 		return $strings;
