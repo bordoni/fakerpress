@@ -1,0 +1,486 @@
+<?php
+/**
+ * Tests for what undoing a run deletes and keeps, one case at a time.
+ *
+ * @since 0.12.2
+ *
+ * @package FakerPress\Tests
+ */
+
+namespace FakerPress\Tests;
+
+use FakerPress\Kept_Reason;
+use FakerPress\Module\Abstract_Module;
+use FakerPress\Module\Attachment;
+use FakerPress\Run_Index;
+use FakerPress\Run_Items;
+use FakerPress\Run_Item_Type;
+use FakerPress\Run_Undo;
+use FakerPress\UUID;
+
+use function FakerPress\make;
+
+/**
+ * Class RunUndoTest
+ *
+ * @since 0.12.2
+ */
+class RunUndoTest extends \Codeception\TestCase\WPTestCase {
+
+	/**
+	 * The run every test undoes. No index lists it.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var string
+	 */
+	private string $run_id;
+
+	/**
+	 * Set up each test.
+	 *
+	 * @since 0.12.2
+	 */
+	public function set_up(): void {
+		parent::set_up();
+		$this->run_id = UUID::v7();
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+	}
+
+	/**
+	 * Deletes the files the test made.
+	 *
+	 * @since 0.12.2
+	 */
+	public function tear_down(): void {
+		$this->remove_added_uploads();
+		parent::tear_down();
+	}
+
+	/**
+	 * Marks an item as made by a run, the way the modules do.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string  $type   Meta type: post, comment, term or user.
+	 * @param int     $id     Item ID.
+	 * @param ?string $run_id Optional. The run. Defaults to the one under test.
+	 *
+	 * @return int The item ID.
+	 */
+	private function stamp( string $type, int $id, ?string $run_id = null ): int {
+		add_metadata( $type, $id, 'fakerpress_flag', 1 );
+		add_metadata( $type, $id, Abstract_Module::META_KEY_MODULE, "{$type}s" );
+		add_metadata( $type, $id, Abstract_Module::RUN_ID_META_KEY, $run_id ?? $this->run_id );
+
+		return $id;
+	}
+
+	/**
+	 * Makes a generated image with a file.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $name File name.
+	 *
+	 * @return int Attachment ID.
+	 */
+	private function make_image( string $name ): int {
+		$upload = wp_upload_bits( $name, null, 'image' );
+		$id     = static::factory()->attachment->create_object(
+			[
+				'file'           => $upload['file'],
+				'guid'           => $upload['url'],
+				'post_mime_type' => 'image/gif',
+			]
+		);
+
+		add_post_meta( $id, 'fakerpress_flag', 1 );
+		add_post_meta( $id, Attachment::$meta_key_original_url, 'https://placehold.co/1x1.png' );
+		add_post_meta( $id, Abstract_Module::RUN_ID_META_KEY, $this->run_id );
+
+		return $id;
+	}
+
+	/**
+	 * Undoes the run in one batch.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @return array{0: array, 1: array} What was deleted and what was kept.
+	 */
+	private function undo(): array {
+		$batch = make( Run_Undo::class )->undo_batch( $this->run_id, 100 );
+
+		$this->assertNull( $batch->next_type );
+
+		return [ $batch->deleted, $batch->kept ];
+	}
+
+	/**
+	 * Only items with the flag and the ID of the run are found.
+	 *
+	 * @test
+	 */
+	public function it_should_only_delete_flagged_items_of_the_run(): void {
+		$post      = $this->stamp( 'post', static::factory()->post->create() );
+		$trashed   = $this->stamp( 'post', static::factory()->post->create( [ 'post_status' => 'trash' ] ) );
+		$other_run = $this->stamp( 'post', static::factory()->post->create(), UUID::v7() );
+		$unflagged = static::factory()->post->create();
+		add_post_meta( $unflagged, Abstract_Module::RUN_ID_META_KEY, $this->run_id );
+
+		$this->assertSame( [ [ 'posts' => 2 ], [] ], $this->undo() );
+		$this->assertNull( get_post( $post ) );
+		$this->assertNull( get_post( $trashed ) );
+		$this->assertInstanceOf( \WP_Post::class, get_post( $other_run ) );
+		$this->assertInstanceOf( \WP_Post::class, get_post( $unflagged ) );
+	}
+
+	/**
+	 * A post stays with a comment a person wrote, and with one another run generated.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_posts_with_comments_from_outside_the_run(): void {
+		$real      = $this->stamp( 'post', static::factory()->post->create() );
+		$other_run = $this->stamp( 'post', static::factory()->post->create() );
+		$own       = $this->stamp( 'post', static::factory()->post->create() );
+
+		$comments = [
+			static::factory()->comment->create( [ 'comment_post_ID' => $real ] ),
+			$this->stamp( 'comment', static::factory()->comment->create( [ 'comment_post_ID' => $other_run ] ), UUID::v7() ),
+		];
+		$this->stamp( 'comment', static::factory()->comment->create( [ 'comment_post_ID' => $own ] ) );
+
+		$this->assertSame(
+			[
+				[
+					'comments' => 1,
+					'posts'    => 1,
+				],
+				[ 'posts' => [ Kept_Reason::HAS_COMMENTS->value => [ $other_run, $real ] ] ],
+			],
+			$this->undo()
+		);
+
+		foreach ( $comments as $comment ) {
+			$this->assertInstanceOf( \WP_Comment::class, get_comment( $comment ) );
+		}
+	}
+
+	/**
+	 * WordPress moves the children of what it deletes, so a parent of something that stays is kept.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_what_something_that_stays_is_nested_under(): void {
+		$page    = $this->stamp( 'post', static::factory()->post->create( [ 'post_type' => 'page' ] ) );
+		$child   = static::factory()->post->create( [ 'post_type' => 'page', 'post_parent' => $page ] );
+		$comment = $this->stamp( 'comment', static::factory()->comment->create() );
+		$reply   = static::factory()->comment->create( [ 'comment_parent' => $comment ] );
+		$term    = $this->stamp( 'term', static::factory()->category->create() );
+		$nested  = static::factory()->category->create( [ 'parent' => $term ] );
+		$children = Kept_Reason::HAS_CHILDREN->value;
+
+		$this->assertSame(
+			[
+				[],
+				[
+					'comments' => [ $children => [ $comment ] ],
+					'posts'    => [ $children => [ $page ] ],
+					'terms'    => [ $children => [ $term ] ],
+				],
+			],
+			$this->undo()
+		);
+		$this->assertSame( $page, get_post( $child )->post_parent );
+		$this->assertSame( $comment, (int) get_comment( $reply )->comment_parent );
+		$this->assertSame( $term, get_term( $nested )->parent );
+	}
+
+	/**
+	 * Nesting inside the run is no reason to keep anything, unless the child itself stays.
+	 *
+	 * @test
+	 */
+	public function it_should_delete_nested_items_of_the_run_together(): void {
+		$parent = $this->stamp( 'term', static::factory()->category->create() );
+		$child  = $this->stamp( 'term', static::factory()->category->create( [ 'parent' => $parent ] ) );
+		$above  = $this->stamp( 'term', static::factory()->category->create() );
+		$used   = $this->stamp( 'term', static::factory()->category->create( [ 'parent' => $above ] ) );
+		static::factory()->post->create( [ 'post_category' => [ $used ] ] );
+
+		$this->assertSame(
+			[
+				[ 'terms' => 2 ],
+				[
+					'terms' => [
+						Kept_Reason::IN_USE->value       => [ $used ],
+						Kept_Reason::HAS_CHILDREN->value => [ $above ],
+					],
+				],
+			],
+			$this->undo()
+		);
+		$this->assertNull( get_term( $parent ) );
+		$this->assertNull( get_term( $child ) );
+		$this->assertSame( $above, get_term( $used )->parent );
+	}
+
+	/**
+	 * A parent made after its child, which moving terms by hand does, still goes in one pass.
+	 *
+	 * @test
+	 */
+	public function it_should_delete_a_parent_newer_than_its_child(): void {
+		$child  = $this->stamp( 'term', static::factory()->category->create() );
+		$parent = $this->stamp( 'term', static::factory()->category->create() );
+		wp_update_term( $child, 'category', [ 'parent' => $parent ] );
+
+		$this->assertSame( [ [ 'terms' => 2 ], [] ], $this->undo() );
+	}
+
+	/**
+	 * An image stays when a post outside the run features it or has any size of it in the content.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_images_other_content_uses(): void {
+		// A post older than the images, edited since.
+		$older = static::factory()->post->create( [ 'post_date' => '2020-01-01 00:00:00' ] );
+
+		$featured = $this->make_image( 'featured.gif' );
+		$inline   = $this->make_image( 'inline.gif' );
+		$edited   = $this->make_image( 'edited.gif' );
+		$unused   = $this->make_image( 'unused.gif' );
+		$file     = get_attached_file( $unused );
+		// What WordPress records for an image it scaled down.
+		update_attached_file( $inline, str_replace( 'inline.gif', 'inline-scaled.gif', get_attached_file( $inline ) ) );
+		$post     = static::factory()->post->create( [ 'post_content' => '<img src="https://example.org/inline-300x200.gif" />' ] );
+
+		add_post_meta( $post, '_thumbnail_id', $featured );
+		wp_update_post(
+			[
+				'ID'           => $older,
+				'post_content' => '<img src="' . wp_get_attachment_url( $edited ) . '" />',
+			]
+		);
+
+		[ $deleted, $kept ] = $this->undo();
+
+		$this->assertSame( [ 'attachments' => 1 ], $deleted );
+		$this->assertSame( [ 'attachments' => [ Kept_Reason::IN_USE->value => [ $edited, $inline, $featured ] ] ], $kept );
+		$this->assertSame( (string) $featured, get_post_meta( $post, '_thumbnail_id', true ) );
+		$this->assertNull( get_post( $unused ) );
+		$this->assertFileDoesNotExist( $file );
+	}
+
+	/**
+	 * What the run made for an item that stays is kept with it, by ID or by address, and other images are not.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_the_images_of_what_it_keeps(): void {
+		$stays = $this->stamp( 'post', static::factory()->post->create() );
+		$goes  = $this->stamp( 'post', static::factory()->post->create() );
+		$owner = $this->stamp( 'user', static::factory()->user->create( [ 'user_email' => 'owner@example.com' ] ) );
+		static::factory()->comment->create( [ 'comment_post_ID' => $stays ] );
+		static::factory()->post->create( [ 'post_author' => $owner ] );
+
+		$photo  = $this->make_image( 'photo.gif' );
+		$unused = $this->make_image( 'unused.gif' );
+		$avatar = $this->make_image( 'avatar.gif' );
+		// An image another image of the run names goes too.
+		$cover = $this->make_image( 'cover.gif' );
+
+		add_post_meta( $stays, 'photo', wp_get_attachment_url( $photo ) );
+		add_post_meta( $goes, 'photo', $unused );
+		add_user_meta( $owner, 'avatar', $avatar );
+		add_post_meta( $unused, 'cover', $cover );
+
+		$this->assertSame(
+			[
+				[
+					'posts'       => 1,
+					'attachments' => 2,
+				],
+				[
+					'posts'       => [ Kept_Reason::HAS_COMMENTS->value => [ $stays ] ],
+					'users'       => [ Kept_Reason::OWNS_CONTENT->value => [ $owner ] ],
+					'attachments' => [ Kept_Reason::IN_USE->value => [ $avatar, $photo ] ],
+				],
+			],
+			$this->undo()
+		);
+	}
+
+	/**
+	 * Images go through the attachment module, which leaves files that belong to something else on disk.
+	 *
+	 * @test
+	 */
+	public function it_should_not_delete_a_file_the_attachment_does_not_own(): void {
+		$real  = wp_upload_bits( 'real.gif', null, 'image' )['file'];
+		$image = $this->make_image( 'generated.gif' );
+		update_attached_file( $image, $real );
+
+		$this->assertSame( [ 'attachments' => 1 ], $this->undo()[0] );
+		$this->assertNull( get_post( $image ) );
+		$this->assertFileExists( $real );
+	}
+
+	/**
+	 * A user stays while a post or a comment is theirs, and the signed-in user always does.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_users_who_own_content_and_the_current_user(): void {
+		$users = [];
+		foreach ( [ 'poster', 'commenter', 'current', 'idle' ] as $name ) {
+			$users[ $name ] = $this->stamp( 'user', static::factory()->user->create( [ 'role' => 'administrator', 'user_email' => "{$name}@example.com" ] ) );
+		}
+
+		$post = static::factory()->post->create( [ 'post_author' => $users['poster'] ] );
+		static::factory()->comment->create( [ 'user_id' => $users['commenter'] ] );
+		wp_set_current_user( $users['current'] );
+
+		$this->assertEquals(
+			[
+				[ 'users' => 1 ],
+				[
+					'users' => [
+						Kept_Reason::CURRENT_USER->value => [ $users['current'] ],
+						Kept_Reason::OWNS_CONTENT->value => [ $users['commenter'], $users['poster'] ],
+					],
+				],
+			],
+			$this->undo()
+		);
+		$this->assertSame( $users['poster'], (int) get_post( $post )->post_author );
+	}
+
+	/**
+	 * An item that no longer looks generated stays, such as an account someone put their own address on.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_what_fakerpress_cannot_confirm_it_generated(): void {
+		$user = $this->stamp( 'user', static::factory()->user->create( [ 'user_email' => 'jane@real.test' ] ) );
+
+		$this->assertSame( [ [], [ 'users' => [ Kept_Reason::NOT_CONFIRMED->value => [ $user ] ] ] ], $this->undo() );
+	}
+
+	/**
+	 * An item WordPress does not delete is reported, whatever the filter that stopped it returned.
+	 *
+	 * @test
+	 */
+	public function it_should_report_what_could_not_be_deleted(): void {
+		$post = $this->stamp( 'post', static::factory()->post->create() );
+		add_filter( 'pre_delete_post', static fn( $check, $item ) => $item, 10, 2 );
+
+		$this->assertSame( [ [], [ 'posts' => [ Kept_Reason::FAILED->value => [ $post ] ] ] ], $this->undo() );
+	}
+
+	/**
+	 * A term of a taxonomy whose plugin is off cannot be deleted, so it is reported and does not stop the undo.
+	 *
+	 * @test
+	 */
+	public function it_should_report_terms_of_an_unregistered_taxonomy(): void {
+		register_taxonomy( 'fp_gone', 'post' );
+		$term = $this->stamp( 'term', static::factory()->term->create( [ 'taxonomy' => 'fp_gone' ] ) );
+		unregister_taxonomy( 'fp_gone' );
+
+		$this->assertSame( [ [], [ 'terms' => [ Kept_Reason::FAILED->value => [ $term ] ] ] ], $this->undo() );
+	}
+
+	/**
+	 * Batches walk past what stays, and starting over after a stop finishes the job.
+	 *
+	 * @test
+	 */
+	public function it_should_resume_from_the_cursor_and_start_over(): void {
+		$posts = [];
+		for ( $i = 0; $i < 5; $i++ ) {
+			$posts[] = $this->stamp( 'post', static::factory()->post->create() );
+		}
+		static::factory()->comment->create( [ 'comment_post_ID' => $posts[4] ] );
+
+		$undo  = make( Run_Undo::class );
+		$first = $undo->undo_batch( $this->run_id, 2 );
+
+		$this->assertSame( [ 'posts' => 1 ], $first->deleted );
+		$this->assertSame( [ Run_Item_Type::POSTS, $posts[3] ], [ $first->next_type, $first->next_before ] );
+
+		$second = $undo->undo_batch( $this->run_id, 2, $first->next_type, $first->next_before );
+
+		$this->assertSame( [ 'posts' => 2 ], $second->deleted );
+		$this->assertSame( [], $second->kept );
+
+		// The page was closed here. Starting over finds the one that is left, and the one that stays.
+		$this->assertSame( [ [ 'posts' => 1 ], [ 'posts' => [ Kept_Reason::HAS_COMMENTS->value => [ $posts[4] ] ] ] ], $this->undo() );
+	}
+
+	/**
+	 * Undoing closes the run, so a generator that is still going cannot add to it.
+	 *
+	 * @test
+	 */
+	public function it_should_close_a_run_that_is_still_open(): void {
+		$runs = make( Run_Index::class );
+		$runs->record( $this->run_id, 'posts', 1, get_current_user_id() );
+
+		$this->undo();
+
+		$this->assertFalse( $runs->get( $this->run_id )->accepts_batch( 'posts', get_current_user_id() ) );
+	}
+
+	/**
+	 * Deleting a post cleans up the terms of taxonomies its post type does not have, and leaves other objects alone.
+	 *
+	 * @test
+	 */
+	public function it_should_take_deleted_posts_out_of_every_term(): void {
+		register_taxonomy( 'fp_user_group', 'user' );
+
+		$page  = $this->stamp( 'post', static::factory()->post->create( [ 'post_type' => 'page' ] ) );
+		$tag   = static::factory()->tag->create();
+		$group = static::factory()->term->create( [ 'taxonomy' => 'fp_user_group' ] );
+		wp_set_object_terms( $page, [ $tag ], 'post_tag' );
+		// A user with the same ID as the page.
+		wp_set_object_terms( $page, [ $group ], 'fp_user_group' );
+
+		$this->undo();
+
+		$this->assertSame( [], get_objects_in_term( $tag, 'post_tag' ) );
+		$this->assertSame( [ (string) $page ], get_objects_in_term( $group, 'fp_user_group' ) );
+	}
+
+	/**
+	 * Counts are per post type and taxonomy, and leave out what is gone.
+	 *
+	 * @test
+	 */
+	public function it_should_count_the_items_of_a_run(): void {
+		$this->stamp( 'post', static::factory()->post->create() );
+		$this->stamp( 'post', static::factory()->post->create() );
+		$this->stamp( 'post', static::factory()->post->create( [ 'post_type' => 'page' ] ) );
+		$this->stamp( 'post', static::factory()->post->create(), UUID::v7() );
+		$this->stamp( 'term', static::factory()->tag->create() );
+		$this->stamp( 'post', 999999 );
+		$this->make_image( 'counted.gif' );
+
+		$counts = array_map( static fn( $count ) => [ $count->type->value, $count->subtype, $count->count ], make( Run_Items::class )->count( strtoupper( $this->run_id ) ) );
+
+		$this->assertSame(
+			[
+				[ 'posts', 'post', 2 ],
+				[ 'posts', 'page', 1 ],
+				[ 'terms', 'post_tag', 1 ],
+				[ 'attachments', 'attachment', 1 ],
+			],
+			$counts
+		);
+	}
+}
