@@ -376,7 +376,7 @@ class Run_Undo {
 			$linked = array_merge( $linked, $this->get_navigation_links( parse_blocks( $block->value ), str_replace( '_', '-', $kind ) ) );
 		}
 
-		return array_intersect( $ids, $linked );
+		return array_values( array_intersect( $ids, $linked ) );
 	}
 
 	/**

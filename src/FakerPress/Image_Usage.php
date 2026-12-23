@@ -124,7 +124,7 @@ class Image_Usage {
 			$of_run = $this->find_posts_of_run( array_merge( [], ...array_values( $shown ) ), $run_id );
 
 			foreach ( $shown as $id => $by ) {
-				$holders[ $id ] = array_unique( array_intersect( $by, $of_run ) );
+				$holders[ $id ] = array_values( array_unique( array_intersect( $by, $of_run ) ) );
 				$found          = array_merge( $found, $holders[ $id ] );
 
 				if ( array_diff( $by, $of_run ) ) {
@@ -329,6 +329,9 @@ class Image_Usage {
 	/**
 	 * Finds the images in the meta of what is left of the run. A meta rule can store an image under any key.
 	 *
+	 * This and the other finders return lists without gaps: array_merge() of PHP 8.3 and 8.4 corrupts memory when the
+	 * first list has gaps, as array_intersect() and array_unique() leave them.
+	 *
 	 * @since 0.12.2
 	 *
 	 * @param int[]  $ids    Attachment IDs.
@@ -343,7 +346,7 @@ class Image_Usage {
 			$found = array_merge( $found, $this->items->find_meta_values( $holder, $run_id, array_map( 'strval', $ids ) ) );
 		}
 
-		return array_intersect( $ids, array_map( 'intval', $found ) );
+		return array_values( array_intersect( $ids, array_map( 'intval', $found ) ) );
 	}
 
 	/**
@@ -454,7 +457,8 @@ class Image_Usage {
 	}
 
 	/**
-	 * Finds the images the content of posts shows without their file name, in a gallery or in the settings of a block.
+	 * Finds the images the content or excerpt of posts shows without their file name, in a gallery or in the settings of
+	 * a block.
 	 *
 	 * @since 0.12.2
 	 *
@@ -468,18 +472,27 @@ class Image_Usage {
 	protected function find_by_id_in_content( array $ids, string $run_id ): array {
 		global $wpdb;
 
-		$parents              = $this->get_parents( $ids );
-		[ $has_id, $id_args ] = $this->get_id_condition( 'post_content', $ids );
+		$parents = $this->get_parents( $ids );
+		$held    = [];
 
-		// Only a post made or changed since the images can name them, but an older gallery can show what was uploaded to a post.
-		return $this->read_ids(
-			$ids,
-			"SELECT ID AS row_id, '' AS name, post_content AS value, ID AS post_id FROM {$wpdb->posts} WHERE ID > %d AND (
-				( ( ID > %d OR post_modified_gmt >= %s ) AND {$has_id} )
-				OR ( ( post_content LIKE CAST( %s AS BINARY ) OR post_content LIKE CAST( %s AS BINARY ) ) AND ( ID IN ( {$this->get_placeholders( [ 0, ...$parents ] )} ) OR {$has_id} ) )
-			) AND ID NOT IN ( {$this->get_images_of_run_sql()} )",
-			[ min( $ids ), $this->get_start( $run_id ), ...$id_args, '%[gallery%', '%[playlist%', 0, ...$parents, ...$id_args, ...$this->get_images_of_run_args( $run_id ) ]
-		);
+		foreach ( [ 'post_content', 'post_excerpt' ] as $column ) {
+			[ $has_id, $id_args ] = $this->get_id_condition( $column, $ids );
+
+			// Only a post made or changed since the images can name them, but an older gallery can show what was uploaded to a post.
+			$held = array_merge(
+				$held,
+				$this->read_ids(
+					$ids,
+					"SELECT ID AS row_id, '' AS name, {$column} AS value, ID AS post_id FROM {$wpdb->posts} WHERE ID > %d AND (
+						( ( ID > %d OR post_modified_gmt >= %s ) AND {$has_id} )
+						OR ( ( {$column} LIKE CAST( %s AS BINARY ) OR {$column} LIKE CAST( %s AS BINARY ) ) AND ( ID IN ( {$this->get_placeholders( [ 0, ...$parents ] )} ) OR {$has_id} ) )
+					) AND ID NOT IN ( {$this->get_images_of_run_sql()} )",
+					[ min( $ids ), $this->get_start( $run_id ), ...$id_args, '%[gallery%', '%[playlist%', 0, ...$parents, ...$id_args, ...$this->get_images_of_run_args( $run_id ) ]
+				)
+			);
+		}
+
+		return $held;
 	}
 
 	/**
@@ -512,7 +525,7 @@ class Image_Usage {
 		$held = [];
 
 		foreach ( $this->read_rows( $query, $args ) as $row ) {
-			$held = array_unique( array_merge( $held, array_intersect( $ids, $this->get_ids_in( $row->value, $row->name, (int) ( $row->post_id ?? 0 ) ) ) ) );
+			$held = array_values( array_unique( array_merge( $held, array_intersect( $ids, $this->get_ids_in( $row->value, $row->name, (int) ( $row->post_id ?? 0 ) ) ) ) ) );
 		}
 
 		return $held;
@@ -564,10 +577,14 @@ class Image_Usage {
 
 			// The names of private properties have null bytes around them, and JSON leaves those properties out.
 			if ( ! is_array( $data ) || str_contains( $value, "\0" ) ) {
-				// It cannot be read in full, so any number in it can be an image.
-				$numbers = wp_parse_id_list( preg_replace( '/\D+/', ',', $value ) );
+				// It cannot be read in full, so any number in it can be an image, and each text in it is read on its own.
+				$ids = array_merge( array_values( wp_parse_id_list( preg_replace( '/\D+/', ',', $value ) ) ), $this->get_ids_in_text( $value, 0 ), is_array( $data ) ? $this->get_ids_in( $data, $key ) : [] );
 
-				return is_array( $data ) ? array_merge( $numbers, $this->get_ids_in( $data, $key ), $this->get_ids_in_text( $value, 0 ) ) : $numbers;
+				foreach ( $this->get_serialized_strings( $value ) as $text ) {
+					$ids = array_merge( $ids, $this->get_ids_in( $text, $key ) );
+				}
+
+				return $ids;
 			}
 
 			$value = $data;
@@ -599,6 +616,29 @@ class Image_Usage {
 		}
 
 		return is_string( $value ) ? $this->get_ids_in_text( $value, $post_id ) : [];
+	}
+
+	/**
+	 * Gets the texts in a serialized value, those in private properties included.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $value The serialized value.
+	 *
+	 * @return string[]
+	 */
+	protected function get_serialized_strings( string $value ): array {
+		$strings = [];
+		$offset  = 0;
+		$length  = strlen( $value );
+
+		while ( $offset < $length && preg_match( '/s:(\d++):"/', $value, $found, PREG_OFFSET_CAPTURE, $offset ) ) {
+			$start     = $found[0][1] + strlen( $found[0][0] );
+			$strings[] = substr( $value, $start, (int) $found[1][0] );
+			$offset    = $start + (int) $found[1][0];
+		}
+
+		return $strings;
 	}
 
 	/**

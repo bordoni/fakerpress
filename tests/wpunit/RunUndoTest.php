@@ -412,13 +412,30 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				'post_parent' => $hidden_album,
 			]
 		);
-		$hidden = "[gallery id='{$hidden_album}']";
+		// JSON inside the property, so its quotes are escaped.
+		$hidden = wp_json_encode( [ 'text' => "[gallery id=\"{$hidden_album}\"]" ] );
 		$GLOBALS['wpdb']->insert(
 			$GLOBALS['wpdb']->postmeta,
 			[
 				'post_id'    => $post,
 				'meta_key'   => 'hidden',
 				'meta_value' => "O:9:\"Acme_Hero\":1:{s:7:\"\0*\0text\";s:" . strlen( $hidden ) . ":\"{$hidden}\";}",
+			]
+		);
+		$endless_album = static::factory()->post->create();
+		wp_update_post(
+			[
+				'ID'          => $image( 'uploaded-for-endless' ),
+				'post_parent' => $endless_album,
+			]
+		);
+		$endless_text = "[gallery id='{$endless_album}']";
+		$GLOBALS['wpdb']->insert(
+			$GLOBALS['wpdb']->postmeta,
+			[
+				'post_id'    => $post,
+				'meta_key'   => 'endless_album',
+				'meta_value' => 'a:2:{s:4:"text";s:' . strlen( $endless_text ) . ":\"{$endless_text}\";s:6:\"itself\";R:1;}",
 			]
 		);
 		// An array inside itself, which WordPress cannot save but a plugin can.
@@ -694,7 +711,10 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		$empty = $this->stamp( 'post', static::factory()->post->create() );
 		static::factory()->post->create( [ 'post_content' => $gallery( $empty ) ] );
 
-		$stay                = [ $by_image, $by_post, $by_widget, $by_block, $by_meta, $by_kept ];
+		$by_caption = $make();
+		static::factory()->attachment->create( [ 'post_excerpt' => $gallery( $by_caption ) ] );
+
+		$stay                = [ $by_caption, $by_image, $by_post, $by_widget, $by_block, $by_meta, $by_kept ];
 		[ $deleted, $found ] = $this->undo();
 
 		$this->assertSame(
@@ -708,6 +728,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		$this->assertSame( [ $kept ], $found['posts'][ Kept_Reason::HAS_COMMENTS->value ] );
 
 		foreach ( $stay as $post ) {
+			$this->assertInstanceOf( \WP_Post::class, get_post( $images[ $post ] ), "The image of {$post}." );
 			$this->assertSame( $post, get_post( $images[ $post ] )->post_parent );
 		}
 	}
