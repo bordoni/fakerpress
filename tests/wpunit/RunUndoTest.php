@@ -423,6 +423,25 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 			]
 		);
 		// Values inside each other, as plugins store them.
+		// Saved as a decimal, and what only a class says is an image.
+		update_option( 'acme_decimal', [ 'hero_image' => (float) $image( 'decimal' ) ] );
+		foreach (
+			[
+				sprintf( "a:1:{i:0;O:9:\"AcmeImage\":1:{s:13:\"\0AcmeImage\0id\";i:%d;}}", $image( 'class-name' ) ),
+				sprintf( 'a:1:{s:4:"hero";C:4:"Acme":18:{{"image_id":%d}}}', $image( 'custom-format' ) ),
+				sprintf( 'a:2:{s:4:"hero";i:%d;', $image( 'cut-off' ) ) . 's:1:"x";}',
+				's:3:"foo"; <a data-image="' . $image( 'after-text' ) . '" title="x";',
+			] as $value
+		) {
+			$GLOBALS['wpdb']->insert(
+				$GLOBALS['wpdb']->postmeta,
+				[
+					'post_id'    => $post,
+					'meta_key'   => 'settings',
+					'meta_value' => $value,
+				]
+			);
+		}
 		$nested_album = static::factory()->post->create();
 		wp_update_post(
 			[
@@ -613,7 +632,11 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	 * @return array<string, array{0: callable, 1: int}>
 	 */
 	public static function endless_values(): array {
-		$block = static fn( string $value ): string => serialize( '<!-- wp:x ' . json_encode( [ 'a' => $value ], JSON_HEX_TAG | JSON_HEX_QUOT ) . ' /-->' );
+		$block = static function ( string $value ): string {
+			$attributes = json_encode( [ 'a' => $value ], JSON_HEX_TAG | JSON_HEX_QUOT );
+
+			return serialize( '<!-- wp:x ' . str_replace( '\\\\', '\u005c', $attributes ) . ' /-->' );
+		};
 
 		return [
 			'arrays'            => [ static fn( string $value ): string => serialize( [ $value ] ), 2000 ],
@@ -633,8 +656,22 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				1,
 			],
 			'quotes'            => [ static fn( string $value ): string => serialize( [ str_starts_with( $value, 'a:' ) ? $value : $value . str_repeat( ' a="1"', 25000 ) ] ), 1500 ],
+			'padded references' => [
+				static function ( string $value ): string {
+					$data = [ 1 ];
+					for ( $i = 0; $i < 28; $i++ ) {
+						$inner = $data;
+						unset( $data );
+						$data = [ &$inner, &$inner ];
+						unset( $inner );
+					}
+
+					return serialize( [ $data, str_repeat( 'x', 500000 ), $value ] );
+				},
+				1,
+			],
 			'null byte'         => [ static fn( string $value ): string => serialize( [ "\0", $value ] ), 2000 ],
-			'blocks and values' => [ static fn( string $value ): string => str_replace( '\\\\', '\u005c', $block( $value ) ), 30 ],
+			'blocks and values' => [ $block, 30 ],
 		];
 	}
 
@@ -669,6 +706,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 
 		$dates = array_fill( $images[0] - 1000, 2000, '2026-12-23 10:00:00' );
 		update_option( 'acme_schedule', $dates );
+		static::factory()->post->create( [ 'post_content' => wp_slash( '<!-- wp:acme/list ' . json_encode( [ 'urls' => wp_json_encode( array_map( static fn( int $i ): string => "https://a.co/{$i}", array_keys( $dates ) ) ) ], JSON_HEX_QUOT ) . ' /-->' ) ] );
 		update_option( 'acme_style', [ 'defaults' => [], 'off' => 'b:0;', 'width' => $images[0], 'format;S:seconds' => 'color:red;r:5px' ] );
 		static::factory()->post->create( [ 'post_content' => str_repeat( "[time at=12:00 id={$images[0]}]", 1000 ) ] );
 		update_option( 'acme_urls', wp_json_encode( [ 'urls' => array_map( static fn( int $i ): string => "https://a.co/{$i}", array_keys( $dates ) ) ] ) );

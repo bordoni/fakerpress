@@ -53,13 +53,31 @@ class Image_Usage {
 	protected const OWN_KEYS = [ '_wp_attached_file', '_wp_attachment_metadata', '_wp_attachment_backup_sizes' ];
 
 	/**
-	 * The posts whose uploads a gallery in the value read last shows.
+	 * The images the current value uses, by ID.
 	 *
 	 * @since 0.12.2
 	 *
-	 * @var int[]
+	 * @var array<int, true>
+	 */
+	protected array $found = [];
+
+	/**
+	 * The posts whose uploads a gallery in the current value shows, by ID.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var array<int, true>
 	 */
 	protected array $shown_posts = [];
+
+	/**
+	 * What was uploaded to the posts the current value names, by post ID.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var array<int, int[]>
+	 */
+	protected array $uploads = [];
 
 	/**
 	 * How many more characters and values can be read to find out what the current value uses.
@@ -194,7 +212,7 @@ class Image_Usage {
 			foreach ( $rows as $row ) {
 				$this->read_value( $row->value, $row->name, 0, $ids );
 
-				foreach ( array_diff( array_intersect( $ids, $this->shown_posts ), [ (int) $row->holder ] ) as $id ) {
+				foreach ( array_diff( array_intersect( $ids, array_keys( $this->shown_posts ) ), [ (int) $row->holder ] ) as $id ) {
 					$shown[ $id ][] = (int) $row->holder;
 				}
 			}
@@ -595,14 +613,18 @@ class Image_Usage {
 		// Values inside each other are read once more each time, and a long list has many texts that are read once.
 		$this->budget      = 100000 + 10 * strlen( $value );
 		$this->texts       = 2000 + 4 * ( substr_count( $value, '"' ) + substr_count( $value, "'" ) + substr_count( $value, '[' ) + substr_count( $value, 'u0022' ) );
+		$this->found       = [];
 		$this->shown_posts = [];
+		$this->uploads     = [];
 
 		try {
-			return $this->get_ids_in( $value, $key, $post_id );
+			$this->search_value( $value, $key, $post_id );
+
+			return array_keys( $this->found );
 		} catch ( Value_Too_Complex $exception ) {
 			// Anywhere, also next to other digits: the quotes in a block are stored as `\u0022`.
 			$has_id            = static fn( int $id ): bool => $id > 0 && ( $id === $post_id || str_contains( $value, (string) $id ) );
-			$this->shown_posts = array_values( array_filter( $ids, $has_id ) );
+			$this->shown_posts = array_fill_keys( array_filter( $ids, $has_id ), true );
 
 			// By its own number, or by that of the post it was uploaded to, for a gallery.
 			return array_values( array_filter( $ids, static fn( int $id ): bool => $has_id( $id ) || $has_id( (int) wp_get_post_parent_id( $id ) ) ) );
@@ -610,7 +632,7 @@ class Image_Usage {
 	}
 
 	/**
-	 * Gets the image IDs in a stored value: a number or a list with commas under a name that holds images, in an
+	 * Searches a stored value for image IDs: a number or a list with commas under a name that holds images, in an
 	 * array or JSON at any depth, in blocks, in shortcodes or in the attributes of HTML.
 	 *
 	 * @since 0.12.2
@@ -619,27 +641,21 @@ class Image_Usage {
 	 * @param string $key     The names that lead to it, with slashes in between.
 	 * @param int    $post_id Optional. The post the value is the content of.
 	 *
-	 * @throws Value_Too_Complex When finding out takes too much.
+	 * @throws Value_Too_Complex When the value cannot be read, or takes too much to.
 	 *
-	 * @return int[]
+	 * @return void
 	 */
-	protected function get_ids_in( mixed $value, string $key, int $post_id = 0 ): array {
-		// Also for what is not text, as references can make a short value endless, and for a long name, which is searched again for each value under it.
-		$this->budget -= 1 + ( is_string( $value ) ? strlen( $value ) : 0 ) + max( 0, strlen( $key ) - 200 );
+	protected function search_value( mixed $value, string $key, int $post_id = 0 ): void {
+		// About what a value takes to store, as references can make a short one endless. A long name is searched again for each value under it.
+		$this->budget -= 16 + ( is_string( $value ) ? strlen( $value ) : 0 ) + max( 0, strlen( $key ) - 200 );
 
 		if ( $this->budget < 0 ) {
 			throw new Value_Too_Complex( 'The value has too many values inside each other.' );
 		}
 
 		if ( is_string( $value ) && is_serialized( $value ) ) {
-			// Without classes, so reading a value never runs code. maybe_unserialize() creates objects.
-			$data = @unserialize( trim( $value ), [ 'allowed_classes' => false ] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- See above, and a broken value is handled below.
-
-			if ( $data === false && trim( $value ) !== 'b:0;' ) {
-				throw new Value_Too_Complex( 'The value is broken.' );
-			}
-
-			return $this->get_ids_in( $data, $key, $post_id );
+			$this->search_value( $this->decode( trim( $value ) ), $key, $post_id );
+			return;
 		}
 
 		if ( is_string( $value ) ) {
@@ -648,52 +664,89 @@ class Image_Usage {
 		}
 
 		if ( is_array( $value ) || is_object( $value ) ) {
-			$ids = [];
+			$children = (array) $value;
+			// The name of a class says what is in it, like that of a block.
+			$key .= is_object( $value ) ? '/' . ( $children['__PHP_Incomplete_Class_Name'] ?? '' ) : '';
 
-			foreach ( (array) $value as $name => $child ) {
-				// The names of private properties start with the class between null bytes.
-				$name = substr( "\0{$name}", strrpos( "\0{$name}", "\0" ) + 1 );
-				$ids  = array_merge( $ids, $this->get_ids_in( $child, "{$key}/{$name}" ) );
+			foreach ( $children as $name => $child ) {
+				// The names of private properties have null bytes in them.
+				$this->search_value( $child, $key . '/' . str_replace( "\0", '/', (string) $name ) );
 			}
 
-			return $ids;
+			return;
+		}
+
+		if ( is_float( $value ) && floor( $value ) === $value ) {
+			$value = (int) $value;
 		}
 
 		if ( ! is_int( $value ) && ! is_string( $value ) ) {
-			return [];
+			return;
 		}
 
-		if ( preg_match( '/^[\d,\s]+$/D', (string) $value ) ) {
-			$holds_images = preg_match( '~' . self::IMAGE_KEYS . '|(?:^|/)(?:ids|include)(?:/|$)~i', $key ) && ! preg_match( '~(?:' . self::NUMBER_KEYS . ')$~i', $key );
-
-			return $holds_images ? wp_parse_id_list( (string) $value ) : [];
+		if ( ! preg_match( '/^[\d,\s]+$/D', (string) $value ) ) {
+			$this->search_text( (string) $value, $post_id );
+			return;
 		}
 
-		return is_string( $value ) ? $this->get_ids_in_text( $value, $post_id ) : [];
+		if ( preg_match( '~' . self::IMAGE_KEYS . '|(?:^|/)(?:ids|include)(?:/|$)~i', $key ) && ! preg_match( '~(?:' . self::NUMBER_KEYS . ')$~i', $key ) ) {
+			$this->found += array_fill_keys( wp_parse_id_list( (string) $value ), true );
+		}
 	}
 
 	/**
-	 * Gets the image IDs in text with blocks, shortcodes or HTML.
+	 * Decodes a serialized value.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $value The serialized value.
+	 *
+	 * @throws Value_Too_Complex When it cannot be decoded in full.
+	 *
+	 * @return mixed
+	 */
+	protected function decode( string $value ): mixed {
+		// Without its class PHP drops what an object with a format of its own holds, and an enum loads its class.
+		if ( preg_match( '/[CE]:[+-]?\d+:"/', $value ) ) {
+			throw new Value_Too_Complex( 'The value needs a class to be read.' );
+		}
+
+		// Without classes, so reading a value never runs code. maybe_unserialize() creates objects.
+		$data = @unserialize( $value, [ 'allowed_classes' => false ] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- See above, and a broken value is handled below.
+
+		// PHP ignores what comes after a text.
+		$is_whole = is_string( $data ) ? strlen( $value ) === strlen( $data ) + strlen( 's::"";' . strlen( $data ) ) : $data !== false || $value === 'b:0;';
+
+		if ( ! $is_whole ) {
+			throw new Value_Too_Complex( 'The value is broken.' );
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Searches text with blocks, shortcodes or HTML for image IDs.
 	 *
 	 * @since 0.12.2
 	 *
 	 * @param string $text    The text.
 	 * @param int    $post_id The post it is the content of, or 0.
 	 *
-	 * @throws Value_Too_Complex When finding out takes too much.
+	 * @throws Value_Too_Complex When the text takes too much to read.
 	 *
-	 * @return int[]
+	 * @return void
 	 */
-	protected function get_ids_in_text( string $text, int $post_id ): array {
+	protected function search_text( string $text, int $post_id ): void {
 		if ( strpbrk( $text, '[=:' ) === false ) {
-			return [];
+			return;
 		}
 
 		if ( --$this->texts < 0 ) {
 			throw new Value_Too_Complex( 'The value has too many texts inside each other.' );
 		}
 
-		$ids = $this->get_ids_in_blocks( str_contains( $text, '<!-- wp:' ) ? parse_blocks( $text ) : [] );
+		$this->search_blocks( str_contains( $text, '<!-- wp:' ) ? parse_blocks( $text ) : [] );
+
 		// After the last bracket no shortcode ends, so none of the open ones there is searched for its end.
 		$closed    = substr( $text, 0, (int) strrpos( $text, ']' ) + 1 );
 		$other_tag = '\[(?!(?:gallery|playlist)(?![\w-]))([\w-]++)';
@@ -703,20 +756,21 @@ class Image_Usage {
 		$attributes = $this->match_all( '/(?<![\w-])([\w-]++)"?\s*+[=:]\s*+["\'\[\s]*+(\d++(?![\w-])(?:[\s"\',]++\d++(?![\w-]))*+)/', $text );
 
 		foreach ( $attributes as [ , $name, $list ] ) {
-			$ids = array_merge( $ids, $this->get_ids_in( str_replace( [ '"', "'" ], '', $list ), $name ) );
+			$this->search_value( str_replace( [ '"', "'" ], '', $list ), $name );
 		}
 
 		// The name of a shortcode or a block says what is in it.
 		foreach ( $shortcodes as [ , $tag, $inside ] ) {
-			$ids = array_merge( $ids, $this->get_ids_in( $this->get_attributes( $inside ), $tag ) );
+			$this->search_value( $this->get_attributes( $inside ), $tag );
 		}
 
 		$galleries = [];
 
 		foreach ( $this->match_all( '/\[(?:gallery|playlist)(?![\w-])([^\]]*+)\]/', $closed ) as [ , $inside ] ) {
-			$attributes = $this->get_attributes( $inside );
-			$named      = wp_parse_id_list( ( $attributes['ids'] ?? '' ) . ',' . ( $attributes['include'] ?? '' ) );
-			$ids        = array_merge( $ids, $named, $this->get_ids_in( $attributes, '' ) );
+			$attributes   = $this->get_attributes( $inside );
+			$named        = wp_parse_id_list( ( $attributes['ids'] ?? '' ) . ',' . ( $attributes['include'] ?? '' ) );
+			$this->found += array_fill_keys( $named, true );
+			$this->search_value( $attributes, '' );
 
 			// It shows everything uploaded to a post, unless it names the images.
 			if ( ! array_filter( $named ) ) {
@@ -725,19 +779,17 @@ class Image_Usage {
 		}
 
 		foreach ( $galleries as $shown_post => $excludes ) {
-			$uploads = $this->get_uploads_of( $shown_post );
+			$uploads = $this->uploads[ $shown_post ] ??= $this->get_uploads_of( $shown_post );
 
 			foreach ( array_keys( $excludes ) as $exclude ) {
 				$shown = array_diff( $uploads, wp_parse_id_list( (string) $exclude ) );
-				$ids   = array_merge( $ids, $shown );
 
 				if ( $shown ) {
-					$this->shown_posts[] = $shown_post;
+					$this->found                     += array_fill_keys( $shown, true );
+					$this->shown_posts[ $shown_post ] = true;
 				}
 			}
 		}
-
-		return $ids;
 	}
 
 	/**
@@ -754,29 +806,19 @@ class Image_Usage {
 	}
 
 	/**
-	 * Gets the image IDs in the attributes of blocks, those inside other blocks included.
+	 * Searches the attributes of blocks for image IDs, those inside other blocks included.
 	 *
 	 * @since 0.12.2
 	 *
 	 * @param array[] $blocks Parsed blocks.
 	 *
-	 * @throws Run_Query_Failed  When the database could not answer.
-	 * @throws Value_Too_Complex When finding out takes too much.
-	 *
-	 * @return int[]
+	 * @return void
 	 */
-	protected function get_ids_in_blocks( array $blocks ): array {
-		$ids = [];
-
+	protected function search_blocks( array $blocks ): void {
 		foreach ( $blocks as $block ) {
-			$ids = array_merge(
-				$ids,
-				$this->get_ids_in( $block['attrs'], (string) $block['blockName'] ),
-				$this->get_ids_in_blocks( $block['innerBlocks'] )
-			);
+			$this->search_value( $block['attrs'], (string) $block['blockName'] );
+			$this->search_blocks( $block['innerBlocks'] );
 		}
-
-		return $ids;
 	}
 
 	/**
