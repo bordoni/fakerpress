@@ -358,24 +358,6 @@ Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpres
 * Fix - Improved password for the randomized Users created, prevents weird scenarios with faked users allowing brute-force login. Props @rinatkhaziev
 * Fix - Prevent fatals related to `$min` param on Meta Value generation for PHP 8.1+. Props @kubiq
 
-= 0.6.6 &mdash; 26 of April 2024 =
-
-* Fix - Prevent notices related to deprecated usage of Faker methods that were being called as properties.
-* Fix - Prevent fatals related to bad typecasting of Faker methods used for meta generation. props @helgatheviking
-
-= 0.6.5 &mdash; 26 of April 2024 =
-
-* Fix - Ensure meta generation for Users, Terms and Comments work since changes made on version `0.6.2`. props @helgatheviking
-
-= 0.6.4 &mdash; 21 of April 2024 =
-
-* Fix - Ensure that Faker is also included via Strauss, to prevent conflicts with other plugins.
-* Fix - Resolve Fatal where trying to create posts, comments or terms would fail because of missing classes.
-
-= 0.6.3 &mdash; 21 of April 2024 =
-
-* Fix - Prevent fatal errors because of malformed composer autoload files.
-
 == Upgrade Notice ==
 
 = 0.12.0 =

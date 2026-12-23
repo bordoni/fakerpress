@@ -2,6 +2,12 @@
 
 Every FakerPress release. The changelog in `readme.txt`, which WordPress.org shows, keeps only the newest ones.
 
+## 0.12.2 &mdash; TBD
+
+* Feature - See and undo what a run made. When Generate finishes, or stops halfway, the result links to the WordPress lists of posts, media, users, comments and terms filtered to that run, and administrators get an Undo button that permanently deletes only that run, in batches. It keeps what it can tell the rest of the site uses and says why: posts with comments from outside the run, images and terms something else uses, pages in a menu or set as the homepage, anything something else is nested under, and users who own content. The new `GET /fakerpress/v1/runs/items` and `POST /fakerpress/v1/runs/undo` routes do the same for any run ID. Props @faisalahammad [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+* Tweak - A generate request that stops with an error returns the `run_id` of what it already saved. [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+* Fix - Deleting a generated post also removes it from terms its post type does not support, such as a tag on a page. WordPress left those behind. [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+
 ## 0.12.1 &mdash; 17 of December 2026
 
 * Feature - Erasing faked data runs in batches over the REST API, so a site with thousands of generated items no longer times out halfway. The Settings page shows a progress bar and says how many items were erased, kept or could not be erased, and why. Erasing needs `manage_options`, whatever "Who can generate" is set to. The new `GET /fakerpress/v1/erase/status` and `POST /fakerpress/v1/erase` routes replace the old erase form, which is gone. Props @faisalahammad [[#285](https://github.com/bordoni/fakerpress/pull/285)]
