@@ -127,9 +127,20 @@ class Run_Undo {
 	 */
 	protected function undo_items( Run_Item_Type $type, array $items, string $run_id ): void {
 		$items   = array_diff_key( $items, $this->handled[ $type->value ] ?? [] );
-		$holders = $type === Run_Item_Type::ATTACHMENTS ? $this->images->find_holders( array_keys( $items ), $run_id ) : [];
-		$items  += array_fill_keys( array_merge( [], ...array_values( $holders ) ), 'attachment' );
-		$in_use  = $this->find_in_use( $type, array_keys( $items ), $run_id );
+		$ids     = array_keys( $items );
+		$shown   = [];
+		$holders = [];
+
+		if ( $ids && $type === Run_Item_Type::POSTS ) {
+			[ $shown, $holders ] = $this->images->find_shown_posts( $ids, $run_id );
+		}
+
+		if ( $ids && $type === Run_Item_Type::ATTACHMENTS ) {
+			$holders = $this->images->find_holders( $ids, $run_id );
+		}
+
+		$items += array_fill_keys( array_merge( [], ...array_values( $holders ) ), '' );
+		$in_use = $this->find_in_use( $type, array_keys( $items ), $run_id ) + array_fill_keys( $shown, Kept_Reason::IN_USE );
 
 		foreach ( $items as $id => $subtype ) {
 			$this->undo_item( $type, $id, $subtype, $run_id, $in_use, $holders );
@@ -137,8 +148,8 @@ class Run_Undo {
 	}
 
 	/**
-	 * Undoes one item, after the images that hold it and what the run nested under it. If one of those is still
-	 * there, for whatever reason, the item stays too.
+	 * Undoes one item, after the images that hold it, the posts that show its uploads and what the run nested under
+	 * it. If one of those is still there, for whatever reason, the item stays too.
 	 *
 	 * @since 0.12.2
 	 *
@@ -147,7 +158,7 @@ class Run_Undo {
 	 * @param string                  $subtype Its post type or taxonomy.
 	 * @param string                  $run_id  The run ID.
 	 * @param array<int, Kept_Reason> $in_use  Reasons from `find_in_use()`.
-	 * @param array<int, int[]>       $holders Images of the run that hold an image, from `Image_Usage::find_holders()`.
+	 * @param array<int, int[]>       $holders Items of the run that hold or show another one, from `Image_Usage`.
 	 *
 	 * @throws \Throwable When the database or a delete hook failed.
 	 *
@@ -301,7 +312,7 @@ class Run_Undo {
 
 		$found = match ( $type ) {
 			Run_Item_Type::COMMENTS    => [],
-			Run_Item_Type::POSTS       => array_merge( $this->find_in_menus( 'post_type', $ids ), $this->find_in_page_settings( $ids ), $this->images->find_posts_in_galleries( $ids, $run_id ) ),
+			Run_Item_Type::POSTS       => array_merge( $this->find_in_menus( 'post_type', $ids ), $this->find_in_page_settings( $ids ) ),
 			Run_Item_Type::TERMS       => $this->find_in_menus( 'taxonomy', $ids ),
 			Run_Item_Type::USERS       => $this->find_commenters( $ids ),
 			Run_Item_Type::ATTACHMENTS => array_merge( $this->images->find_used( $ids, $run_id ), $this->find_in_menus( 'post_type', $ids ) ),

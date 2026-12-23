@@ -371,7 +371,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		update_post_meta( $post, 'anything_more', 'https://cdn.example.org/f/no-file' );
 		update_post_meta( $post, 'anything_else', 'https://cdn.example.org/media/other-folder-300x200.gif' );
 		static::factory()->post->create( [ 'post_content' => '<div data-gallery="3 ' . $image( 'spaced-list' ) . '"></div>' ] );
-		update_post_meta( $post, 'gallery_markup', '<div data-gallery="3 ' . $image( 'spaced-meta' ) . '"></div>' );
+		update_post_meta( $post, 'custom_markup', '<div data-gallery="3 ' . $image( 'spaced-meta' ) . '"></div>' );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:acme/gallery {"items":[{"id":' . $image( 'item-id' ) . '},' . $image( 'item' ) . ']} /-->' ] );
 		static::factory()->post->create( [ 'post_content' => '<!-- wp:acf/gallery {"data":{"items_0_file":' . $image( 'item-field' ) . '}} /-->' ] );
 		static::factory()->post->create( [ 'post_content' => '[single_image id="' . $image( 'image-shortcode' ) . '" title="Photos [2024"]' ] );
@@ -387,13 +387,22 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 			);
 		}
 		update_option( 'acme_settings', [ 'header' => [ 'logo' => $image( 'nested-option' ) ] ] );
-		// A private property, which JSON leaves out.
+		$object_album = static::factory()->post->create();
+		wp_update_post(
+			[
+				'ID'          => $image( 'uploaded-for-object' ),
+				'post_parent' => $object_album,
+			]
+		);
+		static::factory()->post->create( [ 'post_content' => '[gallery ids=",' . $image( 'comma-first' ) . ',x,' . $image( 'after-word' ) . "\"][playlist ids=\"3,\u{a0}" . $image( 'after-nbsp' ) . '"]' ] );
+		static::factory()->post->create( [ 'post_content' => "[gallery ids=\"3\" cover_image='{\"id\":" . $image( 'gallery-cover' ) . "}']" ] );
+		// A protected property, which JSON leaves out, next to a gallery that names only a post.
 		$GLOBALS['wpdb']->insert(
 			$GLOBALS['wpdb']->postmeta,
 			[
 				'post_id'    => $post,
 				'meta_key'   => 'object',
-				'meta_value' => "O:9:\"Acme_Hero\":1:{s:11:\"\0*\0image_id\";i:" . $image( 'private-property' ) . ';}',
+				'meta_value' => "O:9:\"Acme_Hero\":2:{s:11:\"\0*\0image_id\";i:" . $image( 'protected-property' ) . ';s:4:"text";s:' . strlen( "[gallery id='{$object_album}']" ) . ":\"[gallery id='{$object_album}']\";}",
 			]
 		);
 		// An array inside itself, which WordPress cannot save but a plugin can.
@@ -615,41 +624,65 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_keep_a_post_whose_images_another_post_shows(): void {
-		$shown = $this->stamp( 'post', static::factory()->post->create() );
-		$own   = $this->stamp( 'post', static::factory()->post->create( [ 'post_content' => '[gallery]' ] ) );
-		wp_update_post(
-			[
-				'ID'           => $own,
-				'post_content' => "[gallery id=\"{$own}\"]",
-			]
-		);
-
-		foreach ( [ $shown, $own ] as $post ) {
-			$images[] = $this->make_image( "of-{$post}.gif" );
+		$images  = [];
+		$make    = function ( string $content = '' ) use ( &$images ): int {
+			$post            = $this->stamp( 'post', static::factory()->post->create( [ 'post_content' => $content ] ) );
+			$images[ $post ] = $this->make_image( "of-{$post}.gif" );
 			wp_update_post(
 				[
-					'ID'          => end( $images ),
+					'ID'          => $images[ $post ],
 					'post_parent' => $post,
 				]
 			);
-		}
 
-		static::factory()->post->create( [ 'post_content' => "[gallery id=\"{$shown}\"]" ] );
+			return $post;
+		};
+		$gallery = static fn( int $of ): string => "[gallery id=\"{$of}\"]";
 
-		$this->assertSame(
+		$by_post   = $make();
+		$by_widget = $make();
+		$by_block  = $make();
+		$by_meta   = $make();
+		$by_kept   = $make();
+		$kept      = $make( $gallery( $by_kept ) );
+		static::factory()->comment->create( [ 'comment_post_ID' => $kept ] );
+
+		static::factory()->post->create( [ 'post_content' => $gallery( $by_post ) ] );
+		static::factory()->post->create( [ 'post_content' => wp_slash( serialize_block( [ 'blockName' => 'acme/tab', 'attrs' => [ 'content' => $gallery( $by_block ) ], 'innerContent' => [] ] ) ) ] );
+		update_option( 'widget_block', [ 2 => [ 'content' => $gallery( $by_widget ) ] ] );
+		update_post_meta( static::factory()->post->create(), '_builder', wp_slash( wp_json_encode( [ 'text' => $gallery( $by_meta ) ] ) ) );
+
+		// These go: shown by themselves, or by a post that goes, whichever is newer.
+		$own = $make();
+		wp_update_post(
 			[
-				[
-					'posts'       => 1,
-					'attachments' => 1,
-				],
-				[
-					'posts'       => [ Kept_Reason::IN_USE->value => [ $shown ] ],
-					'attachments' => [ Kept_Reason::IN_USE->value => [ $images[0] ] ],
-				],
-			],
-			$this->undo()
+				'ID'           => $own,
+				'post_content' => $gallery( $own ),
+			]
 		);
-		$this->assertSame( $shown, get_post( $images[0] )->post_parent );
+		$older = $make();
+		$make( $gallery( $older ) );
+		$shows_newer = $make();
+		wp_update_post(
+			[
+				'ID'           => $shows_newer,
+				'post_content' => $gallery( $make() ),
+			]
+		);
+		// It has no uploads, so the gallery is empty with or without it.
+		$empty = $this->stamp( 'post', static::factory()->post->create() );
+		static::factory()->post->create( [ 'post_content' => $gallery( $empty ) ] );
+
+		$stay                = [ $by_post, $by_widget, $by_block, $by_meta, $by_kept ];
+		[ $deleted, $found ] = $this->undo();
+
+		$this->assertSame( 6, $deleted['posts'] );
+		$this->assertEqualsCanonicalizing( $stay, $found['posts'][ Kept_Reason::IN_USE->value ] );
+		$this->assertSame( [ $kept ], $found['posts'][ Kept_Reason::HAS_COMMENTS->value ] );
+
+		foreach ( $stay as $post ) {
+			$this->assertSame( $post, get_post( $images[ $post ] )->post_parent );
+		}
 	}
 
 	/**

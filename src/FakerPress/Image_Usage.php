@@ -10,6 +10,7 @@ namespace FakerPress;
 use FakerPress\Exceptions\Run_Query_Failed;
 use FakerPress\Module\Abstract_Module;
 use FakerPress\Module\Attachment;
+use FakerPress\Module\Post;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -49,6 +50,15 @@ class Image_Usage {
 	 * @var string[]
 	 */
 	protected const OWN_KEYS = [ '_wp_attached_file', '_wp_attachment_metadata', '_wp_attachment_backup_sizes' ];
+
+	/**
+	 * The posts whose uploads a gallery in the value read last shows.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var int[]
+	 */
+	protected array $shown_posts = [];
 
 	/**
 	 * Builds the finder.
@@ -91,7 +101,8 @@ class Image_Usage {
 	}
 
 	/**
-	 * Finds the posts whose uploads a gallery in another post shows. Deleting such a post would empty the gallery.
+	 * Finds the posts of a run whose uploads a gallery somewhere else shows. Deleting such a post would empty the
+	 * gallery. The gallery can be in another post of the run, which can be shown in turn, so those are looked up too.
 	 *
 	 * @since 0.12.2
 	 *
@@ -100,29 +111,122 @@ class Image_Usage {
 	 *
 	 * @throws Run_Query_Failed When the database could not answer.
 	 *
-	 * @return int[] The IDs of the posts that are shown.
+	 * @return array{0: int[], 1: array<int, int[]>} The IDs of the posts something outside the run shows, and the IDs of the posts of the run that show one, keyed by the ID of the post they show.
 	 */
-	public function find_posts_in_galleries( array $ids, string $run_id ): array {
+	public function find_shown_posts( array $ids, string $run_id ): array {
+		$used    = [];
+		$holders = [];
+		$seen    = $ids;
+
+		while ( $ids ) {
+			$found  = [];
+			$shown  = $this->find_galleries_of( $ids, $run_id );
+			$of_run = $this->find_posts_of_run( array_merge( [], ...array_values( $shown ) ), $run_id );
+
+			foreach ( $shown as $id => $by ) {
+				$holders[ $id ] = array_intersect( $by, $of_run );
+				$found          = array_merge( $found, $holders[ $id ] );
+
+				if ( array_diff( $by, $of_run ) ) {
+					$used[] = $id;
+				}
+			}
+
+			$ids  = array_values( array_diff( array_unique( $found ), $seen ) );
+			$seen = array_merge( $seen, $ids );
+		}
+
+		return [ $used, $holders ];
+	}
+
+	/**
+	 * Finds the galleries that show the uploads of a post by naming it, except those of the post itself.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param int[]  $ids    Post IDs.
+	 * @param string $run_id The run the posts are from.
+	 *
+	 * @throws Run_Query_Failed When the database could not answer.
+	 *
+	 * @return array<int, int[]> IDs of the posts with such a gallery, 0 when it is not in a post, keyed by the ID of the post it shows.
+	 */
+	protected function find_galleries_of( array $ids, string $run_id ): array {
 		global $wpdb;
 
-		$has_id = implode( ' OR ', array_fill( 0, count( $ids ), 'post_content LIKE CAST( %s AS BINARY )' ) );
-		$found  = [];
-		$after  = 0;
+		$sources = [
+			[ $wpdb->posts, 'ID', "''", 'post_content', "( ID > %d OR post_modified_gmt >= %s ) AND post_type <> 'revision'", [ min( $ids ), $this->get_start( $run_id ) ], 'ID' ],
+			...$this->get_sources( $run_id ),
+		];
+		$shown   = [];
 
-		do {
-			$rows = $this->items->read(
-				"SELECT ID, post_content FROM {$wpdb->posts} WHERE ID > %d AND ( ID > %d OR post_modified_gmt >= %s ) AND post_type <> 'revision'
-					AND ( post_content LIKE CAST( %s AS BINARY ) OR post_content LIKE CAST( %s AS BINARY ) ) AND ( {$has_id} ) ORDER BY ID LIMIT 200",
-				[ $after, min( $ids ), $this->get_start( $run_id ), '%[gallery%', '%[playlist%', ...array_map( [ $this, 'contains' ], array_map( 'strval', $ids ) ) ]
+		foreach ( $sources as [ $table, $row_id, $key, $value, $where, $args, $holder ] ) {
+			$has_id = implode( ' OR ', array_fill( 0, count( $ids ), "{$value} LIKE CAST( %s AS BINARY )" ) );
+			$rows   = $this->read_rows(
+				"SELECT {$row_id} AS row_id, {$key} AS name, {$value} AS value, {$holder} AS holder FROM {$table} WHERE {$row_id} > %d
+					AND ( {$value} LIKE CAST( %s AS BINARY ) OR {$value} LIKE CAST( %s AS BINARY ) ) AND ( {$has_id} ) AND {$where}",
+				[ '%[gallery%', '%[playlist%', ...array_map( [ $this, 'contains' ], array_map( 'strval', $ids ) ), ...$args ]
 			);
 
 			foreach ( $rows as $row ) {
-				$after = (int) $row->ID;
-				$found = array_merge( $found, array_diff( array_keys( $this->get_galleries( $row->post_content, $after ) ), [ $after ] ) );
-			}
-		} while ( $rows );
+				$this->shown_posts = [];
+				$this->get_ids_in( $row->value, $row->name );
 
-		return array_values( array_intersect( $ids, $found ) );
+				foreach ( array_diff( array_intersect( $ids, $this->shown_posts ), [ (int) $row->holder ] ) as $id ) {
+					$shown[ $id ][] = (int) $row->holder;
+				}
+			}
+		}
+
+		return $shown;
+	}
+
+	/**
+	 * Finds which posts are from a run.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param int[]  $ids    Post IDs.
+	 * @param string $run_id The run ID.
+	 *
+	 * @throws Run_Query_Failed When the database could not answer.
+	 *
+	 * @return int[]
+	 */
+	protected function find_posts_of_run( array $ids, string $run_id ): array {
+		global $wpdb;
+
+		$rows = $ids ? $this->items->read(
+			"SELECT run.post_id AS id FROM {$wpdb->postmeta} run INNER JOIN {$wpdb->posts} item ON item.ID = run.post_id AND item.post_type <> 'attachment'
+				INNER JOIN {$wpdb->postmeta} flag ON flag.post_id = run.post_id AND flag.meta_key = %s AND flag.meta_value = '1'
+				WHERE run.meta_key = %s AND run.meta_value = %s AND run.post_id IN ( {$this->get_placeholders( $ids )} )",
+			[ Post::get_flag(), Abstract_Module::RUN_ID_META_KEY, strtolower( $run_id ), ...array_values( $ids ) ]
+		) : [];
+
+		return array_map( 'intval', array_column( $rows, 'id' ) );
+	}
+
+	/**
+	 * Gets where meta and options are stored. What images of the run hold is left out, see `find_holders()`.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $run_id The run ID.
+	 *
+	 * @return array<int, array{0: string, 1: string, 2: string, 3: string, 4: string, 5: array<int|string>, 6: string}> The table, its columns with the row ID, the name and the value, a condition, the values of its placeholders, and the column with the post it is of.
+	 */
+	protected function get_sources( string $run_id ): array {
+		global $wpdb;
+
+		$own_keys = $this->get_placeholders( self::OWN_KEYS );
+
+		return [
+			[ $wpdb->postmeta, 'meta_id', 'meta_key', 'meta_value', "meta_key NOT IN ( {$own_keys} ) AND post_id NOT IN ( {$this->get_images_of_run_sql()} )", [ ...self::OWN_KEYS, ...$this->get_images_of_run_args( $run_id ) ], 'post_id' ],
+			[ $wpdb->termmeta, 'meta_id', 'meta_key', 'meta_value', '1 = %d', [ 1 ], '0' ],
+			[ $wpdb->usermeta, 'umeta_id', 'meta_key', 'meta_value', '1 = %d', [ 1 ], '0' ],
+			[ $wpdb->commentmeta, 'meta_id', 'meta_key', 'meta_value', '1 = %d', [ 1 ], '0' ],
+			[ $wpdb->options, 'option_id', 'option_name', 'option_value', 'option_name NOT LIKE %s', [ $this->contains( '_transient_' ) ], '0' ],
+		];
 	}
 
 	/**
@@ -312,19 +416,9 @@ class Image_Usage {
 	 * @return int[] The IDs that were found.
 	 */
 	protected function find_by_id_in_meta( array $ids, string $run_id ): array {
-		global $wpdb;
+		$held = [];
 
-		$own_keys = $this->get_placeholders( self::OWN_KEYS );
-		$sources  = [
-			[ $wpdb->postmeta, 'meta_id', 'meta_key', 'meta_value', "meta_key NOT IN ( {$own_keys} ) AND post_id NOT IN ( {$this->get_images_of_run_sql()} )", [ ...self::OWN_KEYS, ...$this->get_images_of_run_args( $run_id ) ] ],
-			[ $wpdb->termmeta, 'meta_id', 'meta_key', 'meta_value', '1 = %d', [ 1 ] ],
-			[ $wpdb->usermeta, 'umeta_id', 'meta_key', 'meta_value', '1 = %d', [ 1 ] ],
-			[ $wpdb->commentmeta, 'meta_id', 'meta_key', 'meta_value', '1 = %d', [ 1 ] ],
-			[ $wpdb->options, 'option_id', 'option_name', 'option_value', 'option_name NOT LIKE %s', [ $this->contains( '_transient_' ) ] ],
-		];
-		$held     = [];
-
-		foreach ( $sources as [ $table, $row_id, $key, $value, $where, $args ] ) {
+		foreach ( $this->get_sources( $run_id ) as [ $table, $row_id, $key, $value, $where, $args ] ) {
 			[ $has_id, $id_args ] = $this->get_id_condition( $value, $ids );
 
 			// Under a key that holds images, or under any key when the value can name what is inside it.
@@ -385,32 +479,51 @@ class Image_Usage {
 	}
 
 	/**
-	 * Reads the image IDs in stored values. Values can be long, so only a few are in memory at a time.
+	 * Reads the image IDs in stored values.
 	 *
 	 * @since 0.12.2
 	 *
 	 * @param int[]             $ids   The IDs to look for.
-	 * @param string            $query Selects `row_id`, `name`, `value` and for content `post_id`, with the `row_id` to start after as the first placeholder.
-	 * @param array<int|string> $args  The values of the other placeholders.
+	 * @param string            $query Selects `row_id`, `name`, `value` and for content `post_id`, see `read_rows()`.
+	 * @param array<int|string> $args  The values of its other placeholders.
+	 *
+	 * @throws Run_Query_Failed When the database could not answer.
 	 *
 	 * @return int[] The IDs that were found.
 	 */
 	protected function read_ids( array $ids, string $query, array $args ): array {
-		$held  = [];
+		$held = [];
+
+		foreach ( $this->read_rows( $query, $args ) as $row ) {
+			$held = array_unique( array_merge( $held, array_intersect( $ids, $this->get_ids_in( $row->value, $row->name, (int) ( $row->post_id ?? 0 ) ) ) ) );
+		}
+
+		return $held;
+	}
+
+	/**
+	 * Reads rows with values that can be long, so only a few are in memory at a time.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string            $query Selects a `row_id`, with the one to start after as the first placeholder.
+	 * @param array<int|string> $args  The values of the other placeholders.
+	 *
+	 * @throws Run_Query_Failed When the database could not answer.
+	 *
+	 * @return \Generator<object>
+	 */
+	protected function read_rows( string $query, array $args ): \Generator {
 		$after = 0;
 
 		do {
 			$rows = $this->items->read( "{$query} ORDER BY row_id LIMIT 200", [ $after, ...$args ] );
 
 			foreach ( $rows as $row ) {
-				$held  = array_merge( $held, array_intersect( $ids, $this->get_ids_in( $row->value, $row->name, (int) ( $row->post_id ?? 0 ) ) ) );
 				$after = (int) $row->row_id;
+				yield $row;
 			}
-
-			$held = array_unique( $held );
 		} while ( $rows );
-
-		return $held;
 	}
 
 	/**
@@ -435,7 +548,9 @@ class Image_Usage {
 			// The names of private properties have null bytes around them, and JSON leaves those properties out.
 			if ( ! is_array( $data ) || str_contains( $value, "\0" ) ) {
 				// It cannot be read in full, so any number in it can be an image.
-				return wp_parse_id_list( preg_replace( '/\D+/', ',', $value ) );
+				$numbers = wp_parse_id_list( preg_replace( '/\D+/', ',', $value ) );
+
+				return is_array( $data ) ? array_merge( $numbers, $this->get_ids_in( $data, $key ) ) : $numbers;
 			}
 
 			$value = $data;
@@ -500,43 +615,35 @@ class Image_Usage {
 			$ids = array_merge( $ids, $this->get_ids_in( $this->get_attributes( $inside ), $tag ) );
 		}
 
-		foreach ( $this->get_galleries( $text, $post_id ) as $shown_post => $excludes ) {
+		$galleries = [];
+
+		foreach ( $this->match_all( '/\[(?:gallery|playlist)(?![\w-])([^\]]*+)\]/', $closed ) as [ , $inside ] ) {
+			$attributes = $this->get_attributes( $inside );
+			$named      = wp_parse_id_list( ( $attributes['ids'] ?? '' ) . ',' . ( $attributes['include'] ?? '' ) );
+			$ids        = array_merge( $ids, $named, $this->get_ids_in( $attributes, '' ) );
+
+			// It shows everything uploaded to a post, unless it names the images.
+			if ( ! array_filter( $named ) ) {
+				$galleries[ (int) ( $attributes['id'] ?? $post_id ) ][ $attributes['exclude'] ?? '' ] = true;
+			}
+		}
+
+		foreach ( $galleries as $shown_post => $excludes ) {
 			$uploads = $this->get_uploads_of( $shown_post );
 
 			foreach ( array_keys( $excludes ) as $exclude ) {
-				$ids = array_merge( $ids, array_diff( $uploads, wp_parse_id_list( (string) $exclude ) ) );
+				$shown = array_diff( $uploads, wp_parse_id_list( (string) $exclude ) );
+				$ids   = array_merge( $ids, $shown );
+
+				if ( $shown ) {
+					$this->shown_posts[] = $shown_post;
+				}
 			}
 		}
 
 		return $ids;
 	}
 
-	/**
-	 * Gets the posts whose uploads a gallery or playlist in a text shows. One that names its images shows no post's.
-	 *
-	 * @since 0.12.2
-	 *
-	 * @param string $text    The text.
-	 * @param int    $post_id The post it is the content of, or 0.
-	 *
-	 * @throws Run_Query_Failed When the text could not be searched.
-	 *
-	 * @return array<int, array<string, true>> For each post ID, the lists of images that are left out, as keys.
-	 */
-	protected function get_galleries( string $text, int $post_id ): array {
-		$closed    = substr( $text, 0, (int) strrpos( $text, ']' ) + 1 );
-		$galleries = [];
-
-		foreach ( $this->match_all( '/\[(?:gallery|playlist)(?![\w-])([^\]]*+)\]/', $closed ) as [ , $inside ] ) {
-			$attributes = $this->get_attributes( $inside );
-
-			if ( empty( $attributes['ids'] ) && empty( $attributes['include'] ) ) {
-				$galleries[ (int) ( $attributes['id'] ?? $post_id ) ][ $attributes['exclude'] ?? '' ] = true;
-			}
-		}
-
-		return $galleries;
-	}
 
 	/**
 	 * Reads the attributes of a shortcode.
