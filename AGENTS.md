@@ -61,6 +61,29 @@ WordPress.org truncates a readme Changelog section over 5,000 words, so `readme.
 - `bun run dev/changelog.ts` moves new versions into `CHANGELOG.md` and cuts `readme.txt` back under the budget; `--check` exits 1 when either file would change. The readme workflow runs it on `main` after a merge that changes `readme.txt`, before it regenerates `readme.md` and `src/data/readme.php`, so a release PR doesn't need to.
 - `CHANGELOG.md` is not shipped in the zip; the readme links to it on GitHub.
 
+### Live Preview (WordPress.org)
+
+`assets/blueprints/blueprint.json` is the [WordPress Playground blueprint](https://developer.wordpress.org/plugins/wordpress-org/previews-and-blueprints/) behind the Live Preview button on the plugin page. It installs FakerPress from the directory, logs in and opens the Posts generator. Like the rest of `assets/`, it is not shipped in the zip.
+
+- **Keep the `installPlugin` step.** WordPress.org only looks for the plugin in `steps`: with the top-level `plugins` shorthand it adds a second install.
+- **WordPress.org always previews on the latest WordPress**, whatever `preferredVersions.wp` says, and caps the file at 100 KB.
+- **Test a change** by opening the pushed file in Playground: `https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/bordoni/fakerpress/<branch>/assets/blueprints/blueprint.json`. Generate posts, open one, then erase.
+
+No workflow publishes `assets/`: the release workflows only write `tags/` and `trunk/readme.txt`. A committer publishes the blueprint by hand, from a checkout of `main`:
+
+```bash
+# First time: creates assets/blueprints/ in SVN.
+svn import assets/blueprints https://plugins.svn.wordpress.org/fakerpress/assets/blueprints \
+  -m "Add the Live Preview blueprint" --username <wordpress.org username>
+
+# Later changes.
+svn checkout https://plugins.svn.wordpress.org/fakerpress/assets/blueprints /tmp/fakerpress-blueprints
+cp assets/blueprints/blueprint.json /tmp/fakerpress-blueprints/
+svn commit /tmp/fakerpress-blueprints -m "Update the Live Preview blueprint" --username <wordpress.org username>
+```
+
+Once WordPress.org has imported the commit, committers see a **Test Preview** button on the [plugin page](https://wordpress.org/plugins/fakerpress/). To show **Live Preview** to everyone, go to the page's [Advanced view](https://wordpress.org/plugins/fakerpress/advanced/), find **Toggle Live Preview** and press **Please toggle the Live Preview link for FakerPress**. The same button turns it off.
+
 ## Development Workflow
 
 **After any JS or CSS change, recompile before considering the work done.** WordPress only enqueues the compiled output in `build/` and `src/resources/css/` — the source files under `src/resources/` are never loaded directly, so an un-recompiled edit will not appear in the browser or in tests.
