@@ -9,11 +9,12 @@
 
 namespace FakerPress\REST\Endpoints;
 
-use FakerPress\Exceptions\Run_Query_Failed;
+use FakerPress\Exceptions\Run_Undo_Stopped;
 use FakerPress\Kept_Reason;
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\Run_Item_Type;
 use FakerPress\Run_Undo as Undo;
+use FakerPress\Run_Undo_Batch;
 use FakerPress\UUID;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -45,7 +46,7 @@ class Run_Undo extends Abstract_Endpoint {
 	 *
 	 * @param Undo $undo Undoes the runs.
 	 */
-	public function __construct( protected Undo $undo ) {}
+	public function __construct( protected readonly Undo $undo ) {}
 
 	/**
 	 * Undoing deletes for good, so like erasing it asks for `manage_options`, whatever generating needs.
@@ -93,18 +94,50 @@ class Run_Undo extends Abstract_Endpoint {
 		}
 
 		$run_id = strtolower( (string) $request->get_param( 'run_id' ) );
-		$kept   = [];
 
 		try {
 			$batch = $this->undo->undo_batch(
 				$run_id,
 				(int) $request->get_param( 'batch_size' ),
 				Run_Item_Type::tryFrom( (string) $request->get_param( 'next_type' ) ),
-				(int) ( $request->get_param( 'next_before' ) ?? PHP_INT_MAX )
+				(int) ( $request->get_param( 'next_before' ) ?? PHP_INT_MAX ),
+				$this->get_ids_in_settings()
 			);
-		} catch ( Run_Query_Failed $exception ) {
-			return $this->error_response( $exception->getMessage(), 'fakerpress_run_query_failed', 500 );
+		} catch ( Run_Undo_Stopped $exception ) {
+			return $this->error_response(
+				$exception->getMessage(),
+				'fakerpress_undo_stopped',
+				500,
+				[
+					'status' => 500,
+					'run_id' => $run_id,
+				] + $this->describe_batch( $exception->batch )
+			);
 		}
+
+		return $this->success_response(
+			[
+				'run_id' => $run_id,
+				'done'   => $batch->next_type === null,
+				'next'   => $batch->next_type === null ? null : [
+					'type'   => $batch->next_type->value,
+					'before' => $batch->next_before,
+				],
+			] + $this->describe_batch( $batch )
+		);
+	}
+
+	/**
+	 * Describes what a batch deleted and kept.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param Run_Undo_Batch $batch The batch.
+	 *
+	 * @return array{deleted: object, kept: array[]}
+	 */
+	protected function describe_batch( Run_Undo_Batch $batch ): array {
+		$kept = [];
 
 		foreach ( $batch->kept as $type => $reasons ) {
 			foreach ( $reasons as $reason => $ids ) {
@@ -117,17 +150,31 @@ class Run_Undo extends Abstract_Endpoint {
 			}
 		}
 
-		return $this->success_response(
-			[
-				'run_id'  => $run_id,
-				'done'    => $batch->next_type === null,
-				'next'    => $batch->next_type === null ? null : [
-					'type'   => $batch->next_type->value,
-					'before' => $batch->next_before,
-				],
-				'deleted' => (object) $batch->deleted,
-				'kept'    => $kept,
-			]
+		return [
+			'deleted' => (object) $batch->deleted,
+			'kept'    => $kept,
+		];
+	}
+
+	/**
+	 * Gets the IDs of the posts and images the site's settings name. WordPress resets a setting when they are deleted.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @return int[]
+	 */
+	protected function get_ids_in_settings(): array {
+		return array_filter(
+			array_map(
+				'intval',
+				[
+					get_option( 'page_on_front' ),
+					get_option( 'page_for_posts' ),
+					get_option( 'wp_page_for_privacy_policy' ),
+					get_option( 'site_icon' ),
+					get_theme_mod( 'custom_logo' ),
+				]
+			)
 		);
 	}
 

@@ -34,7 +34,7 @@ enum Kept_Reason: string {
 		return match ( $this ) {
 			self::HAS_COMMENTS  => __( 'comments from outside this run', 'fakerpress' ),
 			self::HAS_CHILDREN  => __( 'something that stays on the site is nested inside', 'fakerpress' ),
-			self::IN_USE        => __( 'used by content that stays on the site', 'fakerpress' ),
+			self::IN_USE        => __( 'used by something that stays on the site', 'fakerpress' ),
 			self::OWNS_CONTENT  => __( 'content that stays on the site has this owner', 'fakerpress' ),
 			self::CURRENT_USER  => __( 'the account you are signed in with', 'fakerpress' ),
 			self::NOT_CONFIRMED => __( 'changed since, so FakerPress cannot confirm it was generated', 'fakerpress' ),

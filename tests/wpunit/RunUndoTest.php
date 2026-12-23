@@ -228,6 +228,39 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A child older than its parent has its turn first, so a parent is never deleted from above something that stays.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_a_parent_newer_than_a_child_that_stays(): void {
+		$child  = $this->stamp( 'term', static::factory()->category->create() );
+		$parent = $this->stamp( 'term', static::factory()->category->create() );
+		wp_update_term( $child, 'category', [ 'parent' => $parent ] );
+		static::factory()->post->create( [ 'post_category' => [ $child ] ] );
+
+		$page   = $this->stamp( 'post', static::factory()->post->create( [ 'post_type' => 'page' ] ) );
+		$above  = $this->stamp( 'post', static::factory()->post->create( [ 'post_type' => 'page' ] ) );
+		wp_update_post(
+			[
+				'ID'          => $page,
+				'post_parent' => $above,
+			]
+		);
+		static::factory()->comment->create( [ 'comment_post_ID' => $page ] );
+
+		// One item per batch, so the parent and the child are not in the same one.
+		$undo  = make( Run_Undo::class );
+		$batch = $undo->undo_batch( $this->run_id, 1 );
+		while ( $batch->next_type ) {
+			$this->assertSame( [], $batch->deleted );
+			$batch = $undo->undo_batch( $this->run_id, 1, $batch->next_type, $batch->next_before );
+		}
+
+		$this->assertSame( $parent, get_term( $child )->parent );
+		$this->assertSame( $above, get_post( $page )->post_parent );
+	}
+
+	/**
 	 * A parent made after its child, which moving terms by hand does, still goes in one pass.
 	 *
 	 * @test
@@ -253,9 +286,12 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		$edited   = $this->make_image( 'edited.gif' );
 		$unused   = $this->make_image( 'unused.gif' );
 		$file     = get_attached_file( $unused );
+
+		$inline_url = wp_get_attachment_url( $inline );
 		// What WordPress records for an image it scaled down.
 		update_attached_file( $inline, str_replace( 'inline.gif', 'inline-scaled.gif', get_attached_file( $inline ) ) );
-		$post     = static::factory()->post->create( [ 'post_content' => '<img src="https://example.org/inline-300x200.gif" />' ] );
+		$cdn_url  = 'https://cdn.example.org' . wp_parse_url( str_replace( 'inline.gif', 'inline-300x200.webp', $inline_url ), PHP_URL_PATH );
+		$post     = static::factory()->post->create( [ 'post_content' => '<img src="' . $cdn_url . '" />' ] );
 
 		add_post_meta( $post, '_thumbnail_id', $featured );
 		wp_update_post(
@@ -275,6 +311,72 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * An image is found wherever the site keeps one: by its ID where that is an image, and by its file name anywhere.
+	 *
+	 * @test
+	 */
+	public function it_should_find_images_in_meta_galleries_and_options(): void {
+		$post  = static::factory()->post->create();
+		$used  = [];
+		$image = function ( string $name ) use ( &$used ): int {
+			$used[] = $this->make_image( "{$name}.gif" );
+
+			return end( $used );
+		};
+
+		// Images far above any other number, so only real references match.
+		static::factory()->post->create( [ 'import_id' => 70000 ] );
+
+		update_post_meta( $post, 'hero_image', $image( 'custom-field' ) );
+		update_post_meta( $post, '_product_image_gallery', '1,' . $image( 'product' ) . ',2' );
+		update_post_meta( $post, 'gallery', [ [ 'id' => (string) $image( 'serialized' ) ] ] );
+		update_post_meta( $post, '_builder', wp_slash( wp_json_encode( [ 'url' => str_replace( 'builder.gif', 'builder-300x200.gif', wp_get_attachment_url( $image( 'builder' ) ) ) ] ) ) );
+		update_term_meta( static::factory()->category->create(), 'thumbnail_id', $image( 'term' ) );
+		update_user_meta( get_current_user_id(), 'avatar', $image( 'user' ) );
+		update_option( 'widget_media_gallery', [ 2 => [ 'ids' => [ $image( 'widget' ) ] ] ] );
+		update_option( 'widget_text', [ 2 => [ 'text' => wp_get_attachment_url( $image( 'text-widget' ) ) ] ] );
+		static::factory()->post->create( [ 'post_content' => '[gallery ids="1,' . $image( 'shortcode' ) . '"]' ] );
+		static::factory()->post->create( [ 'post_content' => '<!-- wp:gallery {"ids":[' . $image( 'block' ) . ',2]} /-->' ] );
+
+		$unused = $this->make_image( 'unused.gif' );
+		// Numbers that are not images, though they are the same.
+		update_post_meta( $post, '_price', $unused );
+		update_post_meta( $post, 'hero_image_caption', "{$unused} things" );
+		static::factory()->post->create( [ 'post_content' => "It costs {$unused}, [gallery ids=\"1{$unused}\"]" ] );
+
+		[ $deleted, $kept ] = $this->undo();
+
+		$this->assertEqualsCanonicalizing( $used, $kept['attachments'][ Kept_Reason::IN_USE->value ] );
+		$this->assertSame( [ 'attachments' => 1 ], $deleted );
+		$this->assertNull( get_post( $unused ) );
+	}
+
+	/**
+	 * What a navigation menu links to stays, because WordPress deletes the menu item with it.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_what_a_menu_links_to(): void {
+		$menu = wp_create_nav_menu( 'Main' );
+		$page = $this->stamp( 'post', static::factory()->post->create( [ 'post_type' => 'page' ] ) );
+		$term = $this->stamp( 'term', static::factory()->category->create() );
+		$item = static fn( string $type, string $object, int $id ): int => wp_update_nav_menu_item(
+			$menu,
+			0,
+			[
+				'menu-item-type'      => $type,
+				'menu-item-object'    => $object,
+				'menu-item-object-id' => $id,
+				'menu-item-status'    => 'publish',
+			]
+		);
+		$items = [ $item( 'post_type', 'page', $page ), $item( 'taxonomy', 'category', $term ) ];
+
+		$this->assertSame( [], $this->undo()[0] );
+		$this->assertSame( $items, wp_list_pluck( wp_get_nav_menu_items( $menu ), 'ID' ) );
+	}
+
+	/**
 	 * What the run made for an item that stays is kept with it, by ID or by address, and other images are not.
 	 *
 	 * @test
@@ -289,7 +391,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 		$photo  = $this->make_image( 'photo.gif' );
 		$unused = $this->make_image( 'unused.gif' );
 		$avatar = $this->make_image( 'avatar.gif' );
-		$cover = $this->make_image( 'cover.gif' );
+		$cover = $this->make_image( 'linked-cover.gif' );
 
 		add_post_meta( $stays, 'photo', wp_get_attachment_url( $photo ) );
 		add_post_meta( $goes, 'photo', $unused );
@@ -334,12 +436,19 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_keep_users_who_own_content_and_the_current_user(): void {
 		$users = [];
-		foreach ( [ 'poster', 'commenter', 'current', 'idle' ] as $name ) {
+		foreach ( [ 'poster', 'commenter', 'linker', 'current', 'idle' ] as $name ) {
 			$users[ $name ] = $this->stamp( 'user', static::factory()->user->create( [ 'role' => 'administrator', 'user_email' => "{$name}@example.com" ] ) );
 		}
 
 		$post = static::factory()->post->create( [ 'post_author' => $users['poster'] ] );
 		static::factory()->comment->create( [ 'user_id' => $users['commenter'] ] );
+		$GLOBALS['wpdb']->insert(
+			$GLOBALS['wpdb']->links,
+			[
+				'link_url'   => 'https://example.org',
+				'link_owner' => $users['linker'],
+			]
+		);
 		wp_set_current_user( $users['current'] );
 
 		$this->assertEquals(
@@ -348,13 +457,14 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				[
 					'users' => [
 						Kept_Reason::CURRENT_USER->value => [ $users['current'] ],
-						Kept_Reason::OWNS_CONTENT->value => [ $users['commenter'], $users['poster'] ],
+						Kept_Reason::OWNS_CONTENT->value => [ $users['linker'], $users['commenter'], $users['poster'] ],
 					],
 				],
 			],
 			$this->undo()
 		);
 		$this->assertSame( $users['poster'], (int) get_post( $post )->post_author );
+		$this->assertInstanceOf( \WP_User::class, get_userdata( $users['current'] ) );
 	}
 
 	/**
@@ -439,7 +549,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_take_deleted_posts_out_of_every_term(): void {
-		register_taxonomy( 'fp_user_group', 'user' );
+		register_taxonomy( 'fp_user_group', [ 'user', 'post' ] );
 
 		$page  = $this->stamp( 'post', static::factory()->post->create( [ 'post_type' => 'page' ] ) );
 		$tag   = static::factory()->tag->create();

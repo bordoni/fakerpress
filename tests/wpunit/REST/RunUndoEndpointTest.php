@@ -16,6 +16,8 @@ use FakerPress\Tests\Traits\REST_Test_Case;
 use FakerPress\Tests\Traits\Undoes_Runs;
 use FakerPress\UUID;
 
+use function FakerPress\make;
+
 /**
  * Class RunUndoEndpointTest
  *
@@ -151,29 +153,84 @@ class RunUndoEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * A batch that stopped halfway returns the run ID, so what it saved can be undone.
+	 * The generators, each with a filter that runs before it saves an item.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: array}>
+	 */
+	public static function generators(): array {
+		return [
+			'posts'       => [ 'posts', 'fakerpress.module.posts.before_save', [] ],
+			'users'       => [ 'users', 'fakerpress.module.users.before_save', [] ],
+			'terms'       => [ 'terms', 'fakerpress.module.terms.before_save', [ 'taxonomies' => 'post_tag' ] ],
+			'comments'    => [ 'comments', 'fakerpress.module.comments.before_save', [] ],
+			'attachments' => [ 'attachments', 'fakerpress.module.attachment.download_url_timeout', [] ],
+		];
+	}
+
+	/**
+	 * A batch that stopped halfway returns the run ID, so whoever sent it can see what it saved, and it can be undone.
 	 *
 	 * @test
+	 * @dataProvider generators
+	 *
+	 * @param string $module The generator.
+	 * @param string $hook   A hook that runs once per item.
+	 * @param array  $params Request parameters.
 	 */
-	public function it_should_return_the_run_id_when_a_batch_stops_halfway(): void {
-		$this->set_admin_user();
+	public function it_should_return_the_run_id_when_a_batch_stops_halfway( string $module, string $hook, array $params ): void {
+		add_filter( 'fakerpress.rest.access_capability', static fn() => 'read' );
+		add_filter( 'user_has_cap', static fn( array $caps ): array => array_diff_key( $caps + array_fill_keys( [ 'create_users', 'upload_files', 'publish_posts', 'moderate_comments', 'manage_categories', 'edit_posts', 'edit_others_posts' ], true ), [ 'manage_options' => true ] ) );
+		$this->set_user_with_role( 'editor' );
+		static::factory()->post->create();
 
-		$saved = 0;
-		$stop  = static function () use ( &$saved ) {
-			if ( ++$saved === 3 ) {
-				throw new \RuntimeException( 'Stopped by the test.' );
+		$calls = 0;
+		add_filter(
+			$hook,
+			static function ( $value ) use ( &$calls ) {
+				if ( ++$calls === 3 ) {
+					throw new \RuntimeException( 'Stopped by the test.' );
+				}
+
+				return $value;
 			}
-		};
-		add_action( 'fakerpress.module.posts.before_save', $stop );
+		);
 
-		$response = $this->dispatch_rest_request( 'POST', '/fakerpress/v1/posts/generate', [ 'quantity' => 5 ] );
+		$response = $this->dispatch_rest_request( 'POST', "/fakerpress/v1/{$module}/generate", [ 'quantity' => 5 ] + $params );
+		remove_all_filters( $hook );
 
 		$this->assert_error_response( $response, 'fakerpress_generation_failed', 500 );
 
 		$run_id = $response->get_data()['data']['run_id'];
 
+		$this->assertSame( 2, make( Run_Index::class )->get( $run_id )->items );
 		$this->assertSame( 2, $this->get_run_items( $run_id )->get_data()['data']['total'] );
-		$this->assertSame( [ 'posts' => 2 ], $this->undo_run( $run_id )['deleted'] );
+
+		remove_all_filters( 'user_has_cap' );
+		$this->set_admin_user();
+		$this->assertSame( [ $module => 2 ], $this->undo_run( $run_id )['deleted'] );
+	}
+
+	/**
+	 * An error with nothing saved names no run, and leaves no entry in the index.
+	 *
+	 * @test
+	 */
+	public function it_should_not_record_a_run_that_saved_nothing(): void {
+		$this->set_admin_user();
+		delete_option( Run_Index::OPTION );
+		add_action(
+			'fakerpress.module.posts.before_save',
+			static function (): void {
+				throw new \RuntimeException( 'Stopped by the test.' );
+			}
+		);
+
+		$response = $this->dispatch_rest_request( 'POST', '/fakerpress/v1/posts/generate', [ 'quantity' => 1 ] );
+
+		$this->assertArrayNotHasKey( 'run_id', $response->get_data()['data'] );
+		$this->assertSame( [], make( Run_Index::class )->get_recent() );
 	}
 
 	/**
@@ -183,8 +240,8 @@ class RunUndoEndpointTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_delete_nothing_when_it_cannot_tell_what_is_in_use(): void {
 		$this->set_admin_user();
-		$run   = $this->generate_run( 'posts', [ 'quantity' => 1 ] );
-		$break = static fn( string $sql ): string => str_contains( $sql, 'child.post_parent' ) ? 'SELECT broken' : $sql;
+		$run   = $this->generate_run( 'posts', [ 'quantity' => 2 ] );
+		$break = static fn( string $sql ): string => str_contains( $sql, "child.post_parent = {$run['ids'][0]} " ) ? 'SELECT broken' : $sql;
 
 		add_filter( 'query', $break );
 		$GLOBALS['wpdb']->suppress_errors( true );
@@ -199,8 +256,65 @@ class RunUndoEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$GLOBALS['wpdb']->suppress_errors( false );
 		remove_filter( 'query', $break );
 
-		$this->assert_error_response( $response, 'fakerpress_run_query_failed', 500 );
+		$this->assert_error_response( $response, 'fakerpress_undo_stopped', 500 );
 		$this->assertInstanceOf( \WP_Post::class, get_post( $run['ids'][0] ) );
+
+		// The newer post was gone by then, and the answer says so.
+		$this->assertNull( get_post( $run['ids'][1] ) );
+		$this->assertSame( [ 'posts' => 1 ], (array) $response->get_data()['data']['deleted'] );
+	}
+
+	/**
+	 * An error in a plugin's delete hook is answered like any other.
+	 *
+	 * @test
+	 */
+	public function it_should_answer_when_a_delete_hook_throws(): void {
+		$this->set_admin_user();
+		$run = $this->generate_run( 'posts', [ 'quantity' => 1 ] );
+		add_action(
+			'before_delete_post',
+			static function (): void {
+				throw new \Error( 'Broken plugin.' );
+			}
+		);
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->undo_route,
+			[
+				'run_id' => $run['run_id'],
+				'force'  => true,
+			]
+		);
+
+		$this->assert_error_response( $response, 'fakerpress_undo_stopped', 500 );
+		$this->assertStringContainsString( 'Broken plugin.', $response->get_data()['message'] );
+	}
+
+	/**
+	 * The pages and images the site's settings name stay, and so do the settings.
+	 *
+	 * @test
+	 */
+	public function it_should_keep_what_the_settings_name(): void {
+		$this->set_admin_user();
+		$pages = $this->generate_run(
+			'posts',
+			[
+				'quantity'   => 3,
+				'post_types' => 'page',
+			]
+		);
+		$image = $this->generate_run( 'attachments', [ 'quantity' => 1 ] );
+		update_option( 'page_on_front', $pages['ids'][0] );
+		update_option( 'page_for_posts', $pages['ids'][1] );
+		update_option( 'site_icon', $image['ids'][0] );
+
+		$this->assertSame( [ 'posts' => 1 ], $this->undo_run( $pages['run_id'] )['deleted'] );
+		$this->assertSame( [], $this->undo_run( $image['run_id'] )['deleted'] );
+		$this->assertSame( $pages['ids'][0], (int) get_option( 'page_on_front' ) );
+		$this->assertSame( $image['ids'][0], (int) get_option( 'site_icon' ) );
 	}
 
 	/**

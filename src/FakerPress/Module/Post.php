@@ -236,9 +236,9 @@ class Post extends Abstract_Module {
 		$deleted = wp_delete_post( $item->ID, true );
 
 		// The generator can file a post under a taxonomy its post type does not have, and WordPress leaves those terms
-		// on the deleted post. Taxonomies of links or users number their objects separately, so they are left alone.
+		// on the deleted post. A taxonomy links or users can have too numbers their objects the same way, so it is left alone.
 		if ( $deleted && ! \WP_Post::get_instance( $item->ID ) ) {
-			$taxonomies = array_filter( get_taxonomies( [], 'objects' ), static fn( $taxonomy ) => (bool) array_filter( $taxonomy->object_type, 'post_type_exists' ) );
+			$taxonomies = array_filter( get_taxonomies( [], 'objects' ), static fn( $taxonomy ) => $taxonomy->object_type && ! array_diff( $taxonomy->object_type, get_post_types() ) );
 			wp_delete_object_term_relationships( $item->ID, array_keys( $taxonomies ) );
 		}
 

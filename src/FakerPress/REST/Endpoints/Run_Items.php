@@ -58,7 +58,7 @@ class Run_Items extends Abstract_Endpoint {
 	 * @param Run_Index  $runs   The index the runs are kept in.
 	 * @param Run_Filter $filter Links to the filtered lists.
 	 */
-	public function __construct( protected Items $items, protected Run_Index $runs, protected Run_Filter $filter ) {}
+	public function __construct( protected readonly Items $items, protected readonly Run_Index $runs, protected readonly Run_Filter $filter ) {}
 
 	/**
 	 * Get the routes configuration for this endpoint.

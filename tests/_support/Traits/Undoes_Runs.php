@@ -51,7 +51,7 @@ trait Undoes_Runs {
 				]
 			);
 			++$batches;
-		} while ( ! empty( $data['is_capped'] ) );
+		} while ( ! empty( $data['is_capped'] ) && $data['offset'] < $data['total'] );
 
 		$this->assert_success_response( $this->dispatch_rest_request( 'POST', '/fakerpress/v1/runs/finish', [ 'run_id' => $data['run_id'] ] ) );
 
@@ -109,7 +109,11 @@ trait Undoes_Runs {
 			}
 		} while ( ! $data['done'] );
 
-		return compact( 'deleted', 'kept', 'requests' );
+		return [
+			'deleted'  => $deleted,
+			'kept'     => $kept,
+			'requests' => $requests,
+		];
 	}
 
 	/**

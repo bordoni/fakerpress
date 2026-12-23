@@ -27,7 +27,7 @@ class Run_Items {
 	 *
 	 * @param Factory $modules Module registry.
 	 */
-	public function __construct( protected Factory $modules ) {}
+	public function __construct( protected readonly Factory $modules ) {}
 
 	/**
 	 * Finds items of a run, newest first.
@@ -145,6 +145,69 @@ class Run_Items {
 		);
 
 		return array_column( $rows, 'value' );
+	}
+
+	/**
+	 * Finds the items of a run directly under another one.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param Run_Item_Type $type   The type of the items.
+	 * @param string        $run_id The run ID.
+	 * @param int           $parent_id The item they are under.
+	 *
+	 * @throws Run_Query_Failed When the database could not answer.
+	 *
+	 * @return array<int, string> Items as `find()` returns them.
+	 */
+	public function find_children( Run_Item_Type $type, string $run_id, int $parent_id ): array {
+		$parent = match ( $type ) {
+			Run_Item_Type::COMMENTS => 'item.comment_parent',
+			Run_Item_Type::POSTS, Run_Item_Type::ATTACHMENTS => 'item.post_parent',
+			Run_Item_Type::TERMS    => 'item.parent',
+			Run_Item_Type::USERS    => null,
+		};
+		$module = $this->modules->get( $type->value );
+
+		if ( ! $parent || ! $module ) {
+			return [];
+		}
+
+		[ $meta, $id, $join, $subtype ] = $this->get_source( $type );
+
+		$rows = $this->read(
+			"SELECT DISTINCT run.{$id} AS id, {$subtype} AS subtype FROM {$meta} run
+				INNER JOIN {$meta} flag ON flag.{$id} = run.{$id} AND flag.meta_key = %s AND flag.meta_value = '1'
+				{$join}
+				WHERE run.meta_key = %s AND run.meta_value = %s AND {$parent} = %d
+				ORDER BY id DESC",
+			[ $module::get_flag(), Abstract_Module::RUN_ID_META_KEY, strtolower( $run_id ), $parent_id ]
+		);
+
+		return array_map( 'strval', array_column( $rows, 'subtype', 'id' ) );
+	}
+
+	/**
+	 * Whether a post has child pages or uploads that are not images of the run. Revisions are part of the post.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $run_id  The run ID.
+	 *
+	 * @throws Run_Query_Failed When the database could not answer.
+	 *
+	 * @return bool
+	 */
+	public function has_other_posts_under( int $post_id, string $run_id ): bool {
+		global $wpdb;
+
+		return (bool) $this->read(
+			"SELECT child.ID FROM {$wpdb->posts} child
+				LEFT JOIN {$wpdb->postmeta} run ON run.post_id = child.ID AND run.meta_key = %s AND run.meta_value = %s
+				WHERE child.post_parent = %d AND child.post_type <> 'revision' AND ( run.meta_id IS NULL OR child.post_type <> 'attachment' ) LIMIT 1",
+			[ Abstract_Module::RUN_ID_META_KEY, strtolower( $run_id ), $post_id ]
+		);
 	}
 
 	/**

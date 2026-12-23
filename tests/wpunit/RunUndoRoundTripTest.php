@@ -84,7 +84,7 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( 2, $first['posts']['batches'], 'The posts run should take more than one batch.' );
 		$this->assertSame( 2, $first['comments']['batches'], 'The comments run should take more than one batch.' );
-		$this->assertRunMadeAttachmentsOnTheSide( $first['posts'] );
+		$this->assert_run_made_attachments_on_the_side( $first['posts'] );
 
 		$second = $this->generate_everything( $first['users']['ids'][0], $first['terms']['ids'][0] );
 
@@ -125,7 +125,7 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 
 		$after = $this->get_rows();
 
-		$this->assertSameRows( $this->without( $before, $first_items ), $this->without( $after, $first_items ) );
+		$this->assert_same_rows( $this->without( $before, $first_items ), $this->without( $after, $first_items ) );
 		$this->assertSame( $second_items, $this->get_stamped_ids( $second ) );
 
 		foreach ( $real as $table => $rows ) {
@@ -137,7 +137,7 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 		foreach ( $first_items as $object => $ids ) {
 			$gone[ $object ] = array_diff( $ids, $expected[ $object ] );
 		}
-		$this->assertSameRows( $this->without( $after, $gone ), $after );
+		$this->assert_same_rows( $this->without( $after, $gone ), $after );
 
 		$files = $this->get_uploads();
 		$this->assertSame( [], array_diff( $real_files, $files ) );
@@ -146,12 +146,12 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertTrue( get_post_type( $id ) !== 'attachment' || file_exists( get_attached_file( $id ) ), "The file of attachment {$id} is gone." );
 		}
 
-		$this->assertCountsMatch();
+		$this->assert_counts_match();
 
 		foreach ( $first as $run ) {
 			$this->assertSame( [], $this->undo_run( $run['run_id'] )['deleted'] );
 		}
-		$this->assertSameRows( $after, $this->get_rows() );
+		$this->assert_same_rows( $after, $this->get_rows() );
 	}
 
 	/**
@@ -170,9 +170,9 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 			$this->assertSame( [], $this->undo_run( $first[ $module ]['run_id'] )['kept'], $module );
 		}
 
-		$this->assertSameRows( $real, $this->get_rows() );
+		$this->assert_same_rows( $real, $this->get_rows() );
 		$this->assertSame( $files, $this->get_uploads() );
-		$this->assertCountsMatch();
+		$this->assert_counts_match();
 	}
 
 	/**
@@ -404,7 +404,7 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Reads every row of the item tables, without the two cached counts, which assertCountsMatch() checks.
+	 * Reads every row of the item tables, without the two cached counts, which assert_counts_match() checks.
 	 *
 	 * @since 0.12.2
 	 *
@@ -473,7 +473,7 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 	 * @param array $expected Rows from get_rows().
 	 * @param array $actual   Rows from get_rows().
 	 */
-	private function assertSameRows( array $expected, array $actual ): void {
+	private function assert_same_rows( array $expected, array $actual ): void {
 		foreach ( $expected as $table => $rows ) {
 			$missing = array_udiff_assoc( $rows, $actual[ $table ], static fn( array $a, array $b ): int => $a <=> $b );
 			$added   = array_udiff_assoc( $actual[ $table ], $rows, static fn( array $a, array $b ): int => $a <=> $b );
@@ -518,7 +518,7 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @param array $run The posts run.
 	 */
-	private function assertRunMadeAttachmentsOnTheSide( array $run ): void {
+	private function assert_run_made_attachments_on_the_side( array $run ): void {
 		$items  = array_column( $this->get_run_items( $run['run_id'] )->get_data()['data']['items'], 'count', 'subtype' );
 		$inline = 0;
 
@@ -542,7 +542,7 @@ class RunUndoRoundTripTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @since 0.12.2
 	 */
-	private function assertCountsMatch(): void {
+	private function assert_counts_match(): void {
 		global $wpdb;
 
 		$this->assertSame(

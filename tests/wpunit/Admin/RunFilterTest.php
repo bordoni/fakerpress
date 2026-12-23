@@ -149,6 +149,31 @@ class RunFilterTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * What a run made is listed whatever its status, except private posts of others the user may not read.
+	 *
+	 * @test
+	 */
+	public function it_should_list_every_status_the_user_may_see(): void {
+		$trashed = $this->stamp( 'post', static::factory()->post->create( [ 'post_status' => 'trash' ] ) );
+		$private = $this->stamp( 'post', static::factory()->post->create( [ 'post_status' => 'private' ] ) );
+		$spam    = $this->stamp( 'comment', static::factory()->comment->create( [ 'comment_approved' => 'spam' ] ) );
+		$ids     = static function (): array {
+			wp_edit_posts_query( [ 'post_type' => 'post' ] );
+			return wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' );
+		};
+
+		$this->open( 'edit.php', 'edit-post' );
+		$this->assertEqualsCanonicalizing( [ $trashed, $private ], $ids() );
+
+		$comments = _get_list_table( 'WP_Comments_List_Table', [ 'screen' => 'edit-comments' ] );
+		$comments->prepare_items();
+		$this->assertSame( [ (string) $spam ], wp_list_pluck( $comments->items, 'comment_ID' ) );
+
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'author' ] ) );
+		$this->assertSame( [ $trashed ], $ids() );
+	}
+
+	/**
 	 * The media list shows only the run.
 	 *
 	 * @test
@@ -267,8 +292,26 @@ class RunFilterTest extends \Codeception\TestCase\WPTestCase {
 
 		$filter = $this->open( 'edit.php', 'edit-post' );
 
-		$this->assertSame( 10, has_action( 'pre_get_posts', [ $filter, 'filter_posts' ] ) );
-		$this->assertSame( 0, has_action( 'admin_enqueue_scripts', [ $filter, 'stop_filtering_terms' ] ) );
+		foreach (
+			[
+				[ 'pre_get_posts', 'filter_posts', 10 ],
+				[ 'users_list_table_query_args', 'filter_query_args', 10 ],
+				[ 'comments_list_table_query_args', 'filter_comments', 10 ],
+				[ 'load-edit-tags.php', 'start_filtering_terms', 10 ],
+				[ 'admin_enqueue_scripts', 'stop_filtering_terms', 0 ],
+				[ 'restrict_manage_posts', 'render_field', 10 ],
+				[ 'restrict_manage_users', 'render_field_once', 10 ],
+				[ 'restrict_manage_comments', 'render_field', 10 ],
+				[ 'admin_notices', 'render_notice', 10 ],
+			] as [ $hook, $method, $priority ]
+		) {
+			$this->assertSame( $priority, has_filter( $hook, [ $filter, $method ] ), $hook );
+		}
+
+		$filter->start_filtering_terms();
+		$this->assertSame( 10, has_filter( 'get_terms_args', [ $filter, 'filter_terms' ] ) );
+		$filter->stop_filtering_terms();
+		$this->assertFalse( has_filter( 'get_terms_args', [ $filter, 'filter_terms' ] ) );
 	}
 
 	/**

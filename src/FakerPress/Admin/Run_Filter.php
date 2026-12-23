@@ -43,7 +43,7 @@ class Run_Filter {
 
 		add_action( 'pre_get_posts', [ $this, 'filter_posts' ] );
 		add_filter( 'users_list_table_query_args', [ $this, 'filter_query_args' ] );
-		add_filter( 'comments_list_table_query_args', [ $this, 'filter_query_args' ] );
+		add_filter( 'comments_list_table_query_args', [ $this, 'filter_comments' ] );
 
 		// The terms list has no filter of its own. It runs its queries between these two actions.
 		add_action( 'load-edit-tags.php', [ $this, 'start_filtering_terms' ] );
@@ -126,6 +126,29 @@ class Run_Filter {
 		}
 
 		$query->set( 'meta_query', $this->filter_query_args( [ 'meta_query' => $query->get( 'meta_query' ) ] )['meta_query'] ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Finds the items of one run by their run ID, one page at a time.
+
+		// A run can make posts of any status, trash included. `perm` keeps other people's private posts out.
+		if ( ! $query->get( 'post_status' ) ) {
+			$query->set( 'post_status', array_values( get_post_stati() ) );
+			$query->set( 'perm', 'readable' );
+		}
+	}
+
+	/**
+	 * Filters the comments list. With no status asked for it also shows spam and trash, which a run can make.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param array $args Comment query arguments.
+	 *
+	 * @return array
+	 */
+	public function filter_comments( array $args ): array {
+		if ( empty( $args['status'] ) ) {
+			$args['status'] = 'any';
+		}
+
+		return $this->filter_query_args( $args );
 	}
 
 	/**

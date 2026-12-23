@@ -8,7 +8,7 @@
 namespace FakerPress;
 
 use FakerPress\Exceptions\Run_Query_Failed;
-use FakerPress\Module\Abstract_Module;
+use FakerPress\Exceptions\Run_Undo_Stopped;
 use FakerPress\Module\Comment;
 use FakerPress\Module\Factory;
 use FakerPress\Module\Post;
@@ -25,63 +25,127 @@ defined( 'ABSPATH' ) || exit;
 class Run_Undo {
 
 	/**
+	 * How many items of the current batch were deleted, by type.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var array<string, int>
+	 */
+	protected array $deleted = [];
+
+	/**
+	 * IDs of the items the current batch kept, by type and `Kept_Reason` value.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var array<string, array<string, int[]>>
+	 */
+	protected array $kept = [];
+
+	/**
+	 * The items that had their turn in the current batch, by type and ID.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var array<string, array<int, true>>
+	 */
+	protected array $handled = [];
+
+	/**
 	 * Builds the undoer.
 	 *
 	 * @since 0.12.2
 	 *
-	 * @param Run_Items $items   Finds the items of a run.
-	 * @param Factory   $modules Module registry.
-	 * @param Run_Index $runs    The index the runs are kept in.
+	 * @param Run_Items   $items   Finds the items of a run.
+	 * @param Factory     $modules Module registry.
+	 * @param Run_Index   $runs    The index the runs are kept in.
+	 * @param Image_Usage $images  Finds the images something uses.
 	 */
-	public function __construct( protected Run_Items $items, protected Factory $modules, protected Run_Index $runs ) {}
+	public function __construct(
+		protected readonly Run_Items $items,
+		protected readonly Factory $modules,
+		protected readonly Run_Index $runs,
+		protected readonly Image_Usage $images
+	) {}
 
 	/**
 	 * Undoes one batch of a run.
 	 *
 	 * @since 0.12.2
 	 *
-	 * @param string         $run_id The run ID.
-	 * @param int            $limit  How many items to go through.
-	 * @param ?Run_Item_Type $type   Type to resume at. Null starts from the beginning.
-	 * @param int            $before Resume below this ID.
+	 * @param string         $run_id   The run ID.
+	 * @param int            $limit    How many items to go through.
+	 * @param ?Run_Item_Type $type     Type to resume at. Null starts from the beginning.
+	 * @param int            $before   Resume below this ID.
+	 * @param int[]          $settings IDs of the posts and images the site's settings name, such as the homepage.
 	 *
-	 * @throws Run_Query_Failed When the database could not say what the run made or what uses it.
+	 * @throws Run_Undo_Stopped When an error stopped the batch, with what it did before that.
 	 *
 	 * @return Run_Undo_Batch
 	 */
-	public function undo_batch( string $run_id, int $limit, ?Run_Item_Type $type = null, int $before = PHP_INT_MAX ): Run_Undo_Batch {
+	public function undo_batch( string $run_id, int $limit, ?Run_Item_Type $type = null, int $before = PHP_INT_MAX, array $settings = [] ): Run_Undo_Batch {
 		$this->runs->finish( $run_id );
 
-		$deleted = [];
-		$kept    = [];
-		$types   = Run_Item_Type::cases();
-		$start   = (int) array_search( $type ?? $types[0], $types, true );
+		$this->deleted = [];
+		$this->kept    = [];
+		$this->handled = [];
 
-		foreach ( array_slice( $types, $start ) as $current ) {
-			$items  = $this->items->find( $current, $run_id, $before, $limit );
-			$in_use = $this->find_in_use( $current, array_keys( $items ), $run_id );
+		$types = Run_Item_Type::cases();
+		$start = (int) array_search( $type ?? $types[0], $types, true );
 
-			foreach ( $items as $id => $subtype ) {
-				$reason = $in_use[ $id ] ?? $this->find_dependents( $current, $id, $run_id ) ?? $this->delete( $current, $id, $subtype );
+		try {
+			foreach ( array_slice( $types, $start ) as $current ) {
+				$items = $this->items->find( $current, $run_id, $before, $limit );
+				$this->undo_items( $current, $items, $run_id, $settings );
 
-				if ( $reason === null ) {
-					$deleted[ $current->value ] = ( $deleted[ $current->value ] ?? 0 ) + 1;
-					continue;
+				$limit -= count( $items );
+
+				if ( $limit < 1 ) {
+					return new Run_Undo_Batch( $this->deleted, $this->kept, $current, (int) array_key_last( $items ) );
 				}
 
-				$kept[ $current->value ][ $reason->value ][] = $id;
+				$before = PHP_INT_MAX;
 			}
-
-			$limit -= count( $items );
-
-			if ( $limit < 1 ) {
-				return new Run_Undo_Batch( $deleted, $kept, $current, (int) array_key_last( $items ) );
-			}
-
-			$before = PHP_INT_MAX;
+		} catch ( \Throwable $error ) {
+			throw new Run_Undo_Stopped( new Run_Undo_Batch( $this->deleted, $this->kept ), $error );
 		}
 
-		return new Run_Undo_Batch( $deleted, $kept );
+		return new Run_Undo_Batch( $this->deleted, $this->kept );
+	}
+
+	/**
+	 * Undoes items of one type, each after what the run nested under it.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param Run_Item_Type      $type     The type of the items.
+	 * @param array<int, string> $items    Items from `Run_Items::find()`.
+	 * @param string             $run_id   The run ID.
+	 * @param int[]              $settings IDs of the posts and images the site's settings name.
+	 *
+	 * @return void
+	 */
+	protected function undo_items( Run_Item_Type $type, array $items, string $run_id, array $settings ): void {
+		$items  = array_diff_key( $items, $this->handled[ $type->value ] ?? [] );
+		$in_use = $this->find_in_use( $type, array_keys( $items ), $run_id, $settings );
+
+		foreach ( $items as $id => $subtype ) {
+			if ( isset( $this->handled[ $type->value ][ $id ] ) ) {
+				continue;
+			}
+
+			$this->handled[ $type->value ][ $id ] = true;
+			$this->undo_items( $type, $this->items->find_children( $type, $run_id, $id ), $run_id, $settings );
+
+			$reason = $in_use[ $id ] ?? $this->find_dependents( $type, $id, $run_id ) ?? $this->delete( $type, $id, $subtype );
+
+			if ( $reason === null ) {
+				$this->deleted[ $type->value ] = ( $this->deleted[ $type->value ] ?? 0 ) + 1;
+				continue;
+			}
+
+			$this->kept[ $type->value ][ $reason->value ][] = $id;
+		}
 	}
 
 	/**
@@ -96,20 +160,20 @@ class Run_Undo {
 	 * @return ?Kept_Reason Why the item is still there, or null when it is gone.
 	 */
 	protected function delete( Run_Item_Type $type, int $id, string $subtype ): ?Kept_Reason {
+		if ( $type === Run_Item_Type::USERS && $id === get_current_user_id() ) {
+			return Kept_Reason::CURRENT_USER;
+		}
+
 		$module = $this->modules->get( $type->value );
 		$module::delete( $type === Run_Item_Type::TERMS ? [ $subtype => [ $id ] ] : $id );
 
 		// Whether the item is gone, not what delete() returned: plugins can filter that.
 		$item = match ( $type ) {
-			Run_Item_Type::COMMENTS             => get_comment( $id ),
+			Run_Item_Type::COMMENTS => get_comment( $id ),
 			Run_Item_Type::POSTS, Run_Item_Type::ATTACHMENTS => get_post( $id ),
-			Run_Item_Type::TERMS                => get_term( $id, $subtype ),
-			Run_Item_Type::USERS                => is_user_member_of_blog( $id ) ? get_userdata( $id ) : null,
+			Run_Item_Type::TERMS    => get_term( $id, $subtype ),
+			Run_Item_Type::USERS    => is_user_member_of_blog( $id ) ? get_userdata( $id ) : null,
 		};
-
-		if ( $type === Run_Item_Type::USERS && $id === get_current_user_id() ) {
-			return Kept_Reason::CURRENT_USER;
-		}
 
 		$is_generated = match ( true ) {
 			$item instanceof \WP_Comment => Comment::is_generated( $item ),
@@ -137,37 +201,23 @@ class Run_Undo {
 	 * @param int           $id     Item ID.
 	 * @param string        $run_id The run ID.
 	 *
+	 * @throws Run_Query_Failed When the database could not answer.
+	 *
 	 * @return ?Kept_Reason The reason to keep the item, or null when nothing depends on it.
 	 */
 	protected function find_dependents( Run_Item_Type $type, int $id, string $run_id ): ?Kept_Reason {
 		global $wpdb;
 
-		$run = [ Abstract_Module::RUN_ID_META_KEY, strtolower( $run_id ), $id, $id ];
-
 		switch ( $type ) {
 			case Run_Item_Type::COMMENTS:
-				$child = $this->items->read(
-					"SELECT child.comment_ID FROM {$wpdb->comments} child
-						LEFT JOIN {$wpdb->commentmeta} run ON run.comment_id = child.comment_ID AND run.meta_key = %s AND run.meta_value = %s
-						WHERE child.comment_parent = %d AND ( run.meta_id IS NULL OR child.comment_ID > %d ) LIMIT 1",
-					$run
-				);
-
-				return $child ? Kept_Reason::HAS_CHILDREN : null;
+				return $this->items->read( "SELECT comment_ID FROM {$wpdb->comments} WHERE comment_parent = %d LIMIT 1", [ $id ] ) ? Kept_Reason::HAS_CHILDREN : null;
 			case Run_Item_Type::POSTS:
 			case Run_Item_Type::ATTACHMENTS:
 				if ( $this->items->read( "SELECT comment_ID FROM {$wpdb->comments} WHERE comment_post_ID = %d LIMIT 1", [ $id ] ) ) {
 					return Kept_Reason::HAS_COMMENTS;
 				}
 
-				$child = $this->items->read(
-					"SELECT child.ID FROM {$wpdb->posts} child
-						LEFT JOIN {$wpdb->postmeta} run ON run.post_id = child.ID AND run.meta_key = %s AND run.meta_value = %s
-						WHERE child.post_parent = %d AND child.post_type <> 'revision' AND ( run.meta_id IS NULL OR ( child.ID > %d AND child.post_type <> 'attachment' ) ) LIMIT 1",
-					$run
-				);
-
-				return $child ? Kept_Reason::HAS_CHILDREN : null;
+				return $this->items->has_other_posts_under( $id, $run_id ) ? Kept_Reason::HAS_CHILDREN : null;
 			case Run_Item_Type::TERMS:
 				$used = $this->items->read(
 					"SELECT used.object_id FROM {$wpdb->term_relationships} used
@@ -180,131 +230,84 @@ class Run_Undo {
 					return Kept_Reason::IN_USE;
 				}
 
-				$child = $this->items->read(
-					"SELECT child.term_id FROM {$wpdb->term_taxonomy} child
-						LEFT JOIN {$wpdb->termmeta} run ON run.term_id = child.term_id AND run.meta_key = %s AND run.meta_value = %s
-						WHERE child.parent = %d AND ( run.meta_id IS NULL OR child.term_id > %d ) LIMIT 1",
-					$run
-				);
-
-				return $child ? Kept_Reason::HAS_CHILDREN : null;
+				return $this->items->read( "SELECT term_id FROM {$wpdb->term_taxonomy} WHERE parent = %d LIMIT 1", [ $id ] ) ? Kept_Reason::HAS_CHILDREN : null;
 			case Run_Item_Type::USERS:
-				$owned = $this->items->read( "SELECT ID FROM {$wpdb->posts} WHERE post_author = %d LIMIT 1", [ $id ] );
+				$owned = $this->items->read( "SELECT ID FROM {$wpdb->posts} WHERE post_author = %d LIMIT 1", [ $id ] )
+					?: $this->items->read( "SELECT link_id FROM {$wpdb->links} WHERE link_owner = %d LIMIT 1", [ $id ] );
 
 				return $owned ? Kept_Reason::OWNS_CONTENT : null;
 		}
 	}
 
 	/**
-	 * Finds the images and users that content on the site refers to.
+	 * Finds the items that something on the site refers to, for the lookups that go through a whole table.
 	 *
 	 * @since 0.12.2
 	 *
-	 * @param Run_Item_Type $type   The type of the item.
-	 * @param int[]         $ids    Item IDs.
-	 * @param string        $run_id The run ID.
+	 * @param Run_Item_Type $type     The type of the items.
+	 * @param int[]         $ids      Item IDs.
+	 * @param string        $run_id   The run ID.
+	 * @param int[]         $settings IDs of the posts and images the site's settings name.
+	 *
+	 * @throws Run_Query_Failed When the database could not answer.
 	 *
 	 * @return array<int, Kept_Reason> The reason to keep each item that is referred to, keyed by item ID.
 	 */
-	protected function find_in_use( Run_Item_Type $type, array $ids, string $run_id ): array {
-		global $wpdb;
-
-		if ( ! $ids || ! in_array( $type, [ Run_Item_Type::ATTACHMENTS, Run_Item_Type::USERS ], true ) ) {
+	protected function find_in_use( Run_Item_Type $type, array $ids, string $run_id, array $settings ): array {
+		if ( ! $ids ) {
 			return [];
 		}
 
+		$found = match ( $type ) {
+			Run_Item_Type::COMMENTS    => [],
+			Run_Item_Type::POSTS       => array_merge( $this->find_in_menus( 'post_type', $ids ), $settings ),
+			Run_Item_Type::TERMS       => $this->find_in_menus( 'taxonomy', $ids ),
+			Run_Item_Type::USERS       => $this->find_commenters( $ids ),
+			Run_Item_Type::ATTACHMENTS => array_merge( $this->images->find_used( $ids, $run_id ), $this->find_in_menus( 'post_type', $ids ), $settings ),
+		};
+
+		return array_fill_keys( $found, $type === Run_Item_Type::USERS ? Kept_Reason::OWNS_CONTENT : Kept_Reason::IN_USE );
+	}
+
+	/**
+	 * Finds the items a navigation menu links to. WordPress deletes the menu item with what it links to.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $kind What the menu items link to, `post_type` or `taxonomy`.
+	 * @param int[]  $ids  Item IDs.
+	 *
+	 * @return int[] The IDs a menu links to.
+	 */
+	protected function find_in_menus( string $kind, array $ids ): array {
+		global $wpdb;
+
 		$placeholders = implode( ', ', array_fill( 0, count( $ids ), '%s' ) );
-
-		if ( $type === Run_Item_Type::USERS ) {
-			$authors = $this->items->read( "SELECT DISTINCT user_id AS id FROM {$wpdb->comments} WHERE user_id IN ( {$placeholders} )", $ids );
-
-			return array_fill_keys( array_map( 'intval', array_column( $authors, 'id' ) ), Kept_Reason::OWNS_CONTENT );
-		}
-
-		$featured = $this->items->read( "SELECT DISTINCT meta_value AS id FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value IN ( {$placeholders} )", $ids );
-		$in_use   = array_fill_keys( array_map( 'intval', array_column( $featured, 'id' ) ), Kept_Reason::IN_USE );
-		$names    = [];
-
-		$values = $this->get_meta_values_of_images( $ids );
-
-		foreach ( Run_Item_Type::cases() as $holder ) {
-			if ( $holder === Run_Item_Type::ATTACHMENTS ) {
-				continue;
-			}
-
-			foreach ( $this->items->find_meta_values( $holder, $run_id, array_map( 'strval', array_keys( $values ) ) ) as $value ) {
-				// The database compares text more loosely than PHP does.
-				if ( isset( $values[ $value ] ) ) {
-					$in_use[ $values[ $value ] ] = Kept_Reason::IN_USE;
-				}
-			}
-		}
-
-		foreach ( array_diff( $ids, array_keys( $in_use ) ) as $id ) {
-			$name = $this->get_name_all_sizes_share( $id );
-
-			if ( $name !== '' ) {
-				$names[ $id ] = '%' . $wpdb->esc_like( $name ) . '%';
-			}
-		}
-
-		if ( ! $names ) {
-			return $in_use;
-		}
-
-		$first_image_id  = min( array_keys( $names ) );
-		$run_started_gmt = gmdate( 'Y-m-d H:i:s', intdiv( (int) UUID::timestamp_ms( $run_id ), 1000 ) );
-
-		$columns = implode( ', ', array_map( static fn( int $id ): string => "MAX( post_content LIKE %s ) AS image_{$id}", array_keys( $names ) ) );
-		$found   = $this->items->read(
-			"SELECT {$columns} FROM {$wpdb->posts} WHERE ID > %d OR post_modified_gmt >= %s",
-			[ ...array_values( $names ), $first_image_id, $run_started_gmt ]
+		$rows         = $this->items->read(
+			"SELECT DISTINCT target.meta_value AS id FROM {$wpdb->postmeta} target
+				INNER JOIN {$wpdb->postmeta} kind ON kind.post_id = target.post_id AND kind.meta_key = '_menu_item_type' AND kind.meta_value = %s
+				WHERE target.meta_key = '_menu_item_object_id' AND target.meta_value IN ( {$placeholders} )",
+			[ $kind, ...$ids ]
 		);
 
-		foreach ( array_keys( $names ) as $id ) {
-			if ( ! empty( $found[0]->{"image_{$id}"} ) ) {
-				$in_use[ $id ] = Kept_Reason::IN_USE;
-			}
-		}
-
-		return $in_use;
+		return array_map( 'intval', array_column( $rows, 'id' ) );
 	}
 
 	/**
-	 * Gets the part of the file name that every size of an image has.
+	 * Finds the users who wrote a comment while signed in.
 	 *
 	 * @since 0.12.2
 	 *
-	 * @param int $id Attachment ID.
+	 * @param int[] $ids User IDs.
 	 *
-	 * @return string The name without its extension, empty when the attachment has no file.
+	 * @return int[] The IDs of the users who did.
 	 */
-	protected function get_name_all_sizes_share( int $id ): string {
-		$name = pathinfo( (string) get_post_meta( $id, '_wp_attached_file', true ), PATHINFO_FILENAME );
+	protected function find_commenters( array $ids ): array {
+		global $wpdb;
 
-		return (string) preg_replace( '/(?:-(?:scaled|rotated|e\d+))+$/D', '', $name );
-	}
+		$placeholders = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
+		$rows         = $this->items->read( "SELECT DISTINCT user_id AS id FROM {$wpdb->comments} WHERE user_id IN ( {$placeholders} )", $ids );
 
-	/**
-	 * Gets the values a meta field that holds one of these images can have: its ID or its address.
-	 *
-	 * @since 0.12.2
-	 *
-	 * @param int[] $ids Attachment IDs.
-	 *
-	 * @return array<int|string, int> Attachment IDs keyed by meta value.
-	 */
-	protected function get_meta_values_of_images( array $ids ): array {
-		$values = array_combine( $ids, $ids );
-
-		foreach ( $ids as $id ) {
-			$url = wp_get_attachment_url( $id );
-
-			if ( $url ) {
-				$values[ $url ] = $id;
-			}
-		}
-
-		return $values;
+		return array_map( 'intval', array_column( $rows, 'id' ) );
 	}
 }

@@ -321,15 +321,7 @@ class Terms extends Abstract_Endpoint {
 
 		// Handle WP Error.
 		if ( is_wp_error( $results ) ) {
-			return $this->error_response(
-				$results->get_error_message(),
-				$results->get_error_code(),
-				$results->get_error_data()['status'] ?? 400,
-				[
-					'status' => $results->get_error_data()['status'] ?? 400,
-					'run_id' => $run_id,
-				]
-			);
+			return $this->stopped_batch_response( $results, $run_id, $module::get_slug() );
 		}
 
 		// Format the response.
