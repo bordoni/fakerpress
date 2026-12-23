@@ -487,7 +487,10 @@ class Attachment extends Abstract_Module {
 	 * @return int|WP_Error            Attachment ID or WP_Error.
 	 */
 	protected function handle_download( $url, $post_parent_id = 0 ) {
-		if ( ! wp_http_validate_url( $url ) ) {
+		$url_parts = wp_parse_url( (string) $url );
+
+		// Checks the form only. The safe request below checks the host, after the filters a site with a local image source uses to allow it.
+		if ( empty( $url_parts['host'] ) || ! in_array( strtolower( $url_parts['scheme'] ?? '' ), [ 'http', 'https' ], true ) ) {
 			return new WP_Error( 'fakerpress_invalid_url', __( 'The image URL is not valid.', 'fakerpress' ) );
 		}
 
