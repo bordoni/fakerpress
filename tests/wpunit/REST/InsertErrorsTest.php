@@ -232,7 +232,7 @@ class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
 		);
 
 		$module = \FakerPress\make( \FakerPress\Module\Attachment::class );
-		$result = $module->filter_save_response( false, [ 'attachment_url' => 'https://example.test/image.jpg' ], $module );
+		$result = $module->filter_save_response( false, [ 'attachment_url' => 'https://example.com/image.jpg' ], $module );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'http_request_failed', $result->get_error_code() );

@@ -61,11 +61,11 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @return int|WP_Error The attachment ID or the error.
 	 */
-	private function download( Attachment $module ): int|WP_Error {
+	private function download( Attachment $module, string $url = 'https://placehold.co/10x10.png' ): int|WP_Error {
 		$method = new \ReflectionMethod( $module, 'handle_download' );
 		$method->setAccessible( true );
 
-		return $method->invoke( $module, 'https://placehold.co/10x10.png' );
+		return $method->invoke( $module, $url );
 	}
 
 	/**
@@ -230,6 +230,73 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 		$method->invoke( $module, 'https://picsum.photos/id/1/info', [ 'timeout' => 5 ] );
 
 		$this->assertTrue( $sent['reject_unsafe_urls'] );
+	}
+
+	/**
+	 * The image download goes out as a safe streamed request, like the attribution lookup.
+	 *
+	 * WordPress applies `reject_unsafe_urls` inside the HTTP API, after the `pre_http_request`
+	 * filter, so a stubbed request cannot prove the rejection itself. What can be proved here is
+	 * that FakerPress asks for it: download_url() streams to a temp file through
+	 * wp_safe_remote_get(), which sets the flag. If a future change swaps the download for a
+	 * plain wp_remote_get(), this test fails.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @test
+	 */
+	public function it_should_download_images_with_a_safe_streamed_request(): void {
+		$sent = [];
+		add_filter(
+			'pre_http_request',
+			// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+			static function ( $preempt, array $args ) use ( &$sent ) {
+				$sent = $args;
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+				file_put_contents( $args['filename'], base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' ) );
+
+				return [
+					'response' => [ 'code' => 200 ],
+					'headers'  => [],
+					'body'     => '',
+					'filename' => $args['filename'],
+				];
+			},
+			10,
+			2
+		);
+
+		$this->assertIsInt( $this->download( new Attachment() ) );
+		$this->assertTrue( $sent['reject_unsafe_urls'] );
+		$this->assertTrue( $sent['stream'] );
+		$this->assertNotEmpty( $sent['filename'] );
+	}
+
+	/**
+	 * A URL that is not a valid http(s) URL is refused before any request, and creates nothing.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_an_invalid_image_url_without_making_a_request(): void {
+		add_filter(
+			'pre_http_request',
+			static function ( $preempt ) {
+				++$this->requests;
+
+				return $preempt;
+			},
+			5
+		);
+
+		$attachments = wp_count_posts( 'attachment' )->inherit;
+		$result      = $this->download( new Attachment(), 'ftp://127.0.0.1/image.png' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'fakerpress_invalid_url', $result->get_error_code() );
+		$this->assertSame( 0, $this->requests );
+		$this->assertSame( $attachments, wp_count_posts( 'attachment' )->inherit );
 	}
 
 	/**
