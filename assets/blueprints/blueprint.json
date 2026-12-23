@@ -19,6 +19,11 @@
 			"options": {
 				"activate": true
 			}
+		},
+		{
+			"step": "writeFile",
+			"path": "/wordpress/wp-content/mu-plugins/playground-toolbar-space.php",
+			"data": "<?php\n// Playground's floating toolbar covers the bottom of the page, where Generate shows its result.\nadd_action( 'admin_head', static fn() => print( '<style>#wpbody-content { padding-bottom: 180px; }</style>' ) );\n"
 		}
 	]
 }
