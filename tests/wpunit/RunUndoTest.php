@@ -422,13 +422,17 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				'meta_value' => "O:9:\"Acme_Hero\":1:{s:7:\"\0*\0text\";s:" . strlen( $hidden ) . ":\"{$hidden}\";}",
 			]
 		);
-		// Values inside each other, as plugins store them.
 		// Saved as a decimal, and what only a class says is an image.
 		update_option( 'acme_decimal', [ 'hero_image' => (float) $image( 'decimal' ) ] );
+		$payload = sprintf( '{"image_id":%d}', $image( 'custom-format' ) );
 		foreach (
 			[
 				sprintf( "a:1:{i:0;O:9:\"AcmeImage\":1:{s:13:\"\0AcmeImage\0id\";i:%d;}}", $image( 'class-name' ) ),
-				sprintf( 'a:1:{s:4:"hero";C:4:"Acme":18:{{"image_id":%d}}}', $image( 'custom-format' ) ),
+				sprintf( 'a:1:{s:4:"hero";C:4:"Acme":%d:{%s}}', strlen( $payload ), $payload ),
+				'a:1:{i:0;i:1;} <a data-image="' . $image( 'after-array' ) . '" title="x";}',
+				'O:4:"Acme":0:{} [gallery ids="' . $image( 'after-object' ) . '"];',
+				sprintf( 'O:4:"Acme":2:{s:27:"__PHP_Incomplete_Class_Name";O:4:"Acme":0:{}s:5:"image";i:%d;}', $image( 'named-by-object' ) ),
+				sprintf( 'O:4:"Acme":2:{s:27:"__PHP_Incomplete_Class_Name";a:0:{}s:5:"image";i:%d;}', $image( 'named-by-array' ) ),
 				sprintf( 'a:2:{s:4:"hero";i:%d;', $image( 'cut-off' ) ) . 's:1:"x";}',
 				's:3:"foo"; <a data-image="' . $image( 'after-text' ) . '" title="x";',
 			] as $value
@@ -442,6 +446,7 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 				]
 			);
 		}
+		// Values inside each other, as plugins store them.
 		$nested_album = static::factory()->post->create();
 		wp_update_post(
 			[
@@ -704,10 +709,10 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 			]
 		);
 
-		$dates = array_fill( $images[0] - 1000, 2000, '2026-12-23 10:00:00' );
+		$dates = array_fill( $images[0] - 1000, 2500, '2026-12-23 10:00:00' );
 		update_option( 'acme_schedule', $dates );
 		static::factory()->post->create( [ 'post_content' => wp_slash( '<!-- wp:acme/list ' . json_encode( [ 'urls' => wp_json_encode( array_map( static fn( int $i ): string => "https://a.co/{$i}", array_keys( $dates ) ) ) ], JSON_HEX_QUOT ) . ' /-->' ) ] );
-		update_option( 'acme_style', [ 'defaults' => [], 'off' => 'b:0;', 'width' => $images[0], 'format;S:seconds' => 'color:red;r:5px' ] );
+		update_option( 'acme_style', [ 'defaults' => [], 'off' => 'b:0;', 'width' => $images[0], 'format;S:seconds' => 'color:red;r:5px', 'message' => 'NOTICE:1:"ready"' ] );
 		static::factory()->post->create( [ 'post_content' => str_repeat( "[time at=12:00 id={$images[0]}]", 1000 ) ] );
 		update_option( 'acme_urls', wp_json_encode( [ 'urls' => array_map( static fn( int $i ): string => "https://a.co/{$i}", array_keys( $dates ) ) ] ) );
 		update_post_meta( static::factory()->post->create(), 'image', [ 'padded' => sprintf( '%09d', $images[1] ) ] );
@@ -724,6 +729,65 @@ class RunUndoTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertSame( [ 'attachments' => 1 ], $deleted );
 		$this->assertSame( [ $spaced, $images[2], $images[1] ], $kept['attachments'][ Kept_Reason::IN_USE->value ] );
+	}
+
+	/**
+	 * Reading an enum would load its class, so what is stored with one stays.
+	 *
+	 * @test
+	 */
+	public function it_should_not_load_the_class_of_a_stored_enum(): void {
+		$image  = $this->make_image( 'with-enum.gif' );
+		$loaded = [];
+		$loader = static function ( string $name ) use ( &$loaded ): void {
+			$loaded[] = $name;
+		};
+		$GLOBALS['wpdb']->insert(
+			$GLOBALS['wpdb']->postmeta,
+			[
+				'post_id'    => static::factory()->post->create(),
+				'meta_key'   => 'settings',
+				'meta_value' => sprintf( 'a:2:{s:4:"size";E:13:"AcmeSize:Wide";s:5:"image";i:%d;}', $image ),
+			]
+		);
+
+		spl_autoload_register( $loader );
+		[ , $kept ] = $this->undo();
+		spl_autoload_unregister( $loader );
+
+		$this->assertNotContains( 'AcmeSize', $loaded );
+		$this->assertSame( [ $image ], $kept['attachments'][ Kept_Reason::IN_USE->value ] );
+	}
+
+	/**
+	 * A gallery that is in a value many times is looked up once.
+	 *
+	 * @test
+	 */
+	public function it_should_look_up_a_repeated_gallery_once(): void {
+		$album = static::factory()->post->create();
+		$image = $this->make_image( 'repeated.gif' );
+		wp_update_post(
+			[
+				'ID'          => $image,
+				'post_parent' => $album,
+			]
+		);
+		update_option( 'acme_galleries', array_fill( 0, 50, "[gallery id='{$album}']" ) );
+
+		$lookups = 0;
+		$count   = static function ( string $query ) use ( &$lookups, $album ): string {
+			$lookups += (int) str_contains( $query, "post_parent = {$album} AND post_type = 'attachment'" );
+
+			return $query;
+		};
+
+		add_filter( 'query', $count );
+		[ , $kept ] = $this->undo();
+		remove_filter( 'query', $count );
+
+		$this->assertSame( 1, $lookups );
+		$this->assertSame( [ $image ], $kept['attachments'][ Kept_Reason::IN_USE->value ] );
 	}
 
 	/**

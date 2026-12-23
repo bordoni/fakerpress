@@ -676,7 +676,7 @@ class Image_Usage {
 			return;
 		}
 
-		if ( is_float( $value ) && floor( $value ) === $value ) {
+		if ( is_float( $value ) && floor( $value ) === $value && abs( $value ) < PHP_INT_MAX ) {
 			$value = (int) $value;
 		}
 
@@ -706,18 +706,16 @@ class Image_Usage {
 	 * @return mixed
 	 */
 	protected function decode( string $value ): mixed {
-		// Without its class PHP drops what an object with a format of its own holds, and an enum loads its class.
-		if ( preg_match( '/[CE]:[+-]?\d+:"/', $value ) ) {
+		// PHP loads the class of an enum, also when no classes are allowed.
+		if ( preg_match( '/(?:^|;)E:[+-]?\d+:"/', $value ) ) {
 			throw new Value_Too_Complex( 'The value needs a class to be read.' );
 		}
 
 		// Without classes, so reading a value never runs code. maybe_unserialize() creates objects.
 		$data = @unserialize( $value, [ 'allowed_classes' => false ] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- See above, and a broken value is handled below.
 
-		// PHP ignores what comes after a text.
-		$is_whole = is_string( $data ) ? strlen( $value ) === strlen( $data ) + strlen( 's::"";' . strlen( $data ) ) : $data !== false || $value === 'b:0;';
-
-		if ( ! $is_whole ) {
+		// PHP says nothing of what it leaves out: text after the value, and what an object with a format of its own holds.
+		if ( serialize( $data ) !== $value ) { // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Only compared.
 			throw new Value_Too_Complex( 'The value is broken.' );
 		}
 
