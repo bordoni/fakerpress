@@ -20,6 +20,8 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Registers the fixtures WooCommerce would normally register.
+	 *
+	 * @since 0.12.2
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -48,6 +50,8 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Removes the fixtures registered for these tests.
+	 *
+	 * @since 0.12.2
 	 */
 	public function tearDown(): void {
 		unregister_taxonomy( 'product_type' );
@@ -58,6 +62,8 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Stores a product through the module and skips the error assertion boilerplate.
+	 *
+	 * @since 0.12.2
 	 *
 	 * @param array $data Post fields passed to the module.
 	 *
@@ -87,6 +93,8 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Reads the product type slugs assigned to a post.
 	 *
+	 * @since 0.12.2
+	 *
 	 * @param int $post_id The post to inspect.
 	 *
 	 * @return array The product type slugs.
@@ -96,11 +104,13 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertNotInstanceOf( \WP_Error::class, $terms );
 
-		return false === $terms ? [] : wp_list_pluck( $terms, 'slug' );
+		return $terms === false ? [] : wp_list_pluck( $terms, 'slug' );
 	}
 
 	/**
 	 * A product without a configured type is saved as a simple product.
+	 *
+	 * @since 0.12.2
 	 *
 	 * @test
 	 */
@@ -112,6 +122,8 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * A configured product type is not replaced by the default.
+	 *
+	 * @since 0.12.2
 	 *
 	 * @test
 	 */
@@ -134,6 +146,8 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * An empty product type configuration falls back to the default.
 	 *
+	 * @since 0.12.2
+	 *
 	 * @test
 	 */
 	public function it_should_default_when_the_product_type_rule_is_empty(): void {
@@ -144,6 +158,8 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Regular posts are not given product types.
+	 *
+	 * @since 0.12.2
 	 *
 	 * @test
 	 */
@@ -156,6 +172,8 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * A taxonomy with the same name for another post type is left untouched.
+	 *
+	 * @since 0.12.2
 	 *
 	 * @test
 	 */
@@ -172,6 +190,8 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Sites without the `product_type` taxonomy keep working as before.
 	 *
+	 * @since 0.12.2
+	 *
 	 * @test
 	 */
 	public function it_should_store_products_when_the_taxonomy_is_missing(): void {
@@ -186,6 +206,8 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * `wp_insert_post()` skips the terms of a user who cannot assign them, and the product still gets its type.
 	 *
+	 * @since 0.12.2
+	 *
 	 * @test
 	 */
 	public function it_should_assign_the_type_for_a_user_who_cannot_assign_terms(): void {
@@ -199,6 +221,8 @@ class PostProductTypeTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Products generated with no signed-in user, as in WP-CLI and cron, get their type.
+	 *
+	 * @since 0.12.2
 	 *
 	 * @test
 	 */

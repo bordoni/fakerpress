@@ -391,23 +391,17 @@ class Post extends Abstract_Module {
 			$this->set( 'post_author', $post_author );
 			$this->set( 'post_type', $post_types );
 			$this->set( 'comment_status', $comment_status );
+			$this->set( 'ping_status' );
 			$this->set( 'tax_input', $taxonomies_configuration );
 
 			$generated = $this->generate();
 
 			$generated_post_type = (string) $generated->get_value( 'post_type' );
-			$generated_comments  = $this->resolve_comment_status(
-				$generated_post_type,
-				$generated->get_value( 'comment_status' )
-			);
+			$generated_comments  = $this->resolve_comment_status( $generated_post_type, $generated->get_value( 'comment_status' ) );
+			$pings_open          = $generated_comments === 'open' && post_type_supports( $generated_post_type, 'trackbacks' );
 
-			$this->set( 'comment_status', $generated_comments );
-			$this->set(
-				'ping_status',
-				$generated_comments === 'open' && post_type_supports( $generated_post_type, 'trackbacks' ) ? 'open' : 'closed'
-			);
-
-			$generated->generate();
+			$this->data['comment_status']->value = $generated_comments;
+			$this->data['ping_status']->value    = $pings_open ? 'open' : 'closed';
 
 			$post_id = $generated->save();
 

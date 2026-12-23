@@ -319,7 +319,7 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_still_refuse_a_private_address_nothing_allowed(): void {
-		$result = $this->download( new Attachment(), 'http://127.0.0.1:8099/image.png' );
+		$result = $this->download( new Attachment(), 'http://127.0.0.1/image.png' );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'http_request_failed', $result->get_error_code() );

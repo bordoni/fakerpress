@@ -9,8 +9,9 @@
 
 namespace FakerPress\Tests\Module;
 
-use FakerPress\Module\Interface_Module;
 use FakerPress\Module\Post;
+use FakerPress\Provider\WP_Post as Post_Provider;
+use FakerPress\ThirdParty\Faker\Factory;
 
 use function FakerPress\make;
 
@@ -84,6 +85,8 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A post type without comments support ignores the requested status entirely.
 	 *
+	 * @since 0.12.2
+	 *
 	 * @test
 	 */
 	public function it_should_close_comments_and_pings_when_the_post_type_does_not_support_comments(): void {
@@ -107,6 +110,8 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Comments follow the request, but pings stay closed when trackbacks are unsupported.
 	 *
+	 * @since 0.12.2
+	 *
 	 * @test
 	 */
 	public function it_should_close_pings_when_the_post_type_supports_comments_but_not_trackbacks(): void {
@@ -127,6 +132,8 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * When comments and trackbacks are supported, pings follow the selected comment status.
+	 *
+	 * @since 0.12.2
 	 *
 	 * @test
 	 */
@@ -157,6 +164,8 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Each item in a mixed batch uses the supports of its own post type.
 	 *
+	 * @since 0.12.2
+	 *
 	 * @test
 	 */
 	public function it_should_resolve_statuses_per_item_in_a_mixed_post_type_batch(): void {
@@ -173,7 +182,7 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 		foreach ( $posts as $post ) {
 			$this->assertContains( $post->post_type, [ 'post', 'fp_no_comments' ] );
 
-			if ( 'fp_no_comments' === $post->post_type ) {
+			if ( $post->post_type === 'fp_no_comments' ) {
 				$this->assertSame( 'closed', $post->comment_status );
 				$this->assertSame( 'closed', $post->ping_status );
 
@@ -187,6 +196,8 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * An unrecognized comment status falls back to the WordPress default for the post type.
+	 *
+	 * @since 0.12.2
 	 *
 	 * @test
 	 */
@@ -208,6 +219,8 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * A request without a comment status uses the WordPress default for the post type.
 	 *
+	 * @since 0.12.2
+	 *
 	 * @test
 	 */
 	public function it_should_use_the_default_comment_status_when_the_request_omits_one(): void {
@@ -228,6 +241,8 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 
 	/**
 	 * Explicitly closed comments stay closed for every post type in a mixed batch, and pages open comments only.
+	 *
+	 * @since 0.12.2
 	 *
 	 * @test
 	 */
@@ -265,7 +280,9 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Resolving the statuses generates each item a second time, which must leave every other field as it was.
+	 * Resolving the statuses leaves every other generated field as it was.
+	 *
+	 * @since 0.12.2
 	 *
 	 * @test
 	 */
@@ -278,17 +295,31 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 			/**
 			 * Values after each generate() call.
 			 *
+			 * @since 0.12.2
+			 *
 			 * @var array[]
 			 */
-			public array $snapshots = [];
+			public array $generated = [];
 
-			public function generate( bool $force = false ): Interface_Module {
+			public function generate( bool $force = false ): self {
 				parent::generate( $force );
-				$this->snapshots[] = $this->get_values();
+				$this->generated[] = $this->get_values();
 
 				return $this;
 			}
 		};
+
+		$saved = [];
+		add_filter(
+			'fakerpress.module.posts.save',
+			static function ( $response, array $data ) use ( &$saved ) {
+				$saved[] = $data;
+
+				return $response;
+			},
+			10,
+			2
+		);
 
 		$ids = $module->parse_request(
 			5,
@@ -312,22 +343,47 @@ class PostTest extends \Codeception\TestCase\WPTestCase {
 		);
 
 		$this->assertCount( 5, $ids );
-		$this->assertCount( 10, $module->snapshots );
+		$this->assertCount( 5, $module->generated );
+		$this->assertCount( 5, $saved );
 
-		foreach ( array_chunk( $module->snapshots, 2 ) as $index => [ $before, $after ] ) {
-			$this->assertSame( 'closed', $after['comment_status'] );
-			$this->assertSame( 'closed', $after['ping_status'] );
-
-			unset( $before['comment_status'], $after['comment_status'], $after['ping_status'] );
-
-			$this->assertNotEmpty( $before['post_title'] );
-			$this->assertEquals( $before, $after );
-
-			$post = get_post( $ids[ $index ] );
-			$this->assertSame( $before['post_title'], $post->post_title );
-			$this->assertSame( $before['post_date'], $post->post_date );
-			$this->assertEquals( $before['post_author'], $post->post_author );
-			$this->assertEquals( $before['post_parent'], $post->post_parent );
+		foreach ( $module->generated as $index => $generated ) {
+			$this->assertNotEmpty( $generated['post_title'] );
+			$this->assertSame(
+				array_merge(
+					$generated,
+					[
+						'comment_status' => 'closed',
+						'ping_status'    => 'closed',
+					]
+				),
+				$saved[ $index ]
+			);
 		}
+	}
+
+	/**
+	 * A provider that always opens comments cannot open them on a post type that does not support them.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @test
+	 */
+	public function it_should_keep_comments_closed_when_a_custom_provider_opens_them(): void {
+		$this->register_type( 'fp_no_comments', [ 'title' ] );
+
+		$always_open = new class( Factory::create() ) extends Post_Provider {
+			public function comment_status( $haystack = [] ) {
+				return 'open';
+			}
+
+			public function ping_status( $haystack = [] ) {
+				return 'open';
+			}
+		};
+		add_filter( 'fakerpress.module.posts.provider_class', static fn() => get_class( $always_open ) );
+
+		$post = get_post( ( new Post() )->parse_request( 1, [ 'post_types' => 'fp_no_comments' ] )[0] );
+
+		$this->assertSame( [ 'closed', 'closed' ], [ $post->comment_status, $post->ping_status ] );
 	}
 }

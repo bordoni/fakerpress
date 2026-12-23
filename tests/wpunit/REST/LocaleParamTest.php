@@ -436,6 +436,8 @@ class LocaleParamTest extends \Codeception\TestCase\WPTestCase {
 	/**
 	 * Verify an email owned by an unrelated login also gets a unique local part.
 	 *
+	 * @since 0.12.2
+	 *
 	 * @test
 	 */
 	public function it_should_avoid_an_email_that_belongs_to_another_login(): void {
