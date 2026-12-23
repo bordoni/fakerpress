@@ -58,14 +58,15 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 	 * @since 0.12.0
 	 *
 	 * @param Attachment $module The module to download with.
+	 * @param string     $url    The image URL.
 	 *
 	 * @return int|WP_Error The attachment ID or the error.
 	 */
-	private function download( Attachment $module ): int|WP_Error {
+	private function download( Attachment $module, string $url = 'https://placehold.co/10x10.png' ): int|WP_Error {
 		$method = new \ReflectionMethod( $module, 'handle_download' );
 		$method->setAccessible( true );
 
-		return $method->invoke( $module, 'https://placehold.co/10x10.png' );
+		return $method->invoke( $module, $url );
 	}
 
 	/**
@@ -86,7 +87,6 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 				}
 
 				$this->temporary_files[] = $args['filename'];
-				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 				file_put_contents( $args['filename'], $body );
 
 				return [
@@ -230,6 +230,99 @@ class AttachmentDownloadTest extends \Codeception\TestCase\WPTestCase {
 		$method->invoke( $module, 'https://picsum.photos/id/1/info', [ 'timeout' => 5 ] );
 
 		$this->assertTrue( $sent['reject_unsafe_urls'] );
+	}
+
+	/**
+	 * The image download goes out as a safe streamed request, like the attribution lookup.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @test
+	 */
+	public function it_should_download_images_with_a_safe_streamed_request(): void {
+		$sent = [];
+		add_filter(
+			'pre_http_request',
+			static function ( $preempt, array $args ) use ( &$sent ) {
+				$sent = $args;
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+				file_put_contents( $args['filename'], base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' ) );
+
+				return [
+					'response' => [ 'code' => 200 ],
+					'headers'  => [],
+					'body'     => '',
+					'filename' => $args['filename'],
+				];
+			},
+			10,
+			2
+		);
+
+		$this->assertIsInt( $this->download( new Attachment() ) );
+		$this->assertTrue( $sent['reject_unsafe_urls'] );
+		$this->assertTrue( $sent['stream'] );
+		$this->assertNotEmpty( $sent['filename'] );
+	}
+
+	/**
+	 * A URL that is not a valid http(s) URL is refused before any request, and creates nothing.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @test
+	 */
+	public function it_should_refuse_an_invalid_image_url_without_making_a_request(): void {
+		add_filter(
+			'pre_http_request',
+			function ( $preempt ) {
+				++$this->requests;
+
+				return $preempt;
+			},
+			5
+		);
+
+		$attachments = wp_count_posts( 'attachment' )->inherit;
+
+		foreach ( [ 'ftp://127.0.0.1/image.png', 'file:///etc/passwd', '//placehold.co/10x10.png', '/10x10.png', 'https://' ] as $url ) {
+			$result = $this->download( new Attachment(), $url );
+
+			$this->assertWPError( $result, $url );
+			$this->assertSame( 'fakerpress_invalid_url', $result->get_error_code(), $url );
+		}
+
+		$this->assertSame( 0, $this->requests );
+		$this->assertSame( $attachments, wp_count_posts( 'attachment' )->inherit );
+	}
+
+	/**
+	 * A site can serve the images itself, from a host only it knows, by answering the request.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @test
+	 */
+	public function it_should_accept_an_image_a_site_serves_itself(): void {
+		$this->mock_image_requests();
+
+		foreach ( [ 'HTTPS://images.internal.test/800x600.png', 'http://10.0.0.5:8099/800x600.png', 'http://localhost:3000/800x600.png' ] as $url ) {
+			$this->assertIsInt( $this->download( new Attachment(), $url ), $url );
+		}
+	}
+
+	/**
+	 * A private address nothing allowed is still refused, by the safe request.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @test
+	 */
+	public function it_should_still_refuse_a_private_address_nothing_allowed(): void {
+		$result = $this->download( new Attachment(), 'http://10.0.0.5/image.png' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'http_request_failed', $result->get_error_code() );
 	}
 
 	/**
