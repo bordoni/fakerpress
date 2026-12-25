@@ -8,10 +8,13 @@
 namespace FakerPress\Module;
 
 use FakerPress;
+use FakerPress\Provider\Lorem_Text;
 use WP_Error;
 
 use function FakerPress\make;
 use function FakerPress\get;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Generates posts with the WP_Post provider, flags them as FakerPress content and adds their meta.
@@ -63,20 +66,80 @@ class Post extends Abstract_Module {
 	/**
 	 * @inheritDoc
 	 */
+	public function get_meta_type(): string {
+		return 'post';
+	}
+
+	/**
+	 * @inheritDoc
+	 */
 	public function hook(): void {
 	}
 
 	/**
-	 * Fetches the IDs of every post, of any type and status, flagged as created by FakerPress.
+	 * Gets the post types the generator may create: every public one except attachments.
+	 *
+	 * An attachment is a record of a file in the uploads folder, so only the Attachment module, which
+	 * downloads that file, creates them.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @return string[] Post type names.
+	 */
+	public static function get_allowed_post_types(): array {
+		return array_values( array_diff( get_post_types( [ 'public' => true ] ), [ 'attachment' ] ) );
+	}
+
+	/**
+	 * Gets the post types the current user may generate: the allowed ones they can create and publish.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @return string[] Post type names.
+	 */
+	public static function get_creatable_post_types(): array {
+		return array_values(
+			array_filter(
+				static::get_allowed_post_types(),
+				static function ( $post_type ) {
+					$caps = get_post_type_object( $post_type )->cap ?? null;
+
+					return $caps && current_user_can( $caps->create_posts ) && current_user_can( $caps->publish_posts );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Fetches the IDs of every post, of any status, flagged as created by FakerPress, trashed ones included.
+	 *
+	 * Covers the post types `any` covers except attachments, which the Attachment module lists.
+	 *
+	 * @since 0.11.0 Attachments are no longer listed unless `post_type` asks for them, and trashed posts are.
 	 *
 	 * @param array $args WP_Query arguments that override the defaults.
 	 *
 	 * @return int[] Post IDs.
 	 */
 	public static function fetch( array $args = [] ): array {
+		$query_posts = new \WP_Query( static::fetch_args( $args ) );
+
+		return array_map( 'absint', $query_posts->posts );
+	}
+
+	/**
+	 * Builds the WP_Query arguments `fetch()` and `count()` use.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param array $args WP_Query arguments that override the defaults.
+	 *
+	 * @return array
+	 */
+	protected static function fetch_args( array $args = [] ): array {
 		$defaults = [
-			'post_type'      => 'any',
-			'post_status'    => 'any',
+			'post_type'      => array_values( array_diff( get_post_types( [ 'exclude_from_search' => false ] ), [ 'attachment' ] ) ),
+			'post_status'    => [ 'any', 'trash' ],
 			'nopaging'       => true, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging.nopaging_nopaging -- Callers need every generated item, not one page (bulk delete, reuse of generated images).
 			'posts_per_page' => - 1,
 			'fields'         => 'ids',
@@ -89,20 +152,71 @@ class Post extends Abstract_Module {
 			],
 		];
 
-		$args        = wp_parse_args( $args, $defaults );
-		$query_posts = new \WP_Query( $args );
+		return wp_parse_args( $args, $defaults );
+	}
 
-		return array_map( 'absint', $query_posts->posts );
+	/**
+	 * Counts the posts `fetch()` lists, without loading their IDs.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return int
+	 */
+	public static function count(): int {
+		$query = new \WP_Query(
+			static::fetch_args(
+				[
+					'nopaging'       => false,
+					'posts_per_page' => 1,
+					'no_found_rows'  => false,
+				]
+			)
+		);
+
+		return (int) $query->found_posts;
+	}
+
+	/**
+	 * Whether FakerPress generated a post or attachment, which the flag alone does not prove.
+	 *
+	 * Releases before 0.9.0 flagged generated comments by writing post meta with the comment ID, so any post or
+	 * attachment that has, or later got, the same ID as one of those comments carries the flag too.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param \WP_Post $post Post or attachment.
+	 *
+	 * @return bool
+	 */
+	public static function is_generated( \WP_Post $post ): bool {
+		if ( $post->post_type === 'attachment' ) {
+			return Attachment::is_generated( $post );
+		}
+
+		if ( ! get_post_meta( $post->ID, static::get_flag(), true ) ) {
+			return false;
+		}
+
+		if ( get_post_meta( $post->ID, self::META_KEY_MODULE, true ) ) {
+			return true;
+		}
+
+		// Posts generated before 0.11.0 have no module meta, but all of their text is Faker's Latin words.
+		return Lorem_Text::matches_title( $post->post_title ) && Lorem_Text::matches_body( $post->post_content );
 	}
 
 	/**
 	 * Permanently deletes a post, or a list of posts, created by FakerPress.
 	 *
-	 * Posts without the FakerPress flag are left alone.
+	 * Posts FakerPress did not generate are left alone, see `is_generated()`, and so are generated ones that have
+	 * comments FakerPress did not create, because deleting a post deletes all of its comments.
+	 *
+	 * @since 0.11.0 Keeps flagged posts FakerPress did not generate, and posts that have comments it did not create.
+	 * @since 0.12.2 Also takes the post out of the terms of taxonomies its post type does not have.
 	 *
 	 * @param int|\WP_Post|array $item Post ID, post object, or a list of either.
 	 *
-	 * @return array|\WP_Post|false|null Results keyed by post ID for a list, otherwise the `wp_delete_post()` result, or false when the post is missing or not flagged.
+	 * @return array|\WP_Post|false|null Results keyed by post ID for a list, otherwise the `wp_delete_post()` result, or false when the post is missing, not generated, or has comments FakerPress did not create.
 	 */
 	public static function delete( $item ) {
 		if ( is_array( $item ) ) {
@@ -129,13 +243,24 @@ class Post extends Abstract_Module {
 			return false;
 		}
 
-		$flag = (bool) get_post_meta( $item->ID, static::get_flag(), true );
-
-		if ( true !== $flag ) {
+		if ( ! static::is_generated( $item ) ) {
 			return false;
 		}
 
-		return wp_delete_post( $item->ID, true );
+		if ( Comment::has_unflagged( $item->ID ) ) {
+			return false;
+		}
+
+		$deleted = wp_delete_post( $item->ID, true );
+
+		// The generator can file a post under a taxonomy its post type does not have, and WordPress leaves those terms
+		// on the deleted post. A taxonomy links or users can have too numbers their objects the same way, so it is left alone.
+		if ( $deleted && ! \WP_Post::get_instance( $item->ID ) ) {
+			$taxonomies = array_filter( get_taxonomies( [], 'objects' ), static fn( $taxonomy ) => $taxonomy->object_type && ! array_diff( $taxonomy->object_type, get_post_types() ) );
+			wp_delete_object_term_relationships( $item->ID, array_keys( $taxonomies ) );
+		}
+
+		return $deleted;
 	}
 
 	/**
@@ -159,8 +284,57 @@ class Post extends Abstract_Module {
 
 		// Flag the Object as FakerPress.
 		update_post_meta( $post_id, static::get_flag(), 1 );
+		update_post_meta( $post_id, self::META_KEY_MODULE, static::get_slug() );
+
+		$this->assign_default_product_type( $post_id );
 
 		return $post_id;
+	}
+
+	/**
+	 * Gives a generated WooCommerce product the `simple` type when it was saved without one.
+	 *
+	 * Runs after the insert because `wp_insert_post()` skips `tax_input` when the current user cannot assign
+	 * the terms, or when there is no user, as in WP-CLI and cron.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param int $post_id The generated post.
+	 *
+	 * @return void
+	 */
+	private function assign_default_product_type( int $post_id ): void {
+		if ( get_post_type( $post_id ) !== 'product' || ! is_object_in_taxonomy( 'product', 'product_type' ) ) {
+			return;
+		}
+
+		if ( has_term( '', 'product_type', $post_id ) ) {
+			return;
+		}
+
+		wp_set_object_terms( $post_id, 'simple', 'product_type' );
+	}
+
+	/**
+	 * Resolves the comment status a generated post may have, honouring the post type supports.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $post_type      Generated post type.
+	 * @param mixed  $comment_status Comment status the provider picked for this post.
+	 *
+	 * @return string `open` or `closed`.
+	 */
+	protected function resolve_comment_status( string $post_type, mixed $comment_status ): string {
+		if ( ! post_type_supports( $post_type, 'comments' ) ) {
+			return 'closed';
+		}
+
+		if ( ! in_array( $comment_status, [ 'open', 'closed' ], true ) ) {
+			$comment_status = get_default_comment_status( $post_type );
+		}
+
+		return $comment_status === 'open' ? 'open' : 'closed';
 	}
 
 	/**
@@ -263,7 +437,7 @@ class Post extends Abstract_Module {
 		// Fetch Post Types.
 		$post_types = get( $request, 'post_types', '' );
 		$post_types = array_map( 'trim', explode( ',', $post_types ) );
-		$post_types = array_intersect( get_post_types( [ 'public' => true ] ), $post_types );
+		$post_types = array_intersect( static::get_allowed_post_types(), $post_types );
 
 		// Fetch Post Content.
 		$post_content_size      = get( $request, 'content_size', [ 5, 15 ] );
@@ -321,7 +495,15 @@ class Post extends Abstract_Module {
 				$this->set( 'tax_input', $taxonomies_configuration );
 
 				$generated = $this->generate();
-				$post_id   = $generated->save();
+
+				$generated_post_type = (string) $generated->get_value( 'post_type' );
+				$generated_comments  = $this->resolve_comment_status( $generated_post_type, $generated->get_value( 'comment_status' ) );
+				$pings_open          = $generated_comments === 'open' && post_type_supports( $generated_post_type, 'trackbacks' );
+
+				$this->data['comment_status']->value = $generated_comments;
+				$this->data['ping_status']->value    = $pings_open ? 'open' : 'closed';
+
+				$post_id = $generated->save();
 
 				if ( is_wp_error( $post_id ) ) {
 					$this->errors[] = $post_id;

@@ -8,13 +8,17 @@
 namespace FakerPress\Module;
 
 use FakerPress;
+use FakerPress\Provider\Lorem_Text;
 use WP_Error;
 
 use function FakerPress\make;
 use function FakerPress\get;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
- * Generates terms with the WP_Term provider and records their IDs in an option, since terms have no flag meta here.
+ * Generates terms with the WP_Term provider and flags each one with term meta, the same way posts,
+ * users and comments are flagged.
  */
 class Term extends Abstract_Module {
 	/**
@@ -50,44 +54,198 @@ class Term extends Abstract_Module {
 	/**
 	 * @inheritDoc
 	 */
+	public function get_meta_type(): string {
+		return 'term';
+	}
+
+	/**
+	 * @inheritDoc
+	 */
 	public function hook(): void {
 	}
 
 	/**
-	 * Fetches the terms created by FakerPress from the `fakerpress.module_flag.terms` option.
+	 * Returns the option that older versions used to list the generated terms.
 	 *
-	 * @param array $args Unused, the list always comes from the option.
+	 * @since 0.12.1
 	 *
-	 * @return array Term IDs grouped by taxonomy.
+	 * @return string Option name.
 	 */
-	public static function fetch( array $args = [] ): array {
-		return get_option( 'fakerpress.module_flag.' . static::get_slug(), [] );
+	public static function get_legacy_option_name(): string {
+		return 'fakerpress.module_flag.' . static::get_slug();
 	}
 
 	/**
-	 * Deletes the given terms and then clears the option that lists the FakerPress terms.
+	 * Counts the terms `fetch()` lists, which are grouped by taxonomy.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return int
+	 */
+	public static function count(): int {
+		return array_sum( array_map( 'count', array_filter( (array) static::fetch(), 'is_array' ) ) );
+	}
+
+	/**
+	 * Returns the term IDs older versions listed in the legacy option, grouped by taxonomy.
+	 *
+	 * Only positive whole numbers under a taxonomy name are kept, so a malformed entry never points at another term.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return array<string, int[]> Term IDs grouped by taxonomy, empty when there is no list.
+	 */
+	public static function get_legacy_list(): array {
+		$listed = get_option( static::get_legacy_option_name(), [] );
+		if ( ! is_array( $listed ) ) {
+			return [];
+		}
+
+		$valid = [];
+		foreach ( $listed as $taxonomy => $term_ids ) {
+			if ( (string) $taxonomy === '' ) {
+				continue;
+			}
+
+			foreach ( (array) $term_ids as $term_id ) {
+				if ( ( is_int( $term_id ) || ( is_string( $term_id ) && ctype_digit( $term_id ) ) ) && (int) $term_id > 0 ) {
+					$valid[ (string) $taxonomy ][] = (int) $term_id;
+				}
+			}
+		}
+
+		return array_map( static fn( array $ids ): array => array_values( array_unique( $ids ) ), $valid );
+	}
+
+	/**
+	 * Fetches the terms created by FakerPress.
+	 *
+	 * Terms are found through the flag term meta, in registered taxonomies or not, so terms of a taxonomy whose
+	 * plugin is off are still listed and `delete()` reports them as failed. While the legacy option that older
+	 * versions filled with generated term IDs still exists, its entries are merged in so terms created before
+	 * the upgrade stay erasable.
+	 *
+	 * @since 0.12.1 Finds terms by their flag term meta, and only reads the `taxonomy` argument.
+	 *
+	 * @param array $args Only `taxonomy` is read: a taxonomy name or a list of them to limit the result to.
+	 *
+	 * @return array<string, int[]> Term IDs grouped by taxonomy.
+	 */
+	public static function fetch( array $args = [] ): array {
+		global $wpdb;
+
+		$taxonomies = isset( $args['taxonomy'] ) ? array_map( 'strval', (array) $args['taxonomy'] ) : null;
+
+		// get_terms() skips taxonomies that are not registered, so the flag is read from the tables.
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Lists every flagged term for a bulk delete, unregistered taxonomies included.
+			$wpdb->prepare(
+				"SELECT tt.term_id, tt.taxonomy FROM {$wpdb->termmeta} tm INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_id = tm.term_id WHERE tm.meta_key = %s AND tm.meta_value = '1' ORDER BY tt.term_id",
+				static::get_flag()
+			)
+		);
+
+		$sources = [];
+		foreach ( (array) $rows as $row ) {
+			$sources[ $row->taxonomy ][] = (int) $row->term_id;
+		}
+
+		foreach ( static::get_legacy_list() as $taxonomy => $term_ids ) {
+			$sources[ $taxonomy ] = array_merge( $sources[ $taxonomy ] ?? [], $term_ids );
+		}
+
+		$flagged = [];
+		foreach ( $sources as $taxonomy => $term_ids ) {
+			if ( $taxonomies === null || in_array( (string) $taxonomy, $taxonomies, true ) ) {
+				$flagged[ $taxonomy ] = array_values( array_unique( $term_ids ) );
+			}
+		}
+
+		return $flagged;
+	}
+
+	/**
+	 * Whether FakerPress generated a term, which being flagged or on the legacy list alone does not prove.
+	 *
+	 * @since 0.12.0
+	 * @since 0.12.1 A term with the flag term meta counts as listed, since the legacy list was copied into it.
+	 *
+	 * @param \WP_Term $term   Term to check.
+	 * @param array    $listed The listed term IDs grouped by taxonomy, as returned by `fetch()` or `get_legacy_list()`.
+	 *
+	 * @return bool
+	 */
+	public static function is_generated( \WP_Term $term, array $listed ): bool {
+		if ( get_term_meta( $term->term_id, self::META_KEY_MODULE, true ) === static::get_slug() ) {
+			return true;
+		}
+
+		$listed = array_map( 'intval', (array) ( $listed[ $term->taxonomy ] ?? [] ) );
+		$known  = in_array( $term->term_id, $listed, true ) || get_term_meta( $term->term_id, static::get_flag(), true ) === '1';
+
+		// Terms generated before 0.12.0 have no module meta, but they are flagged or listed and their name is Faker's Latin words.
+		return $known && Lorem_Text::matches_words( $term->name );
+	}
+
+	/**
+	 * Deletes the given terms and takes them off the legacy option that listed the FakerPress terms.
+	 *
+	 * Terms that no longer exist in a registered taxonomy (deleted by hand) are skipped and taken off the list.
+	 * Terms that could not be deleted, or that FakerPress did not generate (see `is_generated()`), stay on it.
+	 *
+	 * @since 0.11.0 Skips terms that no longer exist instead of reporting them as failed, and keeps the ones that failed on the list.
+	 * @since 0.12.0 Keeps listed terms FakerPress did not generate.
 	 *
 	 * @param array $items Term IDs grouped by taxonomy, as returned by `fetch()`.
 	 *
 	 * @return array `wp_delete_term()` results grouped by taxonomy and keyed by term ID.
 	 */
 	public static function delete( $items ) {
+		$option  = static::get_legacy_option_name();
+		$flagged = static::get_legacy_list();
 		$deleted = [];
 		foreach ( $items as $taxonomy => $terms ) {
 			$deleted[ $taxonomy ] = [];
+			$gone                 = [];
 
 			foreach ( $terms as $term ) {
+				// An unregistered taxonomy is not proof the term is gone, so it still reports as failed.
+				if ( taxonomy_exists( $taxonomy ) && ! term_exists( (int) $term, $taxonomy ) ) {
+					$gone[] = $term;
+					continue;
+				}
+
+				$object = get_term( (int) $term, $taxonomy );
+
+				if ( ! $object instanceof \WP_Term || ! static::is_generated( $object, $flagged ) ) {
+					$deleted[ $taxonomy ][ $term ] = false;
+					continue;
+				}
+
 				$deleted[ $taxonomy ][ $term ] = wp_delete_term( $term, $taxonomy );
+
+				if ( $deleted[ $taxonomy ][ $term ] === true ) {
+					$gone[] = $term;
+				}
 			}
+
+			$flagged[ $taxonomy ] = array_values( array_diff( $flagged[ $taxonomy ] ?? [], $gone ) );
 		}
 
-		delete_option( 'fakerpress.module_flag.' . static::get_slug() );
+		$flagged = array_filter( $flagged );
+
+		if ( ! $flagged ) {
+			delete_option( $option );
+
+			return $deleted;
+		}
+
+		update_option( $option, $flagged );
 
 		return $deleted;
 	}
 
 	/**
-	 * Inserts the term with `wp_insert_term()` and adds its ID to the option that lists the FakerPress terms.
+	 * Inserts the term with `wp_insert_term()` and flags it with term meta.
 	 *
 	 * @param mixed           $response Response so far, ignored.
 	 * @param array           $data     Generated `name`, `taxonomy`, `description` and `parent_term`.
@@ -108,24 +266,28 @@ class Term extends Abstract_Module {
 			return $term_object;
 		}
 
-		$flagged = get_option( 'fakerpress.module_flag.' . $this::get_slug(), [] );
-
-		// Ensure that this option is an Array by resetting the variable.
-		if ( ! is_array( $flagged ) ) {
-			$flagged = [];
-		}
-
-		if ( ! isset( $flagged[ $data['taxonomy'] ] ) || ! is_array( $flagged[ $data['taxonomy'] ] ) ) {
-			$flagged[ $data['taxonomy'] ] = [];
-		}
-		$flagged[ $data['taxonomy'] ] = array_merge( $flagged[ $data['taxonomy'] ], (array) $term_object['term_id'] );
-
-		// When in posts relating is harder so we store in the Options Table.
-		update_option( 'fakerpress.module_flag.' . $this::get_slug(), $flagged );
+		update_term_meta( $term_object['term_id'], static::get_flag(), 1 );
+		add_term_meta( $term_object['term_id'], self::META_KEY_MODULE, static::get_slug(), true );
 
 		return $term_object['term_id'];
 	}
 
+
+	/**
+	 * Gets the taxonomies the generator may create terms in: the public ones whose terms the current user can manage.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @return string[] Taxonomy names.
+	 */
+	public static function get_allowed_taxonomies(): array {
+		return array_values(
+			array_filter(
+				get_taxonomies( [ 'public' => true ] ),
+				static fn( $taxonomy ) => current_user_can( get_taxonomy( $taxonomy )->cap->manage_terms )
+			)
+		);
+	}
 
 	/**
 	 * Parse the request data and generate the terms.
@@ -138,8 +300,9 @@ class Term extends Abstract_Module {
 	 * @param array $request  The request data.
 	 *
 	 * @since 0.11.0 Terms that fail to save are left out and their errors kept, see `get_errors()`.
+	 * @since 0.12.0 Only uses the taxonomies from get_allowed_taxonomies().
 	 *
-	 * @return array|WP_Error IDs of the created terms, or a WP_Error when the quantity is below one.
+	 * @return array|WP_Error IDs of the created terms, or a WP_Error when the quantity is below one or no taxonomy is allowed.
 	 */
 	public function parse_request( int $qty, array $request = [] ) {
 		$this->errors = [];
@@ -152,10 +315,15 @@ class Term extends Abstract_Module {
 
 		$name_size = get( $request, 'size' );
 
-		// Fetch taxonomies.
-		$taxonomies = get( $request, 'taxonomies', '' );
-		$taxonomies = array_map( 'trim', explode( ',', $taxonomies ) );
-		$taxonomies = array_intersect( get_taxonomies( [ 'public' => true ] ), $taxonomies );
+		// With no taxonomy asked for, the allowed ones with an admin UI; a name that is not allowed never widens the choice.
+		$requested  = array_filter( array_map( 'trim', explode( ',', (string) get( $request, 'taxonomies', '' ) ) ), static fn( $taxonomy ) => $taxonomy !== '' );
+		$taxonomies = $requested
+			? array_intersect( static::get_allowed_taxonomies(), $requested )
+			: array_filter( static::get_allowed_taxonomies(), static fn( $taxonomy ) => get_taxonomy( $taxonomy )->show_ui );
+
+		if ( ! $taxonomies ) {
+			return new WP_Error( 'fakerpress_no_taxonomy', __( 'None of these taxonomies is public and open for your user to manage its terms.', 'fakerpress' ) );
+		}
 
 		$metas   = get( $request, 'meta', [] );
 		$results = [];

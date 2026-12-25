@@ -74,3 +74,14 @@ export function phpJsonEncode( data: unknown ): string {
 
 	return result;
 }
+
+/**
+ * Builds the PHP file that returns the data.
+ *
+ * PHP reads `\\` in a single-quoted string as `\`, so every backslash of the JSON is doubled.
+ * @param data
+ */
+export function phpDataFile( data: unknown ): string {
+	const json = phpJsonEncode( data ).replaceAll( '\\', '\\\\' );
+	return `<?php return json_decode( '${ json }' );`;
+}

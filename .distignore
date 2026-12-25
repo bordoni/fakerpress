@@ -40,6 +40,7 @@ package.json.md5
 # Read me and markdown files.
 contributing.md
 readme.md
+CHANGELOG.md
 
 # Tests and QA tooling.
 tests/

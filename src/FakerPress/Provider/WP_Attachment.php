@@ -12,6 +12,8 @@ use FakerPress\Provider\Image\LoremPicsum;
 use FakerPress\Provider\Image\Placeholder;
 use function FakerPress\carbon;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates the fields of a fake attachment post, including the remote image URL to download.
  */
@@ -198,22 +200,6 @@ class WP_Attachment extends Base {
 		}
 
 		return $this->generator->randomElement( (array) $haystack );
-	}
-
-	/**
-	 * Builds a post password with a callback.
-	 *
-	 * @param callable|null $generator Callback that returns the password; null means no password.
-	 * @param array         $args      Arguments passed to the callback.
-	 *
-	 * @return string The password, or an empty string when there is no callback.
-	 */
-	public function post_password( $generator = null, $args = [] ) {
-		if ( is_null( $generator ) ) {
-			return '';
-		}
-
-		return call_user_func_array( $generator, $args );
 	}
 
 	/**
