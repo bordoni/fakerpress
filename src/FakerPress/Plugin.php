@@ -206,6 +206,8 @@ class Plugin {
 		singleton( Utils::class, Utils::class );
 		singleton( Admin\Run_Filter::class, Admin\Run_Filter::class );
 
+		singleton( Provider\Image\Openverse_Client::class, Provider\Image\Openverse_Client::class );
+
 		bind( REST\Endpoints\Comments::class, REST\Endpoints\Comments::class );
 		bind( REST\Endpoints\Posts::class, REST\Endpoints\Posts::class );
 		bind( REST\Endpoints\Users::class, REST\Endpoints\Users::class );

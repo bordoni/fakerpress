@@ -51,4 +51,26 @@ describe( 'AttachmentsPage', () => {
 		expect( screen.getByText( 'Caption' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Description' ) ).toBeInTheDocument();
 	} );
+
+	it( 'hides the Openverse search field for other providers', () => {
+		render( <AttachmentsPage /> );
+
+		expect(
+			screen.queryByText( 'Openverse Search' )
+		).not.toBeInTheDocument();
+	} );
+
+	it( 'shows the Openverse search field when Openverse is selected', () => {
+		( window as any ).fakerpressPageConfig.data.image_providers = [
+			{ value: 'openverse', label: 'Openverse' },
+			{ value: 'placeholder', label: 'Placehold.co' },
+		];
+
+		render( <AttachmentsPage /> );
+
+		expect( screen.getByText( 'Openverse Search' ) ).toBeInTheDocument();
+		expect(
+			screen.getByPlaceholderText( 'E.g. mountain landscape' )
+		).toHaveAttribute( 'maxlength', '100' );
+	} );
 } );

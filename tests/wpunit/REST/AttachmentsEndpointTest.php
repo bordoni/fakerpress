@@ -81,13 +81,18 @@ class AttachmentsEndpointTest extends \Codeception\TestCase\WPTestCase {
 	 *
 	 * @since 0.9.0
 	 *
-	 * @param false|array $preempt  Whether to preempt the request.
-	 * @param array       $args     HTTP request arguments.
-	 * @param string      $url      The request URL.
+	 * @param false|array|\WP_Error $preempt Whether to preempt the request.
+	 * @param array                 $args    HTTP request arguments.
+	 * @param string                $url     The request URL.
 	 *
-	 * @return array Fake HTTP response.
+	 * @return array|\WP_Error Fake HTTP response, or the response an earlier mock returned.
 	 */
-	public function mock_http_request( $preempt, $args, $url ): array {
+	public function mock_http_request( $preempt, $args, $url ): array|\WP_Error {
+		// A higher-priority mock already answered this request.
+		if ( false !== $preempt ) {
+			return $preempt;
+		}
+
 		// When download_url() uses stream mode, write the body to the temp file
 		// since the HTTP transport is bypassed by pre_http_request.
 		if ( ! empty( $args['filename'] ) ) {
@@ -215,6 +220,96 @@ class AttachmentsEndpointTest extends \Codeception\TestCase\WPTestCase {
 
 		$id = $response->get_data()['data']['ids'][0];
 		$this->assertMatchesRegularExpression( '/[\x{3040}-\x{30FF}\x{4E00}-\x{9FFF}]/u', get_post_meta( $id, 'fp_locale_person', true ) );
+	}
+
+	/**
+	 * Verify that an attachment can be generated from an Openverse search.
+	 *
+	 * @test
+	 */
+	public function it_should_generate_an_openverse_attachment(): void {
+		$this->set_admin_user();
+
+		add_filter( 'pre_http_request', [ $this, 'mock_openverse_search' ], 5, 3 );
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'        => 1,
+				'provider'        => 'openverse',
+				'openverse_query' => 'mountain landscape',
+			]
+		);
+
+		remove_filter( 'pre_http_request', [ $this, 'mock_openverse_search' ], 5 );
+
+		$this->assert_success_response( $response );
+
+		$data = $response->get_data();
+		$id   = $data['data']['ids'][0];
+
+		$this->assertStringContainsString( 'Mountain by Jane Doe is licensed CC BY 4.0', get_post_field( 'post_excerpt', $id ) );
+		$this->assertSame( 'https://example.com/photos/mountain-123/', get_post_meta( $id, '_fakerpress_source_url', true ) );
+		$this->assertStringContainsString( 'Mountain by Jane Doe is licensed CC BY 4.0', (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) );
+	}
+
+	/**
+	 * Verify that an over-long Openverse query is rejected before any request.
+	 *
+	 * @test
+	 */
+	public function it_should_reject_an_openverse_query_longer_than_100_characters(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'        => 1,
+				'provider'        => 'openverse',
+				'openverse_query' => str_repeat( 'a', 101 ),
+			]
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+	}
+
+	/**
+	 * Mock an Openverse search response; downloads keep using the JPEG mock.
+	 *
+	 * @param false|array $preempt Whether to preempt the request.
+	 * @param array       $args    HTTP request arguments.
+	 * @param string      $url     The request URL.
+	 *
+	 * @return false|array Preempted response for the API, otherwise the incoming value.
+	 */
+	public function mock_openverse_search( $preempt, $args, $url ) {
+		if ( ! str_starts_with( $url, 'https://api.openverse.org/v1/images/' ) ) {
+			return $preempt;
+		}
+
+		return [
+			'response' => [
+				'code'    => 200,
+				'message' => 'OK',
+			],
+			'body'     => wp_json_encode(
+				[
+					'results' => [
+						[
+							'id'                 => 'a1b2c3d4-0000-4000-8000-000000000001',
+							'url'                => 'https://93.184.216.34/mountain-1600.jpg',
+							'foreign_landing_url' => 'https://example.com/photos/mountain-123/',
+							'creator'            => 'Jane Doe',
+							'license'            => 'by-sa',
+							'license_version'    => '4.0',
+							'attribution'        => 'Mountain by Jane Doe is licensed CC BY 4.0',
+						],
+					],
+				]
+			),
+		];
 	}
 
 	/**

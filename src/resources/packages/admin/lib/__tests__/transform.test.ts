@@ -296,6 +296,60 @@ describe( 'transform', () => {
 			} );
 		} );
 
+		it( 'attachments with Openverse send the search query', () => {
+			expect(
+				transformAttachmentsForm( {
+					qty: { min: 1, max: 1 },
+					date: {
+						preset: 'today',
+						start: '2026-10-17',
+						end: '2026-10-17',
+					},
+					locale: 'en_US',
+					provider: 'openverse',
+					openverse_query: 'mountain landscape',
+					width: { min: 800, max: 800 },
+					height: { min: undefined, max: undefined },
+					aspect_ratio: 1.5,
+					parents: [],
+					author: [],
+					alt_text: false,
+					caption: false,
+					description: false,
+					meta: [],
+				} )
+			).toMatchObject( {
+				provider: 'openverse',
+				openverse_query: 'mountain landscape',
+			} );
+		} );
+
+		it( 'attachments without Openverse leave the search query out', () => {
+			const params = transformAttachmentsForm( {
+				qty: { min: 1, max: 1 },
+				date: {
+					preset: 'today',
+					start: '2026-10-17',
+					end: '2026-10-17',
+				},
+				locale: 'en_US',
+				provider: 'placeholder',
+				openverse_query: 'mountain landscape',
+				width: { min: 800, max: 800 },
+				height: { min: undefined, max: undefined },
+				aspect_ratio: 1.5,
+				parents: [],
+				author: [],
+				alt_text: false,
+				caption: false,
+				description: false,
+				meta: [],
+			} );
+
+			expect( params.provider ).toBe( 'placeholder' );
+			expect( params.openverse_query ).toBeUndefined();
+		} );
+
 		it( 'attachments with one size bound send that exact size', () => {
 			const params = transformAttachmentsForm( {
 				qty: { min: 1, max: 1 },

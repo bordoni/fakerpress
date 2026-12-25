@@ -10,6 +10,7 @@ namespace FakerPress\Admin\View;
 use FakerPress\Module\Post;
 use FakerPress\Provider\Image\Placeholder;
 use FakerPress\Provider\Image\LoremPicsum;
+use FakerPress\Provider\Image\Openverse;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -140,6 +141,10 @@ class Post_View extends Abstract_View {
 				[
 					'value' => LoremPicsum::ID,
 					'label' => 'Lorem Picsum',
+				],
+				[
+					'value' => Openverse::ID,
+					'label' => 'Openverse',
 				],
 			],
 			'default_taxonomy' => $default_taxonomy,

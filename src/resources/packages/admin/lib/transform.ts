@@ -258,11 +258,12 @@ export function transformCommentsForm( data: {
 /**
  * Transform Attachments form data for the REST API.
  *
- * @param data              Attachments form values.
+ * @param data                 Attachments form values.
  * @param data.qty
  * @param data.date
  * @param data.locale
  * @param data.provider
+ * @param data.openverse_query
  * @param data.width
  * @param data.height
  * @param data.aspect_ratio
@@ -278,6 +279,7 @@ export function transformAttachmentsForm( data: {
 	date: DateRange;
 	locale: string;
 	provider: string;
+	openverse_query?: string;
 	width: RangeValue;
 	height: RangeValue;
 	aspect_ratio: number;
@@ -304,6 +306,8 @@ export function transformAttachmentsForm( data: {
 		...dateToParams( data.date ),
 		locale: data.locale,
 		provider: data.provider,
+		openverse_query:
+			data.provider === 'openverse' ? data.openverse_query : undefined,
 		width: { min: widthMin, max: widthMax },
 		height: hasHeight ? { min: heightMin, max: heightMax } : undefined,
 		aspect_ratio: data.aspect_ratio || undefined,
