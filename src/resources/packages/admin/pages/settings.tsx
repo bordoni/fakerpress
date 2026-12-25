@@ -70,6 +70,9 @@ export default function SettingsPage() {
 	const [ capability, setCapability ] = useState( savedCapability );
 	const [ isSaving, setIsSaving ] = useState( false );
 
+	const hasPixabayKey = data.has_pixabay_key === true;
+
+	const [ apiKey, setApiKey ] = useState( '' );
 	const [ phrase, setPhrase ] = useState( '' );
 	const [ dialogOpen, setDialogOpen ] = useState( false );
 	const [ notice, setNotice ] = useState< Notice | null >( null );
@@ -196,6 +199,14 @@ export default function SettingsPage() {
 		} );
 	}, [ capability, requestNonce ] );
 
+	const handleSaveApiKey = useCallback( () => {
+		postForm( {
+			_wpnonce: requestNonce,
+			'fakerpress[pixabay_api_key]': apiKey.trim(),
+			'fakerpress[actions][save_pixabay_key]': '1',
+		} );
+	}, [ apiKey, requestNonce ] );
+
 	return (
 		<PageLayout title={ __( 'Settings', 'fakerpress' ) }>
 			{ displayedNotice && (
@@ -263,6 +274,43 @@ export default function SettingsPage() {
 					</Button>
 				</div>
 			</FormField>
+
+			<FormField
+				label={ __( 'Pixabay API key', 'fakerpress' ) }
+				htmlFor="pixabay_api_key"
+				description={ __(
+					'Add your free Pixabay API key to enable Pixabay images. Get your key from the Pixabay API documentation after signing in. The saved key stays on the server and is not shown here.',
+					'fakerpress'
+				) }
+			>
+				<Input
+					id="pixabay_api_key"
+					type="password"
+					autoComplete="off"
+					maxLength={ 200 }
+					value={ apiKey }
+					onChange={ ( e ) => setApiKey( e.target.value ) }
+					placeholder={
+						hasPixabayKey
+							? __(
+									'A key is saved. Enter a new key to replace it.',
+									'fakerpress'
+							  )
+							: __( 'Enter your Pixabay API key', 'fakerpress' )
+					}
+				/>
+			</FormField>
+
+			<div className="fp:pt-4">
+				<Button
+					onClick={ handleSaveApiKey }
+					disabled={ ! apiKey.trim() || isSaving || isErasing }
+				>
+					{ __( 'Save API key', 'fakerpress' ) }
+				</Button>
+			</div>
+
+			<div className="fp:border-t fp:my-8" />
 
 			<FormField
 				label={ __( 'Erase faked data', 'fakerpress' ) }

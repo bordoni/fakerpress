@@ -10,6 +10,7 @@ namespace FakerPress\Admin\View;
 use FakerPress\Admin;
 use FakerPress\Admin\View\Factory as View_Factory;
 use FakerPress\Plugin;
+use FakerPress\Provider\Image\Pixabay_Client;
 use function FakerPress\get_generate_capability;
 use function FakerPress\get_request_var;
 use function FakerPress\is_role_capability;
@@ -112,6 +113,8 @@ class Settings_View extends Abstract_View {
 	 * @since 0.12.0 Adds the generate capability setting and the capabilities it offers.
 	 */
 	protected function get_page_data(): array {
+		$pixabay_key = Plugin::get( Pixabay_Client::OPTION_KEY, '' );
+
 		$saved   = get_option( GENERATE_CAPABILITY_OPTION );
 		$saved   = is_role_capability( $saved ) ? $saved : 'manage_options';
 		$options = [
@@ -126,6 +129,7 @@ class Settings_View extends Abstract_View {
 
 		return [
 			'erase_phrase'                  => 'Let it Go!',
+			'has_pixabay_key'               => is_string( $pixabay_key ) && trim( $pixabay_key ) !== '',
 			'generate_capability'           => $saved,
 			'generate_capability_effective' => get_generate_capability(),
 			'generate_capabilities'         => array_map(
@@ -174,6 +178,32 @@ class Settings_View extends Abstract_View {
 		// The Abstract just checks for a nonce actually super handy.
 		if ( ! parent::parse_request() ) {
 			return null;
+		}
+
+		if ( get_request_var( [ 'fakerpress', 'actions', 'save_pixabay_key' ] ) ) {
+			if ( ! current_user_can( $this->get_capability_required() ) ) {
+				return Admin::add_message( __( 'You do not have permission to update API keys.', 'fakerpress' ), 'error' );
+			}
+
+			$value = get_request_var( [ 'fakerpress', 'pixabay_api_key' ], '' );
+
+			if ( ! is_string( $value ) || trim( $value ) === '' ) {
+				return Admin::add_message( __( 'Enter a Pixabay API key to save it.', 'fakerpress' ), 'error' );
+			}
+
+			$api_key = sanitize_text_field( $value );
+
+			if ( trim( $api_key ) === '' ) {
+				return Admin::add_message( __( 'Enter a valid Pixabay API key.', 'fakerpress' ), 'error' );
+			}
+
+			if ( strlen( $api_key ) > 200 ) {
+				return Admin::add_message( __( 'The Pixabay API key is too long.', 'fakerpress' ), 'error' );
+			}
+
+			Plugin::update( Pixabay_Client::OPTION_KEY, $api_key );
+
+			return Admin::add_message( __( 'The Pixabay API key has been saved.', 'fakerpress' ) );
 		}
 
 		if ( is_string( get_request_var( [ 'fakerpress', 'actions', 'save' ] ) ) ) {

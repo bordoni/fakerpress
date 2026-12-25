@@ -206,6 +206,15 @@ class Plugin {
 		singleton( Utils::class, Utils::class );
 		singleton( Admin\Run_Filter::class, Admin\Run_Filter::class );
 
+		singleton(
+			Provider\Image\Pixabay_Client::class,
+			static function () {
+				return new Provider\Image\Pixabay_Client(
+					(string) static::get( Provider\Image\Pixabay_Client::OPTION_KEY, '' )
+				);
+			}
+		);
+
 		bind( REST\Endpoints\Comments::class, REST\Endpoints\Comments::class );
 		bind( REST\Endpoints\Posts::class, REST\Endpoints\Posts::class );
 		bind( REST\Endpoints\Users::class, REST\Endpoints\Users::class );

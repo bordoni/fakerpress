@@ -20,6 +20,7 @@ import type { MetaRule } from '../../lib/types';
 const DEFAULT_PROVIDER_OPTIONS: ComboboxOption[] = [
 	{ value: 'placeholder', label: 'Placehold.co' },
 	{ value: 'lorempicsum', label: 'Lorem Picsum' },
+	{ value: 'pixabay', label: 'Pixabay' },
 ];
 
 /** Default weight for a new meta rule, as in the stable generator. */
@@ -115,7 +116,11 @@ function defaultConfigForType(
 		case 'attachment':
 			return {
 				store: 'id',
-				providers: providerOptions.map( ( o ) => o.value ).join( ',' ),
+				// Credential-backed providers are opt-in rather than selected by default.
+				providers: providerOptions
+					.filter( ( o ) => o.value !== 'pixabay' )
+					.map( ( o ) => o.value )
+					.join( ',' ),
 			};
 		case 'elements':
 			return { elements: '', qty: [ 1, 3 ], separator: ',' };

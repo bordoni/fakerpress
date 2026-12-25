@@ -344,6 +344,48 @@ class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Pixabay failures keep their public error code and HTTP status.
+	 *
+	 * @test
+	 */
+	public function it_should_map_a_pixabay_exception_to_an_error_response(): void {
+		$module = new class() extends \FakerPress\Module\Attachment {
+			/**
+			 * Simulates an API-key failure.
+			 *
+			 * @param int   $qty Number of items.
+			 * @param array $request Request parameters.
+			 *
+			 * @return array Never returns.
+			 * @throws \FakerPress\Exceptions\Pixabay_Exception Always.
+			 */
+			public function parse_request( $qty, $request = [] ) {
+				throw \FakerPress\Exceptions\Pixabay_Exception::missing_api_key();
+			}
+		};
+		$runner = new class() {
+			use \FakerPress\REST\Traits\Handles_Batching;
+
+			/**
+			 * Runs one batch for the given module.
+			 *
+			 * @param \FakerPress\Module\Abstract_Module $module The module.
+			 *
+			 * @return array|WP_Error
+			 */
+			public function run( \FakerPress\Module\Abstract_Module $module ): array|WP_Error {
+				return $this->run_batched_generation( $module, 1, [] );
+			}
+		};
+
+		$result = $runner->run( $module );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'fakerpress_pixabay_key_missing', $result->get_error_code() );
+		$this->assertSame( 400, $result->get_error_data()['status'] );
+	}
+
+	/**
 	 * The module keeps throwing when it is called directly, outside the REST layer.
 	 *
 	 * @test

@@ -12,7 +12,8 @@ export const attachmentsSchema = z.object( {
 		end: z.string().default( '' ),
 	} ),
 	locale: z.string().default( 'en_US' ),
-	provider: z.string().default( 'placehold_co' ),
+	provider: z.string().default( 'placeholder' ),
+	pixabay_query: z.string().max( 100 ).default( '' ),
 	width: z.object( {
 		min: z.number().min( 1 ).default( 50 ),
 		max: z.number().min( 1 ).default( 3000 ),
