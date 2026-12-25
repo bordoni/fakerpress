@@ -455,6 +455,29 @@ describe( 'useGenerateModule', () => {
 		);
 	} );
 
+	it( 'keeps the run ID of a first batch that stopped halfway', async () => {
+		mockApiFetch.mockRejectedValueOnce( {
+			code: 'fakerpress_generation_failed',
+			message: 'Generation stopped by an error: Provider exploded.',
+			data: {
+				status: 500,
+				run_id: '01936c1e-8f2a-7c3b-9d4e-5f60718293a4',
+				generated: 2,
+			},
+		} );
+
+		const { result } = renderHook( () => useGenerateModule( 'posts' ) );
+
+		await act( async () => {
+			await result.current.generate( { quantity: 5 } );
+		} );
+
+		expect( result.current.errorDetails?.runId ).toBe(
+			'01936c1e-8f2a-7c3b-9d4e-5f60718293a4'
+		);
+		expect( result.current.errorDetails?.saved ).toBe( 2 );
+	} );
+
 	it( 'reads the message, code and status from a REST error body', async () => {
 		mockApiFetch.mockRejectedValueOnce( {
 			code: 'insufficient_permissions',
@@ -679,5 +702,6 @@ describe( 'useGenerateModule', () => {
 			)
 		).toBe( false );
 		expect( result.current.error ).toBe( 'Server error' );
+		expect( result.current.errorDetails?.runId ).toBe( runId );
 	} );
 } );

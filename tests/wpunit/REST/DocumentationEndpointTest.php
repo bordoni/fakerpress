@@ -122,6 +122,8 @@ class DocumentationEndpointTest extends \Codeception\TestCase\WPTestCase {
 			'/erase',
 			'/erase/status',
 			'/runs/finish',
+			'/runs/items',
+			'/runs/undo',
 		];
 
 		foreach ( $expected_paths as $path ) {

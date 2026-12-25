@@ -194,6 +194,7 @@ class Post extends Abstract_Module {
 	 * comments FakerPress did not create, because deleting a post deletes all of its comments.
 	 *
 	 * @since 0.11.0 Keeps flagged posts FakerPress did not generate, and posts that have comments it did not create.
+	 * @since 0.12.2 Also takes the post out of the terms of taxonomies its post type does not have.
 	 *
 	 * @param int|\WP_Post|array $item Post ID, post object, or a list of either.
 	 *
@@ -232,7 +233,16 @@ class Post extends Abstract_Module {
 			return false;
 		}
 
-		return wp_delete_post( $item->ID, true );
+		$deleted = wp_delete_post( $item->ID, true );
+
+		// The generator can file a post under a taxonomy its post type does not have, and WordPress leaves those terms
+		// on the deleted post. A taxonomy links or users can have too numbers their objects the same way, so it is left alone.
+		if ( $deleted && ! \WP_Post::get_instance( $item->ID ) ) {
+			$taxonomies = array_filter( get_taxonomies( [], 'objects' ), static fn( $taxonomy ) => $taxonomy->object_type && ! array_diff( $taxonomy->object_type, get_post_types() ) );
+			wp_delete_object_term_relationships( $item->ID, array_keys( $taxonomies ) );
+		}
+
+		return $deleted;
 	}
 
 	/**
@@ -257,7 +267,55 @@ class Post extends Abstract_Module {
 		update_post_meta( $post_id, static::get_flag(), 1 );
 		update_post_meta( $post_id, self::META_KEY_MODULE, static::get_slug() );
 
+		$this->assign_default_product_type( $post_id );
+
 		return $post_id;
+	}
+
+	/**
+	 * Gives a generated WooCommerce product the `simple` type when it was saved without one.
+	 *
+	 * Runs after the insert because `wp_insert_post()` skips `tax_input` when the current user cannot assign
+	 * the terms, or when there is no user, as in WP-CLI and cron.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param int $post_id The generated post.
+	 *
+	 * @return void
+	 */
+	private function assign_default_product_type( int $post_id ): void {
+		if ( get_post_type( $post_id ) !== 'product' || ! is_object_in_taxonomy( 'product', 'product_type' ) ) {
+			return;
+		}
+
+		if ( has_term( '', 'product_type', $post_id ) ) {
+			return;
+		}
+
+		wp_set_object_terms( $post_id, 'simple', 'product_type' );
+	}
+
+	/**
+	 * Resolves the comment status a generated post may have, honouring the post type supports.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $post_type      Generated post type.
+	 * @param mixed  $comment_status Comment status the provider picked for this post.
+	 *
+	 * @return string `open` or `closed`.
+	 */
+	protected function resolve_comment_status( string $post_type, mixed $comment_status ): string {
+		if ( ! post_type_supports( $post_type, 'comments' ) ) {
+			return 'closed';
+		}
+
+		if ( ! in_array( $comment_status, [ 'open', 'closed' ], true ) ) {
+			$comment_status = get_default_comment_status( $post_type );
+		}
+
+		return $comment_status === 'open' ? 'open' : 'closed';
 	}
 
 	/**
@@ -347,7 +405,15 @@ class Post extends Abstract_Module {
 			$this->set( 'tax_input', $taxonomies_configuration );
 
 			$generated = $this->generate();
-			$post_id   = $generated->save();
+
+			$generated_post_type = (string) $generated->get_value( 'post_type' );
+			$generated_comments  = $this->resolve_comment_status( $generated_post_type, $generated->get_value( 'comment_status' ) );
+			$pings_open          = $generated_comments === 'open' && post_type_supports( $generated_post_type, 'trackbacks' );
+
+			$this->data['comment_status']->value = $generated_comments;
+			$this->data['ping_status']->value    = $pings_open ? 'open' : 'closed';
+
+			$post_id = $generated->save();
 
 			if ( is_wp_error( $post_id ) ) {
 				$this->errors[] = $post_id;

@@ -479,6 +479,7 @@ class Attachment extends Abstract_Module {
 	 * @since 0.5.0
 	 * @since 0.12.0 Respects the multisite upload space, accepts JPEG, PNG, GIF, WebP and AVIF images only, and always
 	 *               deletes the temporary file.
+	 * @since 0.12.2 Refuses a URL without an http(s) scheme and a host before any request is made. The request checks the host.
 	 *
 	 * @param string  $url            Which URL we are using to download.
 	 * @param integer $post_parent_id Which post this will be attached to.
@@ -486,6 +487,12 @@ class Attachment extends Abstract_Module {
 	 * @return int|WP_Error            Attachment ID or WP_Error.
 	 */
 	protected function handle_download( $url, $post_parent_id = 0 ) {
+		$url_parts = wp_parse_url( (string) $url );
+
+		if ( empty( $url_parts['host'] ) || ! in_array( strtolower( $url_parts['scheme'] ?? '' ), [ 'http', 'https' ], true ) ) {
+			return new WP_Error( 'fakerpress_invalid_url', __( 'The image URL is not valid.', 'fakerpress' ) );
+		}
+
 		if ( is_multisite() && ! is_upload_space_available() ) {
 			return new WP_Error( 'fakerpress_upload_space', __( 'This site has used all of its upload space.', 'fakerpress' ) );
 		}
