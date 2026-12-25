@@ -23,6 +23,8 @@ use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Presets
  *
@@ -127,7 +129,8 @@ class Presets extends Abstract_Endpoint {
 	/**
 	 * Check permission for the module named in the URL.
 	 *
-	 * The module lives in the path, so it is available before the body is read.
+	 * The module lives in the path, so it is available before the body is read. As on the generate
+	 * endpoints, the user also needs the capability get_access_capability() returns.
 	 *
 	 * @since 0.11.0
 	 *
@@ -146,7 +149,7 @@ class Presets extends Abstract_Endpoint {
 			return new WP_Error( $exception->get_error_code(), $exception->getMessage(), [ 'status' => $exception->get_status() ] );
 		}
 
-		return current_user_can( $capability );
+		return current_user_can( $this->get_access_capability() ) && current_user_can( $capability );
 	}
 
 	/**

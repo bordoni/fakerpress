@@ -10,6 +10,8 @@
 
 namespace FakerPress\Exceptions;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Preset_Exception.
  *

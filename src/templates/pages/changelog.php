@@ -9,6 +9,8 @@
 
 use function FakerPress\get_request_var;
 
+defined( 'ABSPATH' ) || exit;
+
 $only_version = get_request_var( 'version', null );
 
 $readme = include FakerPress\Plugin::path( 'src/data/readme.php' );

@@ -15,6 +15,8 @@ namespace FakerPress\Presets;
 use FakerPress\Exceptions\Invalid_Preset_Exception;
 use FakerPress\Exceptions\Preset_Exception;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Repository.
  *

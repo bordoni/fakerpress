@@ -315,14 +315,31 @@ class PresetsEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * A user with the module's capability still needs the one set under "Who can generate".
+	 *
+	 * @since 0.13.0
+	 *
+	 * @test
+	 */
+	public function it_should_require_the_access_capability(): void {
+		$this->set_user_with_role( 'editor' );
+
+		$response = $this->dispatch_rest_request( 'GET', '/fakerpress/v1/presets/posts' );
+
+		$this->assertSame( 403, $response->get_status() );
+	}
+
+	/**
 	 * Verify that the module in the URL drives the required capability.
 	 *
 	 * A user with publish_posts (author) can use posts presets but cannot use
-	 * users presets, which need create_users.
+	 * users presets, which need create_users. The site-wide access capability is lowered, so
+	 * only the module's own one decides.
 	 *
 	 * @test
 	 */
 	public function it_should_require_the_module_generate_capability(): void {
+		add_filter( 'fakerpress.rest.access_capability', static fn() => 'read' );
 		$this->set_user_with_role( 'author' );
 
 		$posts = $this->dispatch_rest_request( 'POST', $this->route, $this->preset_payload() );

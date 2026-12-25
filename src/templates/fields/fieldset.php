@@ -9,6 +9,8 @@
  * @package FakerPress
  */
 
+defined( 'ABSPATH' ) || exit;
+
 ?>
 <?php $this->render( 'components/container/start' ); ?>
 <td class="fakerpress-fields-row-full-width" colspan="100%">

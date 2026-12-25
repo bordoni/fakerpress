@@ -9,6 +9,8 @@
  * @package FakerPress
  */
 
+defined( 'ABSPATH' ) || exit;
+
 ?>
 <table class="fakerpress-fieldset-table" style="display: table;">
 	<tbody>
