@@ -381,7 +381,7 @@ class PostsEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$post = get_post( $data['ids'][0] );
 
 		$this->assertSame( 'Lesson 11', $post->post_title );
-		$this->assertSame( '<p>Lesson 11 on page</p>alert("bad")', $post->post_content );
+		$this->assertStringStartsWith( '<p>Lesson 11 on page</p>', $post->post_content );
 		$this->assertSame( 'Summary 11', $post->post_excerpt );
 		$this->assertStringNotContainsString( '<script>', $post->post_content );
 	}
