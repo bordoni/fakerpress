@@ -8,7 +8,7 @@ FakerPress is a clean way to generate fake and dummy content to your WordPress, 
 **Tags:** [generator](http://wordpress.org/plugins/tags/generator), [dummy content](http://wordpress.org/plugins/tags/dummy+content), [lorem ipsum](http://wordpress.org/plugins/tags/lorem+ipsum), [testing](http://wordpress.org/plugins/tags/testing), [developer](http://wordpress.org/plugins/tags/developer)  
 **Requires at least:** 6.6  
 **Tested up to:** 7.2  
-**Stable tag:** 0.12.1  
+**Stable tag:** 0.12.2  
 **License:** [GPLv2 or later](http://www.gnu.org/licenses/gpl-2.0.html)  
 **Requires PHP:** 8.1  
 **Donate link:** https://fakerpress.com/r/sponsor  
@@ -162,10 +162,14 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpress/blob/main/CHANGELOG.md).
 
-### 0.12.2 &mdash; TBD ###
+### 0.12.2 &mdash; 25 of December 2026 ###
 * Feature - See and undo what a run made. When Generate finishes, or stops halfway, the result links to the WordPress lists of posts, media, users, comments and terms filtered to that run, and administrators get an Undo button that permanently deletes only that run, in batches. It keeps what it can tell the rest of the site uses and says why: posts with comments from outside the run, images and terms something else uses, pages in a menu or set as the homepage, anything something else is nested under, and users who own content. The new `GET /fakerpress/v1/runs/items` and `POST /fakerpress/v1/runs/undo` routes do the same for any run ID. Props @faisalahammad [[#121](https://github.com/bordoni/fakerpress/issues/121)]
 * Tweak - A generate request that stops with an error returns the `run_id` of what it already saved. [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+* Tweak - A malformed image URL is refused with a clear error before anything is downloaded. Props @faisalahammad [[#332](https://github.com/bordoni/fakerpress/pull/332)]
 * Fix - Deleting a generated post also removes it from terms its post type does not support, such as a tag on a page. WordPress left those behind. [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+* Fix - Generated users no longer get an email address that an account with a different login already uses, such as a scrambled user. Props @faisalahammad [[#292](https://github.com/bordoni/fakerpress/pull/292)]
+* Fix - Generated WooCommerce products are saved with the simple product type when none is configured, so WooCommerce's product type filter finds them. Props @faisalahammad [[#295](https://github.com/bordoni/fakerpress/pull/295)]
+* Fix - Generated posts follow their post type: comments and pings stay closed when it does not support them, and pings follow the Comment Status you pick instead of being random. Props @faisalahammad [[#296](https://github.com/bordoni/fakerpress/pull/296)]
 
 ### 0.12.1 &mdash; 17 of December 2026 ###
 * Feature - Erasing faked data runs in batches over the REST API, so a site with thousands of generated items no longer times out halfway. The Settings page shows a progress bar and says how many items were erased, kept or could not be erased, and why. Erasing needs `manage_options`, whatever "Who can generate" is set to. The new `GET /fakerpress/v1/erase/status` and `POST /fakerpress/v1/erase` routes replace the old erase form, which is gone. Props @faisalahammad [[#285](https://github.com/bordoni/fakerpress/pull/285)]
@@ -303,18 +307,6 @@ Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpres
 ### 0.7.2 &mdash; 18 of May 2025 ###
 * Fix - Resolve all fatals related to compatibility with version of Faker `1.24+`.
 * Fix - Resolve some incompatibilities with WP Script build tools.
-
-### 0.7.1 &mdash; 18 of May 2025 ###
-* Fix - Move the registration of the menus to avoid problems with `_load_textdomain_just_in_time()` notices
-* Fix - Resolve problems with `count()` applying to a String instead of an Array for PHP 8.1+
-* Fix - Resolve fatals for newChronos being a bad string replacement.
-
-### 0.7.0 &mdash; 16 of May 2025 ###
-* Version - Update dependency `fakerphp/faker` to `1.24`
-* Version - Update dependency `lucatume/di52` to `0.4`
-* Tweak - Modified date handling from using `Carbon` to use `Chronos`.
-* Fix - Improved password for the randomized Users created, prevents weird scenarios with faked users allowing brute-force login. Props @rinatkhaziev
-* Fix - Prevent fatals related to `$min` param on Meta Value generation for PHP 8.1+. Props @kubiq
 
 
 ## Upgrade Notice ##
