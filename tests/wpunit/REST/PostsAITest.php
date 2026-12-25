@@ -135,6 +135,8 @@ class PostsAITest extends \Codeception\TestCase\WPTestCase {
 	 * @test
 	 */
 	public function it_should_require_manage_options_for_ai(): void {
+		// Let editors generate, so only the AI check can stop them.
+		add_filter( 'fakerpress.rest.access_capability', static fn() => 'edit_posts' );
 		$this->set_user_with_role( 'editor' );
 
 		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'quantity' => 1, 'use_ai' => true ] );
