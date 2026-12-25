@@ -9,6 +9,8 @@ namespace FakerPress\Contracts;
 
 use FakerPress\ThirdParty\lucatume\DI52\ServiceProvider as DI52_Service_Provider;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Abstract class for Service Providers.
  *

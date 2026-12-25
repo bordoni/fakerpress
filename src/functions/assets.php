@@ -7,6 +7,8 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Shortcut for FakerPress\Utils\Assets::register(), include a single asset
  *
