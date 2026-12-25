@@ -98,7 +98,7 @@ Every generator has a REST endpoint, which creates large amounts of content in b
 
 = Generate Attachments =
 
-Create image attachments with the dimensions you choose, from Placehold.co or Lorem Picsum, with optional alt text, captions, and descriptions. The caption always credits the source, and Lorem Picsum images name the Unsplash photographer when it is known.
+Create image attachments with the dimensions you choose, from Placehold.co or Lorem Picsum, with optional alt text, captions, and descriptions. The caption always credits the source, and Lorem Picsum images name the Unsplash photographer and link to the original photo in the description when Picsum provides the credit.
 
 = Types of Meta Included =
 
@@ -188,6 +188,10 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 == Changelog ==
 
 Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpress/blob/main/CHANGELOG.md).
+
+= 0.13.0 &mdash; TBD =
+
+* Fix - Lorem Picsum photos include a link to the original Unsplash photo and photographer in the attachment description, including images generated for posts and featured images. A plain-text credit is used when Picsum does not return the original photo. [[#174](https://github.com/bordoni/fakerpress/issues/174)]
 
 = 0.12.2 &mdash; 25 of December 2026 =
 

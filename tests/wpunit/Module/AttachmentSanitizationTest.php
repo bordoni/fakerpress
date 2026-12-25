@@ -66,12 +66,10 @@ class AttachmentSanitizationTest extends \Codeception\TestCase\WPTestCase {
 
 		$data = $method->invoke( $module, $request );
 
-		// The author should be sanitized — no HTML tags.
-		if ( $data['image_author'] !== null ) {
-			$this->assertStringNotContainsString( '<script>', $data['image_author'] );
-			$this->assertStringNotContainsString( '</script>', $data['image_author'] );
-			$this->assertSame( sanitize_text_field( $malicious_author ), $data['image_author'] );
-		}
+		// The author should be sanitized, with no HTML tags.
+		$this->assertStringNotContainsString( '<script>', $data['image_author'] );
+		$this->assertStringNotContainsString( '</script>', $data['image_author'] );
+		$this->assertSame( sanitize_text_field( $malicious_author ), $data['image_author'] );
 	}
 
 	/**
@@ -119,7 +117,7 @@ class AttachmentSanitizationTest extends \Codeception\TestCase\WPTestCase {
 
 		$data = $method->invoke( $module, $request );
 
-		// Non-string author should result in null (not used).
-		$this->assertNull( $data['image_author'] );
+		// A non-string author should be ignored.
+		$this->assertSame( '', $data['image_author'] );
 	}
 }
