@@ -220,7 +220,7 @@ export function transformUsersForm( data: {
 /**
  * Transform Comments form data for the REST API.
  *
- * @param data              Comments form values.
+ * @param data                    Comments form values.
  * @param data.type
  * @param data.post_type
  * @param data.qty
@@ -229,6 +229,7 @@ export function transformUsersForm( data: {
  * @param data.content_size
  * @param data.use_html
  * @param data.html_tags
+ * @param data.use_existing_users
  * @param data.meta
  */
 export function transformCommentsForm( data: {
@@ -240,6 +241,7 @@ export function transformCommentsForm( data: {
 	content_size: RangeValue;
 	use_html: boolean;
 	html_tags: string[];
+	use_existing_users: boolean;
 	meta: MetaRule[];
 } ): Record< string, unknown > {
 	return {
@@ -251,6 +253,7 @@ export function transformCommentsForm( data: {
 		content_size: rangeToPair( data.content_size ),
 		use_html: data.use_html,
 		html_tags: list( data.html_tags ),
+		use_existing_users: data.use_existing_users,
 		meta: metaToParam( data.meta ),
 	};
 }

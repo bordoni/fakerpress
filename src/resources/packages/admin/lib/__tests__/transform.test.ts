@@ -243,6 +243,7 @@ describe( 'transform', () => {
 					content_size: { min: 1, max: 5 },
 					use_html: false,
 					html_tags: [],
+					use_existing_users: true,
 					meta: [],
 				} )
 			).toEqual( {
@@ -254,6 +255,7 @@ describe( 'transform', () => {
 				content_size: [ 1, 5 ],
 				use_html: false,
 				html_tags: '',
+				use_existing_users: true,
 				meta: undefined,
 			} );
 		} );

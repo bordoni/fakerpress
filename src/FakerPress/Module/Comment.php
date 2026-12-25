@@ -278,11 +278,12 @@ class Comment extends Abstract_Module {
 	 * Parse the request data and generate the comments.
 	 *
 	 * @since 0.6.4
+	 * @since 0.11.0 Comments can be authored by a random existing user of the site.
 	 *
 	 * @throws \Exception Exceptions from the Faker generators are not caught.
 	 *
 	 * @param int   $qty     The quantity of comments to generate.
-	 * @param array $request The request data.
+	 * @param array $request The request data; `use_existing_users` authors each comment with a random site user.
 	 *
 	 * @since 0.11.0 Comments that fail to save are left out and their errors kept, see `get_errors()`.
 	 * @since 0.12.0 Only comments on the post types from get_allowed_post_types().
@@ -315,9 +316,40 @@ class Comment extends Abstract_Module {
 		$max_date = get( $request, [ 'interval_date', 'max' ] );
 		$metas    = get( $request, 'meta', [] );
 
+		$user_ids = [];
+
+		if ( is_truthy( get( $request, 'use_existing_users', false ) ) ) {
+			$user_ids = get_users(
+				[
+					'blog_id'     => get_current_blog_id(),
+					'fields'      => 'ID',
+					'count_total' => false,
+				]
+			);
+		}
+
 		$results = [];
 
 		for ( $i = 0; $i < $qty; $i++ ) {
+			$comment_user = false;
+
+			if ( ! empty( $user_ids ) ) {
+				$comment_user = get_userdata( $user_ids[ wp_rand( 0, count( $user_ids ) - 1 ) ] );
+			}
+
+			// An empty site or a user that no longer resolves keeps the comment anonymous.
+			$comment_user_id    = 0;
+			$comment_user_name  = null;
+			$comment_user_email = null;
+			$comment_user_url   = null;
+
+			if ( $comment_user instanceof \WP_User ) {
+				$comment_user_id    = $comment_user->ID;
+				$comment_user_name  = $comment_user->display_name;
+				$comment_user_email = $comment_user->user_email;
+				$comment_user_url   = $comment_user->user_url;
+			}
+
 			$this->set( 'comment_date', $min_date, $max_date );
 			$this->set(
 				'comment_content',
@@ -327,10 +359,10 @@ class Comment extends Abstract_Module {
 					'elements' => $comment_content_html_tags,
 				]
 			);
-			$this->set( 'user_id', 0 );
+			$this->set( 'user_id', $comment_user_id );
 			$this->set( 'comment_type', $comment_type );
 
-			$this->set( 'comment_author' );
+			$this->set( 'comment_author', $comment_user_name );
 			$this->set( 'comment_parent' );
 			$this->set( 'comment_author_IP' );
 			$this->set( 'comment_agent' );
@@ -341,8 +373,8 @@ class Comment extends Abstract_Module {
 				$this->set( 'comment_approved' );
 			}
 			$this->set( 'comment_post_ID', null, [ 'post_type' => $post_types ] );
-			$this->set( 'comment_author_email' );
-			$this->set( 'comment_author_url' );
+			$this->set( 'comment_author_email', $comment_user_email );
+			$this->set( 'comment_author_url', $comment_user_url );
 
 			$comment_id = $this->generate()->save();
 
