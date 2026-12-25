@@ -192,6 +192,7 @@ trait Handles_Batching {
 	 * @since 0.12.0 Collects the meta values that were not saved, for build_batched_response_data().
 	 * @since 0.12.1 Sets the run ID on the module for the batch only, so items saved outside a batch are
 	 *               never stamped with an ID from an earlier run.
+	 * @since 0.13.0 Fires the batch hooks.
 	 *
 	 * @param \FakerPress\Module\Abstract_Module $module   The module to run.
 	 * @param int                                $quantity How many items to generate in this batch.
@@ -239,7 +240,38 @@ trait Handles_Batching {
 		add_action( 'fakerpress.module.meta.value_refused', $collect, 10, 2 );
 
 		try {
-			return $module->parse_request( $quantity, $params );
+			/**
+			 * Fires before a batch of items is generated.
+			 *
+			 * Experimental, the arguments may change until 1.0.
+			 *
+			 * @since 0.13.0
+			 *
+			 * @param mixed  $module Module handling the batch.
+			 * @param string $run_id Identifier shared by the batches of one generation run.
+			 * @param array  $params Request parameters for this batch.
+			 */
+			do_action( 'fakerpress.module.before_generate_batch', $module, $run_id, $params );
+
+			$items = $module->parse_request( $quantity, $params );
+
+			if ( ! is_wp_error( $items ) ) {
+				/**
+				 * Fires after a batch of items was generated.
+				 *
+				 * Experimental, the arguments may change until 1.0.
+				 *
+				 * @since 0.13.0
+				 *
+				 * @param mixed  $module Module that generated the batch.
+				 * @param string $run_id Identifier shared by the batches of one generation run.
+				 * @param array  $items  IDs of the items generated in this batch.
+				 * @param array  $params Request parameters for this batch.
+				 */
+				do_action( 'fakerpress.module.after_generate_batch', $module, $run_id, $items, $params );
+			}
+
+			return $items;
 		} catch ( \Throwable $exception ) {
 			return new \WP_Error(
 				'fakerpress_generation_failed',

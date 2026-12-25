@@ -397,7 +397,14 @@ class Attachment extends Abstract_Module {
 			return false;
 		}
 
-		return wp_delete_attachment( $item->ID, true );
+		$deleted = wp_delete_attachment( $item->ID, true );
+
+		// The pre_delete_attachment filter can short circuit the delete, so check the attachment is gone.
+		if ( $deleted && ! \WP_Post::get_instance( $item->ID ) ) {
+			static::fire_item_deleted( $item->ID, $deleted );
+		}
+
+		return $deleted;
 	}
 
 	/**

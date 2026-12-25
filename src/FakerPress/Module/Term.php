@@ -225,6 +225,8 @@ class Term extends Abstract_Module {
 
 				if ( $deleted[ $taxonomy ][ $term ] === true ) {
 					$gone[] = $term;
+
+					static::fire_item_deleted( (int) $term, true );
 				}
 			}
 

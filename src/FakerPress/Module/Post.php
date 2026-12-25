@@ -240,6 +240,8 @@ class Post extends Abstract_Module {
 		if ( $deleted && ! \WP_Post::get_instance( $item->ID ) ) {
 			$taxonomies = array_filter( get_taxonomies( [], 'objects' ), static fn( $taxonomy ) => $taxonomy->object_type && ! array_diff( $taxonomy->object_type, get_post_types() ) );
 			wp_delete_object_term_relationships( $item->ID, array_keys( $taxonomies ) );
+
+			static::fire_item_deleted( $item->ID, $deleted );
 		}
 
 		return $deleted;

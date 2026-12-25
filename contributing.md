@@ -4,6 +4,8 @@ Please take a moment to review this document in order to make the contribution p
 
 Following these guidelines will help us get back to you more quickly, and will show that you care about making FakerPress better just like we do. In return, we'll do our best to respond to your issue or pull request as soon as possible with the same respect.
 
+If you are building an add-on or writing code that hooks into FakerPress, the [hooks reference](docs/hooks.md) lists every public action and filter with its arguments.
+
 
 ## Use the issue tracker
 
