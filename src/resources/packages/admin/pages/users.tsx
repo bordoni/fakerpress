@@ -14,6 +14,7 @@ import {
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
 import { LocaleField } from '../components/form/locale-field';
+import { SeedField } from '../components/form/seed-field';
 import { Switch } from '../components/ui/switch';
 import { Label } from '../components/ui/label';
 import type { MetaRule } from '../lib/types';
@@ -23,6 +24,7 @@ interface UsersFormData {
 	roles: string[];
 	description_size: { min: number | undefined; max: number | undefined };
 	locale: string;
+	seed: number | null;
 	use_html: boolean;
 	html_tags: string[];
 	meta: MetaRule[];
@@ -59,6 +61,7 @@ export default function UsersPage() {
 			roles: [],
 			description_size: { min: 1, max: 5 },
 			locale: 'en_US',
+			seed: null,
 			use_html: true,
 			html_tags: ( data.html_tags || [] ) as string[],
 			meta: [],
@@ -156,6 +159,17 @@ export default function UsersPage() {
 					control={ control }
 					render={ ( { field } ) => (
 						<LocaleField
+							value={ field.value }
+							onChange={ field.onChange }
+						/>
+					) }
+				/>
+
+				<Controller
+					name="seed"
+					control={ control }
+					render={ ( { field } ) => (
+						<SeedField
 							value={ field.value }
 							onChange={ field.onChange }
 						/>

@@ -19,6 +19,7 @@ import {
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
 import { LocaleField } from '../components/form/locale-field';
+import { SeedField } from '../components/form/seed-field';
 import {
 	Select,
 	SelectContent,
@@ -35,6 +36,7 @@ interface AttachmentsFormData {
 	qty: { min: number | undefined; max: number | undefined };
 	date: { preset: string; start: string; end: string };
 	locale: string;
+	seed: number | null;
 	provider: string;
 	width: { min: number | undefined; max: number | undefined };
 	height: { min: number | undefined; max: number | undefined };
@@ -101,6 +103,7 @@ export default function AttachmentsPage() {
 				end: defaultDateRange?.[ 1 ] ?? '',
 			},
 			locale: 'en_US',
+			seed: null,
 			provider: providerOptions[ 0 ]?.value || 'placeholder',
 			width: { min: 200, max: 1200 },
 			height: { min: undefined, max: undefined },
@@ -180,6 +183,17 @@ export default function AttachmentsPage() {
 					control={ control }
 					render={ ( { field } ) => (
 						<LocaleField
+							value={ field.value }
+							onChange={ field.onChange }
+						/>
+					) }
+				/>
+
+				<Controller
+					name="seed"
+					control={ control }
+					render={ ( { field } ) => (
+						<SeedField
 							value={ field.value }
 							onChange={ field.onChange }
 						/>

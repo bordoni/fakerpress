@@ -15,6 +15,7 @@ import { DateRangeField } from '../components/form/date-range-field';
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
 import { LocaleField } from '../components/form/locale-field';
+import { SeedField } from '../components/form/seed-field';
 import { Switch } from '../components/ui/switch';
 import { Label } from '../components/ui/label';
 import type { MetaRule } from '../lib/types';
@@ -25,6 +26,7 @@ interface CommentsFormData {
 	qty: { min: number | undefined; max: number | undefined };
 	date: { preset: string; start: string; end: string };
 	locale: string;
+	seed: number | null;
 	content_size: { min: number | undefined; max: number | undefined };
 	use_html: boolean;
 	html_tags: string[];
@@ -71,6 +73,7 @@ export default function CommentsPage() {
 			qty: { min: 3, max: 12 },
 			date: { preset: '', start: '', end: '' },
 			locale: 'en_US',
+			seed: null,
 			content_size: { min: 1, max: 5 },
 			use_html: true,
 			html_tags: ( data.html_tags || [] ) as string[],
@@ -186,6 +189,17 @@ export default function CommentsPage() {
 					control={ control }
 					render={ ( { field } ) => (
 						<LocaleField
+							value={ field.value }
+							onChange={ field.onChange }
+						/>
+					) }
+				/>
+
+				<Controller
+					name="seed"
+					control={ control }
+					render={ ( { field } ) => (
+						<SeedField
 							value={ field.value }
 							onChange={ field.onChange }
 						/>
