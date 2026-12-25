@@ -348,20 +348,6 @@ Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpres
 * Fix - Resolve all fatals related to compatibility with version of Faker `1.24+`.
 * Fix - Resolve some incompatibilities with WP Script build tools.
 
-= 0.7.1 &mdash; 18 of May 2025 =
-
-* Fix - Move the registration of the menus to avoid problems with `_load_textdomain_just_in_time()` notices
-* Fix - Resolve problems with `count()` applying to a String instead of an Array for PHP 8.1+
-* Fix - Resolve fatals for newChronos being a bad string replacement.
-
-= 0.7.0 &mdash; 16 of May 2025 =
-
-* Version - Update dependency `fakerphp/faker` to `1.24`
-* Version - Update dependency `lucatume/di52` to `0.4`
-* Tweak - Modified date handling from using `Carbon` to use `Chronos`.
-* Fix - Improved password for the randomized Users created, prevents weird scenarios with faked users allowing brute-force login. Props @rinatkhaziev
-* Fix - Prevent fatals related to `$min` param on Meta Value generation for PHP 8.1+. Props @kubiq
-
 == Upgrade Notice ==
 
 = 0.12.0 =
