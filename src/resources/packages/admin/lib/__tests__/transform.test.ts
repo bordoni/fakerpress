@@ -29,6 +29,9 @@ const postsForm = (
 	comment_status: [ 'open' ],
 	authors: [],
 	use_html: false,
+	use_wikipedia: false,
+	wikipedia_topics: [],
+	wikipedia_language: 'en',
 	content_size: { min: 1, max: 5 },
 	html_tags: [],
 	image_providers: [],
@@ -159,6 +162,34 @@ describe( 'transform', () => {
 		);
 
 		expect( result.taxonomy ).toBeUndefined();
+	} );
+
+	it( 'sends the wikipedia source settings', () => {
+		const result = transformPostsForm( {
+			...postsForm( [] ),
+			use_wikipedia: true,
+			wikipedia_topics: [ 'Helium', 'Photosynthesis' ],
+			wikipedia_language: 'pt',
+		} );
+
+		expect( result.use_wikipedia ).toBe( true );
+		expect( result.wikipedia_topics ).toEqual( [
+			'Helium',
+			'Photosynthesis',
+		] );
+		expect( result.wikipedia_language ).toBe( 'pt' );
+	} );
+
+	it( 'keeps commas inside wikipedia titles and falls back to English', () => {
+		const result = transformPostsForm( {
+			...postsForm( [] ),
+			use_wikipedia: true,
+			wikipedia_topics: [ 'Washington, D.C.' ],
+			wikipedia_language: '  ',
+		} );
+
+		expect( result.wikipedia_topics ).toEqual( [ 'Washington, D.C.' ] );
+		expect( result.wikipedia_language ).toBe( 'en' );
 	} );
 
 	describe( 'module contract (keys and formats the PHP generator modules read)', () => {

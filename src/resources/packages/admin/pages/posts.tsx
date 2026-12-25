@@ -22,6 +22,7 @@ import { TaxonomyFieldRules } from '../components/form/taxonomy-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
 import { LocaleField } from '../components/form/locale-field';
 import { Switch } from '../components/ui/switch';
+import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import type { MetaRule, TaxonomyRule } from '../lib/types';
 
@@ -34,6 +35,9 @@ interface PostsFormData {
 	comment_status: string[];
 	authors: number[];
 	use_html: boolean;
+	use_wikipedia: boolean;
+	wikipedia_topics: string[];
+	wikipedia_language: string;
 	content_size: { min: number | undefined; max: number | undefined };
 	html_tags: string[];
 	image_providers: string[];
@@ -204,6 +208,9 @@ export default function PostsPage() {
 				comment_status: [ 'open' ],
 				authors: [],
 				use_html: true,
+				use_wikipedia: false,
+				wikipedia_topics: [],
+				wikipedia_language: 'en',
 				content_size: { min: 1, max: 5 },
 				html_tags: defaultHtmlTags,
 				image_providers: [],
@@ -214,6 +221,7 @@ export default function PostsPage() {
 		} );
 
 	const useHtml = watch( 'use_html' );
+	const useWikipedia = watch( 'use_wikipedia' );
 	const selectedPostTypes = watch( 'post_type' );
 
 	// Append a post type's default meta rules when it is newly selected.
@@ -434,6 +442,96 @@ export default function PostsPage() {
 						</FormField>
 					) }
 				/>
+
+				<Controller
+					name="use_wikipedia"
+					control={ control }
+					render={ ( { field } ) => (
+						<FormField
+							label={ __( 'Use Wikipedia', 'fakerpress' ) }
+							description={ __(
+								'When enabled, post titles and content come from Wikipedia article summaries. If Wikipedia cannot be reached, the posts use lorem ipsum instead.',
+								'fakerpress'
+							) }
+						>
+							<div className="fp:flex fp:items-center fp:gap-2">
+								<Switch
+									id="use_wikipedia"
+									checked={ field.value }
+									onCheckedChange={ field.onChange }
+								/>
+								<Label
+									htmlFor="use_wikipedia"
+									className="fp:text-sm"
+								>
+									{ __(
+										'Use Wikipedia summaries',
+										'fakerpress'
+									) }
+								</Label>
+							</div>
+						</FormField>
+					) }
+				/>
+
+				{ useWikipedia && (
+					<Controller
+						name="wikipedia_topics"
+						control={ control }
+						render={ ( { field } ) => (
+							<FormField
+								label={ __( 'Wikipedia Topics', 'fakerpress' ) }
+								description={ __(
+									'Article titles to pull summaries from. Leave empty to use random articles.',
+									'fakerpress'
+								) }
+							>
+								<ComboboxMulti
+									value={ field.value }
+									onChange={ field.onChange }
+									options={ [] }
+									placeholder={ __(
+										'Add article titles…',
+										'fakerpress'
+									) }
+									allowCreate
+								/>
+							</FormField>
+						) }
+					/>
+				) }
+
+				{ useWikipedia && (
+					<Controller
+						name="wikipedia_language"
+						control={ control }
+						render={ ( { field } ) => (
+							<FormField
+								label={ __(
+									'Wikipedia Language',
+									'fakerpress'
+								) }
+								htmlFor="wikipedia_language"
+								description={ __(
+									'Language edition code, for example en or pt. Defaults to English.',
+									'fakerpress'
+								) }
+							>
+								<Input
+									id="wikipedia_language"
+									value={ field.value }
+									onChange={ ( event ) =>
+										field.onChange(
+											event.target.value.toLowerCase()
+										)
+									}
+									placeholder="en"
+									className="fp:w-24"
+								/>
+							</FormField>
+						) }
+					/>
+				) }
 
 				<Controller
 					name="content_size"

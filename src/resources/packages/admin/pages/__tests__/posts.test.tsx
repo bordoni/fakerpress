@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import PostsPage from '../posts';
 
@@ -62,5 +63,20 @@ describe( 'PostsPage', () => {
 			screen.getByText( 'Taxonomy Field Rules' )
 		).toBeInTheDocument();
 		expect( screen.getByText( 'Meta Field Rules' ) ).toBeInTheDocument();
+	} );
+
+	it( 'reveals the Wikipedia options when the source is enabled', async () => {
+		render( <PostsPage /> );
+
+		expect(
+			screen.queryByText( 'Wikipedia Topics' )
+		).not.toBeInTheDocument();
+
+		await userEvent.click(
+			screen.getByRole( 'switch', { name: /wikipedia/i } )
+		);
+
+		expect( screen.getByText( 'Wikipedia Topics' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Wikipedia Language' ) ).toBeInTheDocument();
 	} );
 } );
