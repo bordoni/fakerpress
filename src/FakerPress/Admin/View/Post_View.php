@@ -11,6 +11,8 @@ use FakerPress\Module\Post;
 use FakerPress\Provider\Image\Placeholder;
 use FakerPress\Provider\Image\LoremPicsum;
 
+use function FakerPress\make;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -87,7 +89,7 @@ class Post_View extends Abstract_View {
 		$default_taxonomy = apply_filters( 'fakerpress.posts.default_taxonomy', $default_taxonomy );
 
 		return [
-			'post_types'       => array_map(
+			'post_types'        => array_map(
 				static function ( $pt ) {
 					$default_meta = post_type_supports( $pt->name, 'thumbnail' )
 						? [
@@ -121,7 +123,7 @@ class Post_View extends Abstract_View {
 				},
 				$post_types
 			),
-			'taxonomies'       => array_map(
+			'taxonomies'        => array_map(
 				static function ( $tax ) {
 					return [
 						'name'  => $tax->name,
@@ -130,9 +132,9 @@ class Post_View extends Abstract_View {
 				},
 				$taxonomies 
 			),
-			'comment_statuses' => [ 'open', 'closed' ],
-			'html_tags'        => [ 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'div', 'p', 'blockquote', 'a', 'img' ],
-			'image_providers'  => [
+			'comment_statuses'  => [ 'open', 'closed' ],
+			'html_tags'         => [ 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'div', 'p', 'blockquote', 'a', 'img' ],
+			'image_providers'   => [
 				[
 					'value' => Placeholder::ID,
 					'label' => 'Placehold.co',
@@ -142,8 +144,26 @@ class Post_View extends Abstract_View {
 					'label' => 'Lorem Picsum',
 				],
 			],
-			'default_taxonomy' => $default_taxonomy,
+			'default_taxonomy'  => $default_taxonomy,
+			// Only a boolean reaches the browser, never any provider credential.
+			'has_ai_provider'   => $this->has_ai_provider(),
+			// The provider is shared site-wide: only users who can manage the site may spend it.
+			'can_use_ai'        => current_user_can( 'manage_options' ) && $this->has_ai_provider(),
+			// The Connectors screen has the same capability requirement, otherwise users get a link they cannot open.
+			'can_manage_ai'     => current_user_can( 'manage_options' ),
+			'ai_connectors_url' => admin_url( 'options-connectors.php' ),
 		];
+	}
+
+	/**
+	 * Whether a provider for AI text generation is connected on this site.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return bool
+	 */
+	private function has_ai_provider(): bool {
+		return make( \FakerPress\Utils\AI_Content::class )->is_available();
 	}
 
 	/**

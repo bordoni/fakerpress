@@ -28,6 +28,8 @@ const postsForm = (
 	parents: [],
 	comment_status: [ 'open' ],
 	authors: [],
+	use_ai: false,
+	ai_prompt: '',
 	use_html: false,
 	content_size: { min: 1, max: 5 },
 	html_tags: [],
@@ -159,6 +161,36 @@ describe( 'transform', () => {
 		);
 
 		expect( result.taxonomy ).toBeUndefined();
+	} );
+
+	it( 'sends the AI params only when Use AI is on', () => {
+		const off = transformPostsForm( {
+			...postsForm( [] ),
+			ai_prompt: 'saved prompt',
+		} );
+
+		expect( off ).not.toHaveProperty( 'use_ai' );
+		expect( off ).not.toHaveProperty( 'ai_prompt' );
+
+		const on = transformPostsForm( {
+			...postsForm( [] ),
+			use_ai: true,
+			ai_prompt: '  balcony gardens  ',
+		} );
+
+		expect( on.use_ai ).toBe( true );
+		expect( on.ai_prompt ).toBe( 'balcony gardens' );
+	} );
+
+	it( 'lets the backend fill the prompt default', () => {
+		const result = transformPostsForm( {
+			...postsForm( [] ),
+			use_ai: true,
+			ai_prompt: '   ',
+		} );
+
+		expect( result.use_ai ).toBe( true );
+		expect( result.ai_prompt ).toBeUndefined();
 	} );
 
 	describe( 'module contract (keys and formats the PHP generator modules read)', () => {

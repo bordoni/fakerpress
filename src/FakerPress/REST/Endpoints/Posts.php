@@ -16,11 +16,13 @@ use FakerPress\REST\Warnings;
 use FakerPress\Module\Factory;
 use FakerPress\Module\Post;
 use FakerPress\Admin\View\Factory as View_Factory;
+use FakerPress\Utils\AI_Content;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
 
 use function FakerPress\make;
+use function FakerPress\is_truthy;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -221,6 +223,24 @@ class Posts extends Abstract_Endpoint {
 			);
 		}
 
+		// The provider is shared site-wide, so only users who can manage the site may spend it.
+		if ( is_truthy( $params['use_ai'] ?? false ) && ! current_user_can( 'manage_options' ) ) {
+			return $this->error_response(
+				__( 'Your user needs the "manage_options" permission to generate posts with AI.', 'fakerpress' ),
+				'ai_insufficient_permissions',
+				403
+			);
+		}
+
+		// Reject AI requests on sites where no provider can serve them, before any quota is spent.
+		if ( is_truthy( $params['use_ai'] ?? false ) && ! make( AI_Content::class )->is_available() ) {
+			return $this->error_response(
+				__( 'AI generation needs WordPress 7.0 or newer with a provider connected in Settings > Connectors.', 'fakerpress' ),
+				'fakerpress_ai_unavailable',
+				400
+			);
+		}
+
 		// Calculate quantity with batching support.
 		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
@@ -371,6 +391,20 @@ class Posts extends Abstract_Endpoint {
 				],
 			],
 			$this->get_meta_args( __( 'Meta data to assign to generated posts.', 'fakerpress' ) ),
+			[
+				'use_ai'    => [
+					'description' => __( 'Write post titles and content with the AI provider connected in WordPress. Requires WordPress 7.0 or newer, a connected provider and the manage_options capability.', 'fakerpress' ),
+					'type'        => 'boolean',
+					'default'     => false,
+				],
+				'ai_prompt' => [
+					'description'       => __( 'Topic or instructions for the generated posts. Leave empty to let the model pick a topic.', 'fakerpress' ),
+					'type'              => 'string',
+					'default'           => '',
+					'maxLength'         => 500,
+					'sanitize_callback' => 'sanitize_textarea_field',
+				],
+			],
 			$this->get_batching_args(),
 			$this->get_locale_args()
 		);

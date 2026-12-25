@@ -23,6 +23,7 @@ import { GenerateButton } from '../components/form/generate-button';
 import { LocaleField } from '../components/form/locale-field';
 import { Switch } from '../components/ui/switch';
 import { Label } from '../components/ui/label';
+import { Textarea } from '../components/ui/textarea';
 import type { MetaRule, TaxonomyRule } from '../lib/types';
 
 interface PostsFormData {
@@ -33,6 +34,8 @@ interface PostsFormData {
 	parents: number[];
 	comment_status: string[];
 	authors: number[];
+	use_ai: boolean;
+	ai_prompt: string;
 	use_html: boolean;
 	content_size: { min: number | undefined; max: number | undefined };
 	html_tags: string[];
@@ -74,8 +77,66 @@ function mergeDefaultMeta(
 	return additions.length > 0 ? [ ...current, ...additions ] : current;
 }
 
+/**
+ * Explain why the AI switch is unavailable, and link to Connectors when the user can open it.
+ *
+ * @param props               Hint data.
+ * @param props.hasProvider   Whether a provider for AI text generation is connected.
+ * @param props.canManage     Whether the current user can manage the site.
+ * @param props.connectorsUrl URL of the Connectors screen.
+ */
+function AiHint( props: {
+	hasProvider: boolean;
+	canManage: boolean;
+	connectorsUrl: string;
+} ) {
+	const { hasProvider, canManage, connectorsUrl } = props;
+	if ( hasProvider ) {
+		return (
+			<p className="fp:text-sm fp:text-muted-foreground">
+				{ __(
+					'Only users who can manage the site can generate posts with AI.',
+					'fakerpress'
+				) }
+			</p>
+		);
+	}
+
+	if ( ! canManage ) {
+		return (
+			<p className="fp:text-sm fp:text-muted-foreground">
+				{ __(
+					'Ask a site administrator to connect an AI provider in Settings > Connectors.',
+					'fakerpress'
+				) }
+			</p>
+		);
+	}
+
+	return (
+		<p className="fp:text-sm fp:text-muted-foreground">
+			{ __(
+				'Connect an AI provider in Settings > Connectors to generate posts with AI.',
+				'fakerpress'
+			) }{ ' ' }
+			{ connectorsUrl && (
+				<a
+					href={ connectorsUrl }
+					className="fp:text-primary fp:underline"
+				>
+					{ __( 'Open Connectors', 'fakerpress' ) }
+				</a>
+			) }
+		</p>
+	);
+}
+
 export default function PostsPage() {
 	const { data, ajaxNonces } = usePageConfig();
+	const hasAiProvider = Boolean( data.has_ai_provider );
+	const canUseAi = Boolean( data.can_use_ai );
+	const canManageAi = Boolean( data.can_manage_ai );
+	const aiConnectorsUrl = ( data.ai_connectors_url as string ) || '';
 	const {
 		generate,
 		isGenerating,
@@ -203,6 +264,8 @@ export default function PostsPage() {
 				parents: [],
 				comment_status: [ 'open' ],
 				authors: [],
+				use_ai: false,
+				ai_prompt: '',
 				use_html: true,
 				content_size: { min: 1, max: 5 },
 				html_tags: defaultHtmlTags,
@@ -214,6 +277,7 @@ export default function PostsPage() {
 		} );
 
 	const useHtml = watch( 'use_html' );
+	const useAi = watch( 'use_ai' );
 	const selectedPostTypes = watch( 'post_type' );
 
 	// Append a post type's default meta rules when it is newly selected.
@@ -405,6 +469,74 @@ export default function PostsPage() {
 				/>
 
 				<Controller
+					name="use_ai"
+					control={ control }
+					render={ ( { field } ) => (
+						<FormField
+							label={ __( 'Use AI', 'fakerpress' ) }
+							description={ __(
+								'Write each post title and body with the AI provider connected in WordPress. This is slower and billed by the provider per post, and posts beyond the per-batch limit fall back to lorem text.',
+								'fakerpress'
+							) }
+						>
+							{ canUseAi ? (
+								<div className="fp:flex fp:items-center fp:gap-2">
+									<Switch
+										id="use_ai"
+										checked={ field.value }
+										onCheckedChange={ field.onChange }
+									/>
+									<Label
+										htmlFor="use_ai"
+										className="fp:text-sm"
+									>
+										{ __(
+											'Generate titles and content with AI',
+											'fakerpress'
+										) }
+									</Label>
+								</div>
+							) : (
+								<AiHint
+									hasProvider={ hasAiProvider }
+									canManage={ canManageAi }
+									connectorsUrl={ aiConnectorsUrl }
+								/>
+							) }
+						</FormField>
+					) }
+				/>
+
+				{ useAi && canUseAi && (
+					<Controller
+						name="ai_prompt"
+						control={ control }
+						render={ ( { field } ) => (
+							<FormField
+								label={ __( 'AI Prompt', 'fakerpress' ) }
+								htmlFor="ai_prompt"
+								description={ __(
+									'Topic or instructions for the posts. Leave empty to let the model pick a topic.',
+									'fakerpress'
+								) }
+							>
+								<Textarea
+									id="ai_prompt"
+									rows={ 3 }
+									maxLength={ 500 }
+									value={ field.value }
+									onChange={ field.onChange }
+									placeholder={ __(
+										'Write about keeping a small garden on a balcony.',
+										'fakerpress'
+									) }
+								/>
+							</FormField>
+						) }
+					/>
+				) }
+
+				<Controller
 					name="use_html"
 					control={ control }
 					render={ ( { field } ) => (
@@ -461,7 +593,7 @@ export default function PostsPage() {
 					) }
 				/>
 
-				{ useHtml && (
+				{ useHtml && ! ( useAi && canUseAi ) && (
 					<Controller
 						name="html_tags"
 						control={ control }
@@ -488,7 +620,7 @@ export default function PostsPage() {
 					/>
 				) }
 
-				{ useHtml && (
+				{ useHtml && ! ( useAi && canUseAi ) && (
 					<Controller
 						name="image_providers"
 						control={ control }

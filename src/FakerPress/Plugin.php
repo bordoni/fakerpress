@@ -211,6 +211,9 @@ class Plugin {
 		bind( REST\Endpoints\Users::class, REST\Endpoints\Users::class );
 		bind( REST\Endpoints\Terms::class, REST\Endpoints\Terms::class );
 
+		// AI prompts go through the providers connected in WordPress, never a FakerPress setting.
+		singleton( Utils\AI_Content::class, Utils\AI_Content::class );
+
 		// Register all the Service Providers.
 		register( Assets::class );
 		register( Hooks::class );

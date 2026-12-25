@@ -719,4 +719,18 @@ describe( 'SettingsPage', () => {
 			)
 		).toBeInTheDocument();
 	} );
+
+	it( 'does not offer API key management, credentials live in WordPress', () => {
+		const { container } = render( <SettingsPage /> );
+
+		expect(
+			container.querySelectorAll( 'input[type="password"]' )
+		).toHaveLength( 0 );
+		expect(
+			screen.queryByRole( 'button', { name: 'Save key' } )
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole( 'button', { name: 'Remove key' } )
+		).not.toBeInTheDocument();
+	} );
 } );

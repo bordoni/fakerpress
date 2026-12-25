@@ -171,7 +171,7 @@ FakerPress pulls from a handful of sources, primarily leveraging data from the P
 
 = Does FakerPress use AI to generate faked data? =
 
-No, though there are plans to add as an optional feature in the future.
+By default, no: every generator uses the Faker library. The Posts page has an optional **Use AI** switch that writes each post title and body with the AI provider connected in WordPress (Settings > Connectors) instead. That provider bills your account for every post. FakerPress stores no API key. Everything else still uses Faker, and the switch is off unless you turn it on.
 
 = How can I remove FakerPress-generated content? =
 
@@ -185,9 +185,28 @@ You can report any issues or feature requests via the [WordPress Plugin Forums](
 
 For help with or questions about FakerPress, visit the [WordPress Plugin Forums](https://wordpress.org/support/plugin/fakerpress/).
 
+== External services ==
+
+FakerPress uses third-party services for images, and for AI post generation when you turn on the **Use AI** switch. No data is sent to any of them unless you ask for generated content.
+
+= Image providers =
+
+When you generate attachments with Placehold.co or Lorem Picsum, your site requests images from those services. The request includes the image size and text you asked for. FakerPress itself sends no site data to them.
+
+* [Placehold.co](https://placehold.co/) - terms: https://placehold.co/terms, privacy: https://placehold.co/privacy
+* [Lorem Picsum](https://picsum.photos/) - terms: https://picsum.photos/terms, privacy: https://picsum.photos/privacy
+
+= AI provider =
+
+When you turn on **Use AI** on the Posts page, each post title and body is written by the AI provider connected in WordPress (Settings > Connectors), through the WordPress AI Client. One request is made per post, up to 20 per generation run. The request carries the topic or instructions from the AI Prompt field, the requested length and format, and the fixed instructions FakerPress sends with every post. It carries no site content, file or credential of yours: the provider connection and its credentials stay in WordPress. The generated title and body come back to your site and are saved as the post, after the usual WordPress sanitization. The provider bills the connected account for every request. Which provider is used, and what it does with the data it receives, is governed by that provider's own terms and privacy policy. FakerPress stores no API key and never sends one to the browser.
+
 == Changelog ==
 
 Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpress/blob/main/CHANGELOG.md).
+
+= 0.13.0 &mdash; TBD =
+
+* Feature - The Posts generator can write titles and content with the AI provider connected in WordPress when you turn on Use AI. One request per post, billed by that provider, with a cap of 20 per run. FakerPress stores no API key, and any post the provider does not answer falls back to lorem text. [[#169](https://github.com/bordoni/fakerpress/issues/169)]
 
 = 0.12.2 &mdash; 25 of December 2026 =
 
