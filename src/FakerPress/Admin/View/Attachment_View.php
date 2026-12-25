@@ -7,18 +7,14 @@
 
 namespace FakerPress\Admin\View;
 
-use FakerPress\Admin;
-use FakerPress\Exceptions\Pixabay_Exception;
-use FakerPress\Module\Attachment;
-use FakerPress\Plugin;
-use FakerPress\Provider\Image\Pixabay;
 use FakerPress\Provider\Image\Placeholder;
 use FakerPress\Provider\Image\LoremPicsum;
-use function FakerPress\get_request_var;
-use function FakerPress\make;
+use FakerPress\Provider\Image\Pixabay;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
- * Admin view for the attachments generator page: React mount point plus the legacy form handler.
+ * Admin view for the attachments generator page: the React mount point and its page data.
  *
  * @since TBD
  *
@@ -91,45 +87,5 @@ class Attachment_View extends Abstract_View {
 			$url = admin_url( 'upload.php?item=' . $id );
 		}
 		return '<a href="' . esc_url( $url ) . '">' . absint( $id ) . '</a>';
-	}
-
-	/**
-	 * @inheritDoc
-	 * @deprecated 0.11.0 Use the REST API endpoint /fakerpress/v1/attachments/generate instead.
-	 */
-	public function parse_request() {
-		// The Abstract just checks for a nonce actually super handy.
-		if ( ! parent::parse_request() ) {
-			return null;
-		}
-
-		_deprecated_function( __METHOD__, '0.11.0', 'the REST API endpoint /fakerpress/v1/attachments/generate' );
-
-		// After this point we are safe to say that we have a good POST request.
-		try {
-			$results = make( Attachment::class )->parse_request( $this->get_request_qty(), get_request_var( Plugin::$slug, [] ) );
-		} catch ( Pixabay_Exception $exception ) {
-			return Admin::add_message( $exception->getMessage(), 'error' );
-		}
-
-		if ( is_wp_error( $results ) ) {
-			return Admin::add_message( $results->get_error_message(), 'error' );
-		}
-
-		$results = (array) $results;
-
-		if ( ! empty( $results ) ) {
-			return Admin::add_message(
-				sprintf(
-					/* translators: 1: Number of items created, 2: Item type label (singular or plural), 3: Comma-separated links to the new items. */
-					__( 'Faked %1$d new %2$s: [ %3$s ]', 'fakerpress' ),
-					count( $results ),
-					_n( 'attachment', 'attachments', count( $results ), 'fakerpress' ),
-					implode( ', ', array_map( [ $this, 'format_link' ], $results ) )
-				)
-			);
-		}
-
-		return null;
 	}
 }

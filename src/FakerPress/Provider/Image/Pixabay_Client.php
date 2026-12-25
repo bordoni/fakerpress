@@ -9,6 +9,8 @@ namespace FakerPress\Provider\Image;
 
 use FakerPress\Exceptions\Pixabay_Exception;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Searches Pixabay and caches each normalized query for 24 hours.
  *

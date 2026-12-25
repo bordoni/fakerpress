@@ -11,6 +11,8 @@ use FakerPress\Exceptions\Pixabay_Exception;
 use FakerPress\ThirdParty\Faker\Generator;
 use FakerPress\ThirdParty\Faker\Provider\Base;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Selects random photos from a cached Pixabay search.
  *

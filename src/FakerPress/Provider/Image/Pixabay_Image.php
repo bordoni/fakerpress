@@ -7,6 +7,8 @@
 
 namespace FakerPress\Provider\Image;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Stores the image fields used by the attachment module.
  *
