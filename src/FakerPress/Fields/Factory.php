@@ -13,6 +13,8 @@ use function FakerPress\get;
 use function FakerPress\make;
 use function FakerPress\singleton;
 
+defined( 'ABSPATH' ) || exit;
+
 _deprecated_file( 'src/FakerPress/Fields/Factory.php', '0.11.0', '', 'Use the React admin components instead.' );
 
 /**

@@ -1,14 +1,25 @@
 import { useEffect, useState } from 'react';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { AlertTriangle, Check, ChevronRight, Loader2, X } from 'lucide-react';
+import {
+	AlertTriangle,
+	Check,
+	ChevronRight,
+	Loader2,
+	Undo2,
+	X,
+} from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
 import { Button } from '../ui/button';
 import { cn } from '../../lib/utils';
 import {
+	countLabel,
 	formatDuration,
 	generatedHeadline,
 	type GenerateModule,
 } from '../../lib/generate-labels';
+import { useRun } from '../../hooks/use-run';
 import { GenerateDetailsDialog } from './generate-details-dialog';
+import { RunActions } from './run-actions';
 import type { GenerateError, GenerateResult } from '../../lib/types';
 
 interface GenerateButtonProps {
@@ -52,7 +63,8 @@ function useElapsed( running: boolean ): number {
 
 /**
  * Generate button with its status docked to it: progress while it runs, then what was
- * generated (or what went wrong), and a way into the details dialog.
+ * generated (or what went wrong), a way into the details dialog, links to the WordPress lists of
+ * what the run made, and a button that undoes it.
  *
  * On wide screens the status sits to the right of the button as one control; on narrow
  * screens it hangs below the full-width button.
@@ -79,24 +91,55 @@ export function GenerateButton( {
 }: GenerateButtonProps ) {
 	const [ detailsOpen, setDetailsOpen ] = useState( false );
 	const elapsed = useElapsed( isGenerating );
+	const run = useRun(
+		( ! isGenerating && ( results?.runId ?? errorDetails?.runId ) ) || null
+	);
+	const undone = run.progress ? null : run.result;
 
-	const status: 'generating' | 'success' | 'partial' | 'error' | null =
-		isGenerating
-			? 'generating'
-			: ( error && 'error' ) ||
-			  ( results && ( results.failed > 0 ? 'partial' : 'success' ) ) ||
-			  null;
+	const status:
+		| 'generating'
+		| 'undoing'
+		| 'undone'
+		| 'success'
+		| 'partial'
+		| 'error'
+		| null = isGenerating
+		? 'generating'
+		: ( run.progress && 'undoing' ) ||
+		  ( undone && ( undone.error ? 'error' : 'undone' ) ) ||
+		  ( error && 'error' ) ||
+		  ( results &&
+				( results.failed > 0 || results.metaSkipped.length > 0
+					? 'partial'
+					: 'success' ) ) ||
+		  null;
 	const done = status === 'success' || status === 'partial';
 
-	const progressPercent = progress
-		? Math.round( ( progress.current / progress.total ) * 100 )
+	const busy = status === 'generating' || status === 'undoing';
+	const shownProgress = run.progress ?? progress;
+	const progressPercent = shownProgress?.total
+		? Math.round( ( shownProgress.current / shownProgress.total ) * 100 )
 		: 0;
 	const thumbnails = ( results?.items ?? [] )
 		.filter( ( item ) => item.thumbnail )
 		.slice( 0, 3 );
 	const partial = errorDetails?.batches.reduce(
 		( sum, batch ) => sum + batch.generated,
-		0
+		errorDetails.saved ?? 0
+	);
+	const warnings =
+		( ! isGenerating && ( results?.warnings ?? errorDetails?.warnings ) ) ||
+		[];
+	// A run that stopped after generating something was not refused: its warnings are only warnings.
+	const refused = status === 'error' && ! partial && ! undone;
+	const actionClass = cn(
+		'fp:inline-flex fp:shrink-0 fp:cursor-pointer fp:items-center fp:gap-1 fp:rounded-sm fp:border-0 fp:bg-transparent fp:px-1 fp:py-0.5 fp:text-sm fp:font-medium fp:no-underline fp:underline-offset-4 fp:hover:underline fp:focus-visible:ring-2 fp:focus-visible:outline-none',
+		( status === 'success' || status === 'undone' ) &&
+			'fp:text-emerald-800 fp:hover:text-emerald-900 fp:focus-visible:ring-emerald-700/40',
+		status === 'partial' &&
+			'fp:text-amber-800 fp:hover:text-amber-900 fp:focus-visible:ring-amber-700/40',
+		status === 'error' &&
+			'fp:text-red-800 fp:hover:text-red-900 fp:focus-visible:ring-red-700/40'
 	);
 
 	return (
@@ -106,7 +149,7 @@ export function GenerateButton( {
 					type="button"
 					size="lg"
 					onClick={ onClick }
-					disabled={ isGenerating }
+					disabled={ busy }
 					className={ cn(
 						'fp:relative fp:z-10 fp:w-full fp:sm:w-auto fp:sm:min-w-32',
 						status &&
@@ -130,12 +173,12 @@ export function GenerateButton( {
 						aria-live="polite"
 						data-status={ status }
 						className={ cn(
-							'fp:relative fp:flex fp:min-h-10 fp:min-w-0 fp:items-center fp:gap-3 fp:overflow-hidden fp:border fp:px-3 fp:py-1.5 fp:text-sm',
+							'fp:relative fp:flex fp:min-h-10 fp:min-w-0 fp:flex-wrap fp:items-center fp:gap-x-3 fp:gap-y-1 fp:overflow-hidden fp:sm:flex-nowrap fp:border fp:px-3 fp:py-1.5 fp:text-sm',
 							'fp:rounded-b-md fp:border-t-0 fp:sm:rounded-bl-none fp:sm:rounded-r-md fp:sm:border-t fp:sm:border-l-0',
 							'fp:animate-result-in fp:motion-reduce:animate-none',
-							status === 'generating' &&
+							busy &&
 								'fp:border-border/40 fp:bg-muted fp:text-muted-foreground',
-							status === 'success' &&
+							( status === 'success' || status === 'undone' ) &&
 								'fp:border-emerald-700/25 fp:bg-emerald-50 fp:text-emerald-950',
 							status === 'partial' &&
 								'fp:border-amber-700/25 fp:bg-amber-50 fp:text-amber-950',
@@ -143,24 +186,40 @@ export function GenerateButton( {
 								'fp:border-red-700/25 fp:bg-red-50 fp:text-red-950'
 						) }
 					>
-						{ status === 'generating' && (
+						{ busy && (
 							<>
 								<span className="fp:tabular-nums">
-									{ progress
-										? sprintf(
-												/* translators: 1: Items generated so far, 2: Items requested. */
-												__(
-													'%1$d of %2$d generated',
+									{ run.progress &&
+										sprintf(
+											/* translators: 1: Items gone through so far, 2: Items the run made. */
+											__(
+												'Undoing: %1$d of %2$d',
+												'fakerpress'
+											),
+											run.progress.current,
+											run.progress.total
+										) }
+									{ ! run.progress &&
+										( progress
+											? sprintf(
+													/* translators: 1: Items generated so far, 2: Items requested. */
+													__(
+														'%1$d of %2$d generated',
+														'fakerpress'
+													),
+													progress.current,
+													progress.total
+											  )
+											: __(
+													'Working on it',
 													'fakerpress'
-												),
-												progress.current,
-												progress.total
-										  )
-										: __( 'Working on it', 'fakerpress' ) }
+											  ) ) }
 								</span>
-								<span className="fp:ml-auto fp:text-xs fp:tabular-nums">
-									{ formatDuration( elapsed ) }
-								</span>
+								{ isGenerating && (
+									<span className="fp:ml-auto fp:text-xs fp:tabular-nums">
+										{ formatDuration( elapsed ) }
+									</span>
+								) }
 								<span
 									aria-hidden="true"
 									className="fp:absolute fp:inset-x-0 fp:bottom-0 fp:h-0.5 fp:bg-primary/15"
@@ -168,11 +227,11 @@ export function GenerateButton( {
 									<span
 										className={ cn(
 											'fp:block fp:h-full fp:bg-primary fp:transition-[width] fp:duration-300',
-											! progress &&
+											! shownProgress &&
 												'fp:w-1/3 fp:animate-pulse'
 										) }
 										style={
-											progress
+											shownProgress
 												? {
 														width: `${ progressPercent }%`,
 												  }
@@ -218,7 +277,7 @@ export function GenerateButton( {
 								{ /* A failure has to stay readable on phones, so that line wraps to two lines instead of cutting off. */ }
 								<span
 									className={ cn(
-										'fp:min-w-0',
+										'fp:min-w-0 fp:max-sm:flex-1 fp:max-sm:basis-0',
 										status === 'partial'
 											? 'fp:line-clamp-2'
 											: 'fp:truncate'
@@ -233,18 +292,30 @@ export function GenerateButton( {
 									{ status === 'partial' ? (
 										<span className="fp:text-amber-900/80">
 											{ ' · ' }
-											{ sprintf(
-												/* translators: 1: Number of items that failed, 2: Error message of the first one. */
-												_n(
-													'%1$d failed: %2$s',
-													'%1$d failed, first error: %2$s',
-													results.failed,
-													'fakerpress'
-												),
-												results.failed,
-												results.errors[ 0 ]?.message ??
-													''
-											) }
+											{ results.failed > 0
+												? sprintf(
+														/* translators: 1: Number of items that failed, 2: Error message of the first one. */
+														_n(
+															'%1$d failed: %2$s',
+															'%1$d failed, first error: %2$s',
+															results.failed,
+															'fakerpress'
+														),
+														results.failed,
+														results.errors[ 0 ]
+															?.message ?? ''
+												  )
+												: sprintf(
+														/* translators: 1: Meta key, 2: Reason its value was not saved. */
+														__(
+															'The meta "%1$s" was not saved: %2$s',
+															'fakerpress'
+														),
+														results.metaSkipped[ 0 ]
+															?.key ?? '',
+														results.metaSkipped[ 0 ]
+															?.message ?? ''
+												  ) }
 										</span>
 									) : (
 										<span className="fp:hidden fp:text-emerald-900/70 fp:sm:inline">
@@ -257,26 +328,37 @@ export function GenerateButton( {
 										</span>
 									) }
 								</span>
-								<button
-									type="button"
-									onClick={ () => setDetailsOpen( true ) }
-									className={ cn(
-										'fp:ml-auto fp:inline-flex fp:shrink-0 fp:cursor-pointer fp:items-center fp:gap-0.5 fp:rounded-sm fp:bg-transparent fp:px-1 fp:py-0.5 fp:font-medium fp:underline-offset-4 fp:hover:underline fp:focus-visible:ring-2 fp:focus-visible:outline-none',
-										status === 'partial'
-											? 'fp:text-amber-800 fp:focus-visible:ring-amber-700/40'
-											: 'fp:text-emerald-800 fp:focus-visible:ring-emerald-700/40'
-									) }
-								>
-									{ __( 'View details', 'fakerpress' ) }
-									<ChevronRight className="fp:size-4" />
-								</button>
 							</>
 						) }
 
-						{ status === 'error' && (
+						{ undone && (
+							<>
+								{ undone.error ? (
+									<AlertTriangle className="fp:size-4 fp:shrink-0 fp:text-red-700" />
+								) : (
+									<Undo2 className="fp:size-4 fp:shrink-0 fp:text-emerald-700" />
+								) }
+								<span className="fp:line-clamp-2 fp:min-w-0 fp:max-sm:flex-1 fp:max-sm:basis-0">
+									<strong className="fp:font-semibold">
+										{ undone.error
+											? __( 'Undo stopped', 'fakerpress' )
+											: __( 'Run undone', 'fakerpress' ) }
+									</strong>
+									{ ' · ' }
+									{ sprintf(
+										/* translators: %s: How many items, such as "19 items". */
+										__( '%s deleted', 'fakerpress' ),
+										countLabel( 'items', undone.deleted )
+									) }
+									{ undone.error && ` · ${ undone.error }` }
+								</span>
+							</>
+						) }
+
+						{ status === 'error' && ! undone && (
 							<>
 								<AlertTriangle className="fp:size-4 fp:shrink-0 fp:text-red-700" />
-								<span className="fp:min-w-0 fp:truncate">
+								<span className="fp:min-w-0 fp:truncate fp:max-sm:flex-1 fp:max-sm:basis-0">
 									<strong className="fp:font-semibold">
 										{ partial
 											? sprintf(
@@ -297,18 +379,36 @@ export function GenerateButton( {
 										{ error }
 									</span>
 								</span>
-								<button
-									type="button"
-									onClick={ () => setDetailsOpen( true ) }
-									className="fp:ml-auto fp:inline-flex fp:shrink-0 fp:cursor-pointer fp:items-center fp:gap-0.5 fp:rounded-sm fp:bg-transparent fp:px-1 fp:py-0.5 fp:font-medium fp:text-red-800 fp:underline-offset-4 fp:hover:underline fp:focus-visible:ring-2 fp:focus-visible:ring-red-700/40 fp:focus-visible:outline-none"
-								>
-									{ __( 'Details', 'fakerpress' ) }
-									<ChevronRight className="fp:size-4" />
-								</button>
 							</>
 						) }
 
-						{ status !== 'generating' && onDismiss && (
+						{ ! busy && run.contents && (
+							<RunActions
+								contents={ run.contents }
+								className={ actionClass }
+								onRefresh={ run.refresh }
+								onUndo={ run.undo }
+							/>
+						) }
+
+						{ ! busy && ! undone && (
+							<button
+								type="button"
+								onClick={ () => setDetailsOpen( true ) }
+								className={ cn(
+									actionClass,
+									'fp:ml-auto fp:gap-0.5',
+									!! run.contents?.total && 'fp:sm:ml-0'
+								) }
+							>
+								{ status === 'error'
+									? __( 'Details', 'fakerpress' )
+									: __( 'View details', 'fakerpress' ) }
+								<ChevronRight className="fp:size-4" />
+							</button>
+						) }
+
+						{ ! busy && onDismiss && (
 							<button
 								type="button"
 								onClick={ onDismiss }
@@ -321,6 +421,72 @@ export function GenerateButton( {
 					</div>
 				) }
 			</div>
+
+			{ undone && undone.kept.length > 0 && (
+				<Alert
+					data-kept
+					className="fp:mt-3 fp:border-amber-700/25 fp:bg-amber-50 fp:text-amber-950"
+				>
+					<AlertTriangle />
+					<AlertTitle className="fp:line-clamp-none">
+						{ __( 'Some items were kept', 'fakerpress' ) }
+					</AlertTitle>
+					<AlertDescription className="fp:text-amber-950/80">
+						{ undone.kept.map( ( line ) => (
+							<p key={ `${ line.type }|${ line.reason }` }>
+								{ sprintf(
+									/* translators: 1: How many items, such as "2 posts", 2: Why they were kept, such as "comments from outside this run" */
+									__( '%1$s: %2$s', 'fakerpress' ),
+									countLabel( line.type, line.ids.length ),
+									line.message
+								) }
+							</p>
+						) ) }
+					</AlertDescription>
+				</Alert>
+			) }
+
+			{ ! undone && warnings.length > 0 && (
+				<Alert
+					variant={ refused ? 'destructive' : 'default' }
+					data-warnings={ refused ? 'error' : 'warning' }
+					className={ cn(
+						'fp:mt-3',
+						! refused &&
+							'fp:border-amber-700/25 fp:bg-amber-50 fp:text-amber-950'
+					) }
+				>
+					<AlertTriangle />
+					<AlertTitle className="fp:line-clamp-none">
+						{ refused
+							? __(
+									'Nothing in your request could be used',
+									'fakerpress'
+							  )
+							: _n(
+									'One value in your request was left out',
+									'Some values in your request were left out',
+									warnings.length,
+									'fakerpress'
+							  ) }
+					</AlertTitle>
+					<AlertDescription
+						className={ cn( ! refused && 'fp:text-amber-950/80' ) }
+					>
+						{ warnings.map( ( warning ) => (
+							<p
+								key={ [
+									warning.code,
+									warning.data?.field,
+									warning.data?.value,
+								].join( '|' ) }
+							>
+								{ warning.message }
+							</p>
+						) ) }
+					</AlertDescription>
+				</Alert>
+			) }
 
 			{ ( results || errorDetails ) && (
 				<GenerateDetailsDialog

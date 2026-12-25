@@ -12,6 +12,8 @@ use FakerPress\Plugin;
 use function FakerPress\get;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 _deprecated_file( 'src/FakerPress/Fields/Field_Abstract.php', '0.11.0', '', 'Use the React admin components instead.' );
 
 /**
