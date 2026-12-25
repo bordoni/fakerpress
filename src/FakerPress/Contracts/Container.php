@@ -11,6 +11,8 @@ use FakerPress\Exceptions\Not_Bound_Exception;
 
 use FakerPress\ThirdParty\lucatume\DI52\Container as DI52_Container;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Container for FakerPress.
  *

@@ -9,6 +9,8 @@ namespace FakerPress\Exceptions;
 
 use RuntimeException;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Openverse_Exception.
  *

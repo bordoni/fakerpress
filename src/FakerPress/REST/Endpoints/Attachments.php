@@ -12,6 +12,7 @@ namespace FakerPress\REST\Endpoints;
 
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Traits\Handles_Batching;
+use FakerPress\REST\Warnings;
 use FakerPress\Module\Factory;
 use FakerPress\Admin\View\Factory as View_Factory;
 use WP_REST_Request;
@@ -19,6 +20,8 @@ use WP_REST_Response;
 use WP_REST_Server;
 
 use function FakerPress\make;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Class Attachments
@@ -72,6 +75,7 @@ class Attachments extends Abstract_Endpoint {
 	 * Generate fake attachments.
 	 *
 	 * @since 0.9.0
+	 * @since 0.12.0 Leaves out the authors and parents the user cannot use, and says so under `warnings`.
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
@@ -93,6 +97,23 @@ class Attachments extends Abstract_Endpoint {
 
 		// Sanitize the request data.
 		$params = $this->sanitize_request( $request );
+
+		$warnings = new Warnings();
+
+		// One list of real IDs, checked here and handed to the module as checked; without one it uses the current user.
+		$authors = $this->keep_usable_authors( array_unique( array_filter( array_merge( wp_parse_id_list( $params['author'] ?? '' ), wp_parse_id_list( $params['author_ids'] ?? [] ) ) ) ), [ 'attachment' ], $warnings );
+
+		$params['author'] = implode( ',', $authors );
+		unset( $params['author_ids'] );
+
+		$parents = $this->keep_usable_parents( wp_parse_id_list( $params['post_parent'] ?? [] ), $warnings );
+
+		if ( ! $parents && $warnings->get( 'post_parent' ) ) {
+			return $this->nothing_left_response( 'fakerpress_no_parent', __( 'Nothing was generated: none of the parents in the request can be used.', 'fakerpress' ), $warnings );
+		}
+
+		// A list, which the module picks from for each attachment.
+		$params['post_parent'] = $parents;
 
 		// Get the module.
 		$module = make( Factory::class )->get( 'attachments' );
@@ -118,27 +139,35 @@ class Attachments extends Abstract_Endpoint {
 			);
 		}
 
+		// Resolve the run ID, minting one for the first batch.
+		$run_id = $this->resolve_run_id( $params, $module::get_slug() );
+		if ( is_wp_error( $run_id ) ) {
+			return $this->error_response(
+				$run_id->get_error_message(),
+				$run_id->get_error_code(),
+				$run_id->get_error_data()['status'] ?? 400
+			);
+		}
+
 		// Calculate quantity with batching support.
 		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the attachments.
-		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params );
+		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params, $run_id );
 		$errors  = $this->get_batched_errors( $module );
 
 		$end_time = microtime( true );
 
 		// Handle WP Error.
 		if ( is_wp_error( $results ) ) {
-			return $this->error_response(
-				$results->get_error_message(),
-				$results->get_error_code(),
-				$results->get_error_data()['status'] ?? 400
-			);
+			return $this->stopped_batch_response( $results, $run_id, $module::get_slug() );
 		}
 
 		// Format the response.
 		$view            = make( View_Factory::class )->get( 'attachments' );
 		$formatted_links = array_map( [ $view, 'format_link' ], $results );
+
+		$run_id = $this->record_run_batch( $run_id, $module::get_slug(), count( $results ) );
 
 		$response_data = $this->build_batched_response_data(
 			$results,
@@ -146,14 +175,17 @@ class Attachments extends Abstract_Endpoint {
 			$formatted_links,
 			$end_time - $start_time,
 			'attachment',
-			$errors
+			$errors,
+			$warnings->get(),
+			$run_id
 		);
 
 		$message = $this->format_batched_success_message(
 			count( $results ),
 			'attachment',
 			$batch_info,
-			$errors
+			$errors,
+			$warnings->get()
 		);
 
 		return $this->success_response( $response_data, $message );
@@ -298,11 +330,8 @@ class Attachments extends Abstract_Endpoint {
 						],
 					],
 				],
-				'meta'                 => [
-					'description' => __( 'Meta data to assign to generated attachments.', 'fakerpress' ),
-					'type'        => 'object',
-				],
 			],
+			$this->get_meta_args( __( 'Meta data to assign to generated attachments.', 'fakerpress' ) ),
 			$this->get_batching_args(),
 			$this->get_locale_args()
 		);

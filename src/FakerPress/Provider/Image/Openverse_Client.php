@@ -9,6 +9,8 @@ namespace FakerPress\Provider\Image;
 
 use FakerPress\Exceptions\Openverse_Exception;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Searches Openverse anonymously and caches each normalized query for 24 hours.
  *

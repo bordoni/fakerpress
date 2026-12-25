@@ -39,6 +39,9 @@ class ReactAssetTest extends \Codeception\TestCase\WPTestCase {
 	protected function register_on_admin_page(): void {
 		$_GET['page'] = Plugin::$slug;
 
+		// The bundle only loads for a user who can use the page.
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
 		make( Assets::class )->register_react_assets();
 	}
 

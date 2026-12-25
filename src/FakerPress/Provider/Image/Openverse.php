@@ -11,6 +11,8 @@ use FakerPress\Exceptions\Openverse_Exception;
 use FakerPress\ThirdParty\Faker\Generator;
 use FakerPress\ThirdParty\Faker\Provider\Base;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Selects random images from a cached Openverse search.
  *
