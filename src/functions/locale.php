@@ -7,6 +7,8 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Returns the Faker locales FakerPress can generate content in.
  *

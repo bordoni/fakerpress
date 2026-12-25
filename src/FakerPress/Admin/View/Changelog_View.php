@@ -7,6 +7,8 @@
 
 namespace FakerPress\Admin\View;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Admin view for the changelog page.
  *

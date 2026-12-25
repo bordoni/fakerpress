@@ -11,6 +11,8 @@ use FakerPress\ThirdParty\Faker\Provider\Base;
 use FakerPress\Utils;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates post content as native block editor blocks instead of raw HTML.
  *

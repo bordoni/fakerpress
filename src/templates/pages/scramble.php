@@ -12,6 +12,8 @@ namespace FakerPress;
 
 use FakerPress\Admin\View\Abstract_View;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * @var Abstract_View $this The instance of the Template that we are using to build this view.
  */

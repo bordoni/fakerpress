@@ -427,4 +427,42 @@ class InsertErrorsTest extends \Codeception\TestCase\WPTestCase {
 		wp_defer_term_counting( false );
 		wp_defer_comment_counting( false );
 	}
+
+	/**
+	 * A failed comment reports a general message, not what the database said.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @test
+	 */
+	public function it_should_not_report_the_database_message_for_a_failed_comment(): void {
+		global $wpdb;
+
+		add_filter(
+			'query',
+			static function ( $query ) use ( $wpdb ) {
+				return str_starts_with( $query, "INSERT INTO `{$wpdb->comments}`" ) ? "INSERT INTO `{$wpdb->prefix}fakerpress_no_such_table` ( `a` ) VALUES ( 1 )" : $query;
+			}
+		);
+
+		$module     = \FakerPress\make( \FakerPress\Module\Comment::class );
+		$post_id    = static::factory()->post->create();
+		$suppressed = $wpdb->suppress_errors( true );
+		$result     = $module->filter_save_response(
+			false,
+			[
+				'comment_post_ID' => $post_id,
+				'comment_content' => 'Hello',
+			],
+			$module
+		);
+		$last_error = $wpdb->last_error;
+		$wpdb->suppress_errors( $suppressed );
+		$wpdb->last_error = '';
+
+		$this->assertStringContainsString( 'fakerpress_no_such_table', $last_error, 'The insert should have failed in the database.' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'fakerpress_comment_insert_failed', $result->get_error_code() );
+		$this->assertSame( 'The comment could not be saved to the database.', $result->get_error_message() );
+	}
 }
