@@ -54,7 +54,7 @@ Provides common functionality for all endpoints:
 - Error handling
 
 ### OpenAPI
-Utility class for generating OpenAPI 3.0 documentation:
+Utility class for generating OpenAPI 3.1 documentation:
 - Common schemas for requests/responses
 - Parameter definitions
 - Security schemes
@@ -124,7 +124,7 @@ The REST API will be available at: `/wp-json/fakerpress/v1/`
 
 #### Documentation Endpoints
 - `GET /docs` - Get complete API documentation
-- `GET /docs/openapi` - Get OpenAPI specification
+- `GET /docs/openapi` - Get OpenAPI specification (users who can generate only)
 
 #### Module Endpoints (to be created)
 - `POST /posts/generate` - Generate fake posts
@@ -166,7 +166,7 @@ Error:
 
 ### OpenAPI Documentation
 
-The API includes full OpenAPI 3.0 documentation accessible at:
+The API includes full OpenAPI 3.1 documentation accessible at:
 - `/wp-json/fakerpress/v1/docs` - Wrapped documentation
 - `/wp-json/fakerpress/v1/docs/openapi` - Raw OpenAPI spec
 

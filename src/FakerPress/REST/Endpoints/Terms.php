@@ -12,6 +12,8 @@ namespace FakerPress\REST\Endpoints;
 
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Traits\Handles_Batching;
+use FakerPress\REST\Warnings;
+use FakerPress\Module\Term;
 use FakerPress\Module\Factory;
 use FakerPress\Admin\View\Factory as View_Factory;
 use WP_REST_Request;
@@ -19,6 +21,8 @@ use WP_REST_Response;
 use WP_REST_Server;
 
 use function FakerPress\make;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Class Terms
@@ -184,9 +188,40 @@ class Terms extends Abstract_Endpoint {
 	}
 
 	/**
+	 * Says why the terms generator cannot use a taxonomy for the current user.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @param string $taxonomy Taxonomy name.
+	 *
+	 * @return ?array{string, string} The warning code and message, or null when the taxonomy can be used.
+	 */
+	protected function get_taxonomy_refusal( string $taxonomy ): ?array {
+		if ( in_array( $taxonomy, Term::get_allowed_taxonomies(), true ) ) {
+			return null;
+		}
+
+		$taxonomy_object = get_taxonomy( $taxonomy );
+
+		if ( ! $taxonomy_object ) {
+			/* translators: %s: taxonomy slug */
+			return [ 'fakerpress_unknown_taxonomy', sprintf( __( 'Skipped taxonomy "%s": it does not exist.', 'fakerpress' ), $taxonomy ) ];
+		}
+
+		if ( ! $taxonomy_object->public ) {
+			/* translators: %s: taxonomy slug */
+			return [ 'fakerpress_taxonomy_not_allowed', sprintf( __( 'Skipped taxonomy "%s": it is not public.', 'fakerpress' ), $taxonomy ) ];
+		}
+
+		/* translators: %s: taxonomy slug */
+		return [ 'fakerpress_taxonomy_not_allowed', sprintf( __( 'Skipped taxonomy "%s": you can\'t manage its terms.', 'fakerpress' ), $taxonomy ) ];
+	}
+
+	/**
 	 * Generate fake terms.
 	 *
 	 * @since 0.9.0
+	 * @since 0.12.0 Leaves out the taxonomies the user cannot use, and says so under `warnings`.
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
@@ -201,7 +236,8 @@ class Terms extends Abstract_Endpoint {
 			return $this->error_response(
 				$validation->get_error_message(),
 				$validation->get_error_code(),
-				400
+				400,
+				$validation->get_error_data()
 			);
 		}
 
@@ -216,12 +252,20 @@ class Terms extends Abstract_Endpoint {
 		// `category`. See https://github.com/bordoni/fakerpress/issues/218.
 		$taxonomies_value = $params['taxonomies'] ?? $params['taxonomy'] ?? null;
 		if ( null !== $taxonomies_value ) {
-			if ( is_array( $taxonomies_value ) ) {
-				$taxonomies_value = implode( ',', array_map( 'sanitize_key', array_map( 'strval', $taxonomies_value ) ) );
-			}
-			$params['taxonomies'] = sanitize_text_field( (string) $taxonomies_value );
+			$params['taxonomies'] = implode( ',', array_map( 'sanitize_key', explode( ',', (string) $taxonomies_value ) ) );
 			unset( $params['taxonomy'] );
 		}
+
+		// Only the taxonomies the module accepts: the others are left out, and with none named the module picks.
+		$warnings             = new Warnings();
+		$requested_taxonomies = array_filter( explode( ',', (string) ( $params['taxonomies'] ?? '' ) ), static fn( $taxonomy ) => $taxonomy !== '' );
+		$taxonomies           = $this->keep_usable( 'taxonomies', $requested_taxonomies, [ $this, 'get_taxonomy_refusal' ], $warnings );
+
+		if ( $requested_taxonomies && ! $taxonomies ) {
+			return $this->nothing_left_response( 'fakerpress_no_taxonomy', __( 'Nothing was generated: none of the taxonomies in the request can be used.', 'fakerpress' ), $warnings );
+		}
+
+		$params['taxonomies'] = implode( ',', $taxonomies );
 
 		// Get the module.
 		$module = make( Factory::class )->get( 'terms' );
@@ -247,16 +291,27 @@ class Terms extends Abstract_Endpoint {
 			);
 		}
 
+		// Resolve the run ID, minting one for the first batch.
+		$run_id = $this->resolve_run_id( $params, $module::get_slug() );
+		if ( is_wp_error( $run_id ) ) {
+			return $this->error_response(
+				$run_id->get_error_message(),
+				$run_id->get_error_code(),
+				$run_id->get_error_data()['status'] ?? 400
+			);
+		}
+
 		// Calculate quantity with batching support.
 		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the terms.
-		$results = $module->parse_request( $batch_info['quantity'], $params );
+		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params, $run_id );
+		$errors  = $this->get_batched_errors( $module );
 
 		$end_time = microtime( true );
 
-		// Handle empty results.
-		if ( empty( $results ) ) {
+		// Handle empty results; failed items are reported in the response instead.
+		if ( empty( $results ) && empty( $errors ) ) {
 			return $this->error_response(
 				__( 'Failed to generate terms. No results were returned.', 'fakerpress' ),
 				'generation_failed',
@@ -266,34 +321,36 @@ class Terms extends Abstract_Endpoint {
 
 		// Handle WP Error.
 		if ( is_wp_error( $results ) ) {
-			return $this->error_response(
-				$results->get_error_message(),
-				$results->get_error_code(),
-				400
-			);
+			return $this->stopped_batch_response( $results, $run_id, $module::get_slug() );
 		}
 
 		// Format the response.
 		$view            = make( View_Factory::class )->get( 'terms' );
 		$formatted_links = array_map( [ $view, 'format_link' ], $results );
 
+		$run_id = $this->record_run_batch( $run_id, $module::get_slug(), count( $results ) );
+
 		$response_data = $this->build_batched_response_data(
 			$results,
 			$batch_info,
 			$formatted_links,
 			$end_time - $start_time,
-			'term'
+			'term',
+			$errors,
+			$warnings->get(),
+			$run_id
 		);
 
 		$message = $this->format_batched_success_message(
 			count( $results ),
 			'term',
-			$batch_info
+			$batch_info,
+			$errors,
+			$warnings->get()
 		);
 
 		return $this->success_response( $response_data, $message );
 	}
-
 
 
 	/**
@@ -310,8 +367,9 @@ class Terms extends Abstract_Endpoint {
 					'description'       => __( 'Number of terms to generate.', 'fakerpress' ),
 					'type'              => 'integer',
 					'minimum'           => 1,
-					'maximum'           => 1000,
 					'default'           => null,
+					// absint() alone would turn -5 or "5abc" into a valid count; validate the raw value first.
+					'validate_callback' => 'rest_validate_request_arg',
 					'sanitize_callback' => function ( $value ) {
 						return null === $value ? null : absint( $value );
 					},
@@ -330,35 +388,17 @@ class Terms extends Abstract_Endpoint {
 						],
 					],
 				],
-				'taxonomies' => [
-					'description' => __( 'Taxonomies to generate terms for. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ),
-					'type'        => [ 'array', 'string' ],
-					'items'       => [
-						'type' => 'string',
-					],
-				],
+				'size'       => $this->get_size_arg( __( 'Number of words in the term name: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ) ),
+				'taxonomies' => $this->get_list_arg( __( 'Taxonomies to generate terms for. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
 				'taxonomy'   => [
 					'description' => __( 'Deprecated singular alias for taxonomies — accepts a single taxonomy slug.', 'fakerpress' ),
 					'type'        => 'string',
 				],
-				'meta'       => [
-					'description' => __( 'Meta data to assign to generated terms.', 'fakerpress' ),
-					'type'        => 'object',
-				],
 			],
-			$this->get_batching_args()
+			$this->get_meta_args( __( 'Meta data to assign to generated terms.', 'fakerpress' ) ),
+			$this->get_batching_args(),
+			$this->get_locale_args()
 		);
-	}
-
-	/**
-	 * Get the schema for request parameters.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @return array
-	 */
-	public function get_request_schema() {
-		return [];
 	}
 
 	/**
@@ -375,7 +415,7 @@ class Terms extends Abstract_Endpoint {
 				'success' => [
 					'type'        => 'boolean',
 					'description' => __( 'Indicates if the generation was successful.', 'fakerpress' ),
-					'example'     => true,
+					'examples'    => [ true ],
 				],
 				'data'    => [
 					'$ref' => '#/components/schemas/GenerationResult',
@@ -383,7 +423,7 @@ class Terms extends Abstract_Endpoint {
 				'message' => [
 					'type'        => 'string',
 					'description' => __( 'Success message.', 'fakerpress' ),
-					'example'     => __( 'Successfully generated 10 terms.', 'fakerpress' ),
+					'examples'    => [ __( 'Successfully generated 10 terms.', 'fakerpress' ) ],
 				],
 			],
 			'required'   => [ 'success', 'data' ],

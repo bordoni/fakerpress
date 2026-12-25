@@ -26,6 +26,10 @@ describe( 'PostsPage', () => {
 				image_providers: [
 					{ value: 'placeholder', label: 'Placehold.co' },
 				],
+				locales: {
+					en_US: 'English (United States)',
+					fr_FR: 'French (France)',
+				},
 			},
 		};
 	} );
@@ -36,6 +40,7 @@ describe( 'PostsPage', () => {
 		expect(
 			screen.getByText( 'Quantity', { selector: '[data-slot="label"]' } )
 		).toBeInTheDocument();
+		expect( screen.getByText( 'Locale' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Post Type' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Comment Status' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Content Size' ) ).toBeInTheDocument();

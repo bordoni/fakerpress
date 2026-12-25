@@ -53,10 +53,48 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 	 */
 	public function it_should_return_correct_namespace(): void {
 		$this->assertSame( 'fakerpress/v1', Controller::get_namespace() );
+		$this->assertSame( 'fakerpress/v1', Controller::REST_NAMESPACE );
 	}
 
 	/**
-	 * Verify that all 6 default endpoints are loaded.
+	 * PHP 8.6 deprecates a class constant named `namespace`, in any case.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @test
+	 */
+	public function it_should_not_declare_a_constant_named_namespace(): void {
+		$names = array_map( 'strtolower', array_keys( ( new \ReflectionClass( Controller::class ) )->getConstants() ) );
+
+		$this->assertNotContains( 'namespace', $names );
+	}
+
+	/**
+	 * Every FakerPress route registers under the namespace `get_namespace()` returns.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @test
+	 */
+	public function it_should_register_routes_under_the_namespace(): void {
+		$this->assertContains( Controller::get_namespace(), $this->server->get_namespaces() );
+
+		$routes = array_filter(
+			array_keys( $this->server->get_routes( Controller::get_namespace() ) ),
+			static function ( $route ) {
+				return $route !== '/fakerpress/v1';
+			}
+		);
+
+		$this->assertNotEmpty( $routes );
+
+		foreach ( $routes as $route ) {
+			$this->assertStringStartsWith( '/fakerpress/v1/', $route );
+		}
+	}
+
+	/**
+	 * Verify that all 10 default endpoints are loaded.
 	 *
 	 * @test
 	 */
@@ -64,7 +102,7 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 		$controller = make( Controller::class );
 		$endpoints  = $controller->get_endpoints();
 
-		$this->assertCount( 6, $endpoints );
+		$this->assertCount( 10, $endpoints );
 
 		foreach ( $endpoints as $endpoint ) {
 			$this->assertInstanceOf( Abstract_Endpoint::class, $endpoint );
@@ -86,6 +124,11 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 			'/fakerpress/v1/terms/generate',
 			'/fakerpress/v1/comments/generate',
 			'/fakerpress/v1/attachments/generate',
+			'/fakerpress/v1/erase',
+			'/fakerpress/v1/erase/status',
+			'/fakerpress/v1/runs/finish',
+			'/fakerpress/v1/runs/items',
+			'/fakerpress/v1/runs/undo',
 		];
 
 		foreach ( $expected_routes as $route ) {
@@ -103,6 +146,8 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 		$documentation = $controller->get_openapi_documentation();
 
 		$this->assertArrayHasKey( 'openapi', $documentation );
+		$this->assertSame( '3.1.0', $documentation['openapi'], 'Array-valued types need OpenAPI 3.1.' );
+		$this->assertStringNotContainsString( '"example":', wp_json_encode( $documentation ), 'OpenAPI 3.1 schemas use examples.' );
 		$this->assertArrayHasKey( 'info', $documentation );
 		$this->assertArrayHasKey( 'paths', $documentation );
 	}
@@ -129,5 +174,22 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 
 		// Clean up the filter.
 		remove_all_filters( 'fakerpress_rest_endpoint_classes' );
+	}
+
+	/**
+	 * Routes register once: nothing runs them a second time after rest_api_init.
+	 *
+	 * @test
+	 */
+	public function it_should_register_each_route_once(): void {
+		$controller = make( Controller::class );
+		$before     = count( $this->server->get_routes()['/fakerpress/v1/posts/generate'] );
+
+		$this->assertFalse( has_action( 'init', [ $controller, 'ensure_rest_routes' ] ) );
+
+		$this->setExpectedDeprecated( Controller::class . '::ensure_rest_routes' );
+		$controller->ensure_rest_routes();
+
+		$this->assertCount( $before, $this->server->get_routes()['/fakerpress/v1/posts/generate'] );
 	}
 }

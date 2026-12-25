@@ -182,6 +182,42 @@ class AttachmentsEndpointTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
+	 * Verify attachment meta follows the selected locale.
+	 *
+	 * @test
+	 */
+	public function it_should_localize_attachment_meta(): void {
+		if ( ! class_exists( \Transliterator::class ) ) {
+			$this->markTestSkipped( 'Needs the intl extension for non-Latin locales.' );
+		}
+
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity' => 1,
+				'locale'   => 'ja_JP',
+				'meta'     => [
+					[
+						'type'     => 'person',
+						'name'     => 'fp_locale_person',
+						'template' => '{% first_name %}|{% last_name %}',
+						'gender'   => 'female',
+						'weight'   => 100,
+					],
+				],
+			]
+		);
+
+		$this->assert_success_response( $response );
+
+		$id = $response->get_data()['data']['ids'][0];
+		$this->assertMatchesRegularExpression( '/[\x{3040}-\x{30FF}\x{4E00}-\x{9FFF}]/u', get_post_meta( $id, 'fp_locale_person', true ) );
+	}
+
+	/**
 	 * Verify that generated IDs correspond to real WordPress attachments.
 	 *
 	 * @test

@@ -41,6 +41,32 @@ export interface GeneratedItem {
 }
 
 /**
+ * An item that failed to save, as the generate endpoints report it.
+ */
+export interface GenerateItemError {
+	code: string;
+	message: string;
+}
+
+/**
+ * A meta key whose generated values were not saved, as the generate endpoints report it.
+ */
+export interface GenerateMetaSkipped {
+	key: string;
+	message: string;
+	count: number;
+}
+
+/**
+ * A value the request asked for and the generator left out, as the generate endpoints report it.
+ */
+export interface GenerateWarning {
+	code: string;
+	message: string;
+	data?: { field?: string; value?: string | number };
+}
+
+/**
  * One request/response round trip of a generate run.
  */
 export interface GenerateBatch {
@@ -55,11 +81,17 @@ export interface GenerateBatch {
  */
 export interface GenerateResult {
 	generated: number;
+	failed: number;
+	errors: GenerateItemError[];
+	metaSkipped: GenerateMetaSkipped[];
+	/** What the request asked for and was left out, once each across every batch. */
+	warnings: GenerateWarning[];
 	ids: number[];
 	links: ( string | number )[];
 	time: number;
 	items: GeneratedItem[];
 	listUrl: string | null;
+	runId: string | null;
 	batches: GenerateBatch[];
 	finishedAt: string;
 }
@@ -73,6 +105,11 @@ export interface GenerateError {
 	status: number | null;
 	request: Record< string, unknown > | null;
 	response: unknown;
+	/** What was left out: of the earlier batches, and of the request that was refused. */
+	warnings: GenerateWarning[];
+	runId: string | null;
+	/** How many items the batch that failed had saved. */
+	saved?: number;
 	batches: GenerateBatch[];
 	finishedAt: string;
 }
@@ -82,14 +119,103 @@ export interface GenerateError {
  */
 export interface GenerateResponse {
 	generated: number;
+	failed?: number;
+	errors?: GenerateItemError[];
+	meta_skipped?: GenerateMetaSkipped[];
+	warnings?: GenerateWarning[];
 	ids: number[];
 	links: ( string | number )[] | Record< number, string | number >;
 	time: number;
+	run_id?: string;
 	is_capped: boolean;
 	total: number;
 	offset?: number;
 	items?: GeneratedItem[];
 	list_url?: string | null;
+}
+
+/**
+ * How many items of one kind a run has, and the WordPress list filtered to them.
+ */
+export interface RunItems {
+	type: string;
+	subtype: string;
+	label: string;
+	count: number;
+	url: string | null;
+}
+
+/**
+ * What a run has on the site, from the run items endpoint.
+ */
+export interface RunContents {
+	run_id: string;
+	total: number;
+	can_undo: boolean;
+	items: RunItems[];
+}
+
+/**
+ * Items an undo kept for the same reason.
+ */
+export interface RunKept {
+	type: string;
+	reason: string;
+	message: string;
+	ids: number[];
+}
+
+/**
+ * Response from one undo batch.
+ */
+export interface RunUndoBatch {
+	done: boolean;
+	next: { type: string; before: number } | null;
+	deleted: Record< string, number >;
+	kept: RunKept[];
+}
+
+/**
+ * Counts of the content FakerPress generated, from the erase status endpoint.
+ */
+export interface EraseStatus {
+	counts: Record< string, number >;
+	total: number;
+}
+
+/**
+ * Where an erase run resumes when one request runs out of its scan budget.
+ */
+export interface EraseCursor {
+	module: string;
+	offset: number;
+}
+
+/**
+ * Result for one module in an erase batch.
+ */
+export interface EraseBatchLine {
+	type: string;
+	deleted: number;
+	kept: number;
+	unconfirmed: number;
+	kept_ids: number[];
+	unconfirmed_ids: number[];
+	failed: number;
+	failed_ids: number[];
+}
+
+/**
+ * Response from one erase batch.
+ */
+export interface EraseBatchResult {
+	done: boolean;
+	next: EraseCursor | null;
+	batch: EraseBatchLine[];
+	deleted: number;
+	kept: number;
+	unconfirmed: number;
+	failed: number;
 }
 
 /**

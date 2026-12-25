@@ -53,6 +53,11 @@
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-lg: var(--radius);
 	--radius-xl: calc(var(--radius) + 4px);
+
+	/* FakerPress brand colors, from the plugin banner and icon. */
+	--color-brand-charcoal: #4f4f4f;
+	--color-brand-cream: #edfbbc;
+	--color-brand-lime: #b3db25;
 }
 
 /*

@@ -39,6 +39,9 @@ class ViewRequestTest extends \Codeception\TestCase\WPTestCase {
 			'post'    => $_POST,
 			'request' => $_REQUEST,
 		];
+
+		// A site that lets authors generate: by default the FakerPress pages are for administrators.
+		update_option( 'fakerpress_generate_capability', 'publish_posts' );
 	}
 
 	/**
