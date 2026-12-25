@@ -4,8 +4,12 @@
  *
  * Expects `$field` (a Field_Interface) and, optionally, `$container_classes` in the template context.
  *
+ * @deprecated 0.11.0 Use the React admin components instead.
+ *
  * @package FakerPress
  */
+
+defined( 'ABSPATH' ) || exit;
 
 $container_classes[] = 'field-container';
 $container_classes[] = 'type-' . $field::get_slug() . '-container';

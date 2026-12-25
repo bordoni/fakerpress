@@ -12,6 +12,7 @@ namespace FakerPress\REST\Endpoints;
 
 use FakerPress\REST\Abstract_Endpoint;
 use FakerPress\REST\Traits\Handles_Batching;
+use FakerPress\REST\Warnings;
 use FakerPress\Module\Factory;
 use FakerPress\Admin\View\Factory as View_Factory;
 use WP_REST_Request;
@@ -19,6 +20,8 @@ use WP_REST_Response;
 use WP_REST_Server;
 
 use function FakerPress\make;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Class Attachments
@@ -49,15 +52,6 @@ class Attachments extends Abstract_Endpoint {
 	protected ?string $permission_required = 'upload_files';
 
 	/**
-	 * Whether to automatically convert endpoint args to request schema.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @var bool
-	 */
-	protected bool $use_endpoint_args_for_schema = true;
-
-	/**
 	 * Get the routes configuration for this endpoint.
 	 *
 	 * @since 0.9.0
@@ -81,6 +75,7 @@ class Attachments extends Abstract_Endpoint {
 	 * Generate fake attachments.
 	 *
 	 * @since 0.9.0
+	 * @since 0.12.0 Leaves out the authors and parents the user cannot use, and says so under `warnings`.
 	 *
 	 * @param WP_REST_Request $request The REST request object.
 	 *
@@ -95,12 +90,30 @@ class Attachments extends Abstract_Endpoint {
 			return $this->error_response(
 				$validation->get_error_message(),
 				$validation->get_error_code(),
-				400
+				400,
+				$validation->get_error_data()
 			);
 		}
 
 		// Sanitize the request data.
 		$params = $this->sanitize_request( $request );
+
+		$warnings = new Warnings();
+
+		// One list of real IDs, checked here and handed to the module as checked; without one it uses the current user.
+		$authors = $this->keep_usable_authors( array_unique( array_filter( array_merge( wp_parse_id_list( $params['author'] ?? '' ), wp_parse_id_list( $params['author_ids'] ?? [] ) ) ) ), [ 'attachment' ], $warnings );
+
+		$params['author'] = implode( ',', $authors );
+		unset( $params['author_ids'] );
+
+		$parents = $this->keep_usable_parents( wp_parse_id_list( $params['post_parent'] ?? [] ), $warnings );
+
+		if ( ! $parents && $warnings->get( 'post_parent' ) ) {
+			return $this->nothing_left_response( 'fakerpress_no_parent', __( 'Nothing was generated: none of the parents in the request can be used.', 'fakerpress' ), $warnings );
+		}
+
+		// A list, which the module picks from for each attachment.
+		$params['post_parent'] = $parents;
 
 		// Get the module.
 		$module = make( Factory::class )->get( 'attachments' );
@@ -126,39 +139,53 @@ class Attachments extends Abstract_Endpoint {
 			);
 		}
 
+		// Resolve the run ID, minting one for the first batch.
+		$run_id = $this->resolve_run_id( $params, $module::get_slug() );
+		if ( is_wp_error( $run_id ) ) {
+			return $this->error_response(
+				$run_id->get_error_message(),
+				$run_id->get_error_code(),
+				$run_id->get_error_data()['status'] ?? 400
+			);
+		}
+
 		// Calculate quantity with batching support.
 		$batch_info = $this->calculate_batched_quantity( $params, $module );
 
 		// Generate the attachments.
-		$results = $this->generate_batch( $module, $batch_info, $params );
+		$results = $this->run_batched_generation( $module, $batch_info['quantity'], $params, $run_id );
+		$errors  = $this->get_batched_errors( $module );
 
 		$end_time = microtime( true );
 
 		// Handle WP Error.
 		if ( is_wp_error( $results ) ) {
-			return $this->error_response(
-				$results->get_error_message(),
-				$results->get_error_code(),
-				400
-			);
+			return $this->stopped_batch_response( $results, $run_id, $module::get_slug() );
 		}
 
 		// Format the response.
 		$view            = make( View_Factory::class )->get( 'attachments' );
 		$formatted_links = array_map( [ $view, 'format_link' ], $results );
 
+		$run_id = $this->record_run_batch( $run_id, $module::get_slug(), count( $results ) );
+
 		$response_data = $this->build_batched_response_data(
 			$results,
 			$batch_info,
 			$formatted_links,
 			$end_time - $start_time,
-			'attachment'
+			'attachment',
+			$errors,
+			$warnings->get(),
+			$run_id
 		);
 
 		$message = $this->format_batched_success_message(
 			count( $results ),
 			'attachment',
-			$batch_info
+			$batch_info,
+			$errors,
+			$warnings->get()
 		);
 
 		return $this->success_response( $response_data, $message );
@@ -178,8 +205,9 @@ class Attachments extends Abstract_Endpoint {
 					'description'       => __( 'Number of attachments to generate.', 'fakerpress' ),
 					'type'              => 'integer',
 					'minimum'           => 1,
-					'maximum'           => 100,
 					'default'           => null,
+					// absint() alone would turn -5 or "5abc" into a valid count; validate the raw value first.
+					'validate_callback' => 'rest_validate_request_arg',
 					'sanitize_callback' => function ( $value ) {
 						return null === $value ? null : absint( $value );
 					},
@@ -205,9 +233,10 @@ class Attachments extends Abstract_Endpoint {
 					'enum'        => [ 'placeholder', 'lorempicsum' ],
 				],
 				'width'                => [
-					'description' => __( 'Image width range or specific value.', 'fakerpress' ),
-					'type'        => [ 'integer', 'object' ],
-					'properties'  => [
+					'description'          => __( 'Image width range or specific value.', 'fakerpress' ),
+					'type'                 => [ 'integer', 'object' ],
+					'additionalProperties' => false,
+					'properties'           => [
 						'min' => [
 							'type'    => 'integer',
 							'minimum' => 50,
@@ -219,9 +248,10 @@ class Attachments extends Abstract_Endpoint {
 					],
 				],
 				'height'               => [
-					'description' => __( 'Image height range or specific value.', 'fakerpress' ),
-					'type'        => [ 'integer', 'object' ],
-					'properties'  => [
+					'description'          => __( 'Image height range or specific value.', 'fakerpress' ),
+					'type'                 => [ 'integer', 'object' ],
+					'additionalProperties' => false,
+					'properties'           => [
 						'min' => [
 							'type'    => 'integer',
 							'minimum' => 50,
@@ -256,6 +286,7 @@ class Attachments extends Abstract_Endpoint {
 					],
 					'default'     => 0,
 				],
+				'author'               => $this->get_list_arg( __( 'Author user IDs to sample from. Accepts an array of IDs or a comma-separated string.', 'fakerpress' ), 'integer' ),
 				'author_ids'           => [
 					'description' => __( 'Array of author IDs to assign to attachments.', 'fakerpress' ),
 					'type'        => 'array',
@@ -292,12 +323,10 @@ class Attachments extends Abstract_Endpoint {
 						],
 					],
 				],
-				'meta'                 => [
-					'description' => __( 'Meta data to assign to generated attachments.', 'fakerpress' ),
-					'type'        => 'object',
-				],
 			],
-			$this->get_batching_args()
+			$this->get_meta_args( __( 'Meta data to assign to generated attachments.', 'fakerpress' ) ),
+			$this->get_batching_args(),
+			$this->get_locale_args()
 		);
 	}
 
@@ -315,7 +344,7 @@ class Attachments extends Abstract_Endpoint {
 				'success' => [
 					'type'        => 'boolean',
 					'description' => 'Indicates if the generation was successful.',
-					'example'     => true,
+					'examples'    => [ true ],
 				],
 				'data'    => [
 					'$ref' => '#/components/schemas/GenerationResult',
@@ -323,22 +352,11 @@ class Attachments extends Abstract_Endpoint {
 				'message' => [
 					'type'        => 'string',
 					'description' => 'Success message.',
-					'example'     => __( 'Successfully generated 10 attachments.', 'fakerpress' ),
+					'examples'    => [ __( 'Successfully generated 10 attachments.', 'fakerpress' ) ],
 				],
 			],
 			'required'   => [ 'success', 'data' ],
 		];
-	}
-
-	/**
-	 * Get the request schema for this endpoint.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @return array
-	 */
-	public function get_request_schema() {
-		return [];
 	}
 
 	/**

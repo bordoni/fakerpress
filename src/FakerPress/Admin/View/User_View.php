@@ -7,14 +7,10 @@
 
 namespace FakerPress\Admin\View;
 
-use FakerPress\Admin;
-use FakerPress\Module\User;
-use FakerPress\Plugin;
-use function FakerPress\get_request_var;
-use function FakerPress\make;
+defined( 'ABSPATH' ) || exit;
 
 /**
- * Admin view for the users generator page: React mount point plus the legacy form handler.
+ * Admin view for the users generator page: the React mount point and its page data.
  *
  * @since 0.6.4
  *
@@ -81,30 +77,5 @@ class User_View extends Abstract_View {
 	 */
 	public function format_link( $id ) {
 		return '<a href="' . esc_url( get_edit_user_link( $id ) ) . '">' . absint( $id ) . '</a>';
-	}
-
-	/**
-	 * @inheritDoc
-	 */
-	public function parse_request() {
-		// The Abstract just checks for a nonce actually super handy.
-		if ( ! parent::parse_request() ) {
-			return;
-		}
-
-		// After this point we are safe to say that we have a good POST request.
-		$results = (array) make( User::class )->parse_request( null, get_request_var( Plugin::$slug, [] ) );
-
-		if ( ! empty( $results ) ) {
-			return Admin::add_message(
-				sprintf(
-					/* translators: 1: Number of items created, 2: Item type label (singular or plural), 3: Comma-separated links to the new items. */
-					__( 'Faked %1$d new %2$s: [ %3$s ]', 'fakerpress' ),
-					count( $results ),
-					_n( 'user', 'users', count( $results ), 'fakerpress' ),
-					implode( ', ', array_map( [ $this, 'format_link' ], $results ) )
-				)
-			);
-		}
 	}
 }

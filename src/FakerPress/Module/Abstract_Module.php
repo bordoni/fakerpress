@@ -7,8 +7,12 @@
 
 namespace FakerPress\Module;
 
+use FakerPress\ThirdParty\Faker\Factory;
 use FakerPress\ThirdParty\Faker\Generator;
+use function FakerPress\get_available_locales;
 use function FakerPress\is_truthy;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Base module: builds the Faker generator with the module providers, stores the data set for each
@@ -19,13 +23,34 @@ use function FakerPress\is_truthy;
  * @package FakerPress\Module
  */
 abstract class Abstract_Module implements Interface_Module {
+	/**
+	 * Meta key that stores the slug of the module that generated an item.
+	 *
+	 * A protected key only FakerPress writes: generator meta rules refuse it. The flag alone is not proof
+	 * an item was generated, see each module's `is_generated()`.
+	 *
+	 * @since 0.11.0
+	 * @since 0.12.0 Declared here, and also saved on users, comments and terms.
+	 *
+	 * @var string
+	 */
+	public const META_KEY_MODULE = '_fakerpress_module';
+
+	/**
+	 * Meta key holding the run ID of the generation run that created an item.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @var string
+	 */
+	public const RUN_ID_META_KEY = '_fakerpress_run_id';
 
 	/**
 	 * Stores the Faker generator.
 	 *
 	 * @since 0.6.0
 	 *
-	 * @var Generator
+	 * @var ?Generator Null until get_faker() builds it, and again after a locale change.
 	 */
 	protected $faker;
 
@@ -48,6 +73,15 @@ abstract class Abstract_Module implements Interface_Module {
 	protected $provider_class;
 
 	/**
+	 * Faker locale for generated content.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @var ?string
+	 */
+	protected $locale = null; // Untyped so subclasses that already declare $locale keep loading.
+
+	/**
 	 * Stores the generated data.
 	 *
 	 * @since 0.6.0
@@ -55,6 +89,24 @@ abstract class Abstract_Module implements Interface_Module {
 	 * @var array
 	 */
 	protected $data = [];
+
+	/**
+	 * Stores one error per item that failed to save during the last `parse_request()`.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @var \WP_Error[]
+	 */
+	protected $errors = [];
+
+	/**
+	 * The run ID the items saved next belong to, empty when they are not part of a run.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @var string
+	 */
+	protected $run_id = '';
 
 	/**
 	 * @inheritDoc
@@ -85,7 +137,7 @@ abstract class Abstract_Module implements Interface_Module {
 		 * @param string $flag Value for the flag.
 		 * @param string $module_class Which module class we are using.
 		 */
-		$flag = apply_filters( 'fakerpress.module.flag', $flag, self::class );
+		$flag = apply_filters( 'fakerpress.module.flag', $flag, static::class );
 
 		/**
 		 * String holding the flag used to mark items from this module as FakerPress created.
@@ -95,7 +147,7 @@ abstract class Abstract_Module implements Interface_Module {
 		 * @param string $flag Value for the flag.
 		 * @param string $module_class Which module class we are using.
 		 */
-		$flag = apply_filters( "fakerpress.module.{$slug}.flag", $flag, self::class );
+		$flag = apply_filters( "fakerpress.module.{$slug}.flag", $flag, static::class );
 
 		return $flag;
 	}
@@ -110,11 +162,63 @@ abstract class Abstract_Module implements Interface_Module {
 	}
 
 	/**
+	 * Sets the run ID the items saved next belong to.
+	 *
+	 * The REST endpoints call this once per batch, before generating. Modules save the ID as meta on every
+	 * item they create, so items from one run can be found together later. An empty string turns it off.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param string $run_id The run ID.
+	 *
+	 * @return Interface_Module
+	 */
+	public function set_run_id( string $run_id ): Interface_Module {
+		$this->run_id = $run_id;
+
+		return $this;
+	}
+
+	/**
+	 * Gets the run ID the items saved next belong to.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return string The run ID, empty when items are not part of a run.
+	 */
+	public function get_run_id(): string {
+		return $this->run_id;
+	}
+
+	/**
+	 * Gets the meta type used to store the run ID on a saved item.
+	 *
+	 * Overridden by the modules whose items have meta. The default stores nothing, so modules without an
+	 * item to attach meta to, like the meta module, keep working.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return string One of post, user, term or comment, or an empty string to store nothing.
+	 */
+	public function get_meta_type(): string {
+		return '';
+	}
+
+	/**
 	 * @inheritDoc
 	 */
 	public function get_faker(): Generator {
 		if ( ! $this->faker ) {
-			$this->faker = \FakerPress\ThirdParty\Faker\Factory::create();
+			$this->faker = Factory::create( Factory::DEFAULT_LOCALE );
+
+			// The locale's providers go on top; en_US stays underneath for formatters a locale lacks (suffix(), state(), bs()).
+			if ( $this->locale !== null && $this->locale !== Factory::DEFAULT_LOCALE ) {
+				// Rebuilt on this generator, so nested formatters ({{firstName}} inside name()) see every provider added here.
+				foreach ( array_reverse( Factory::create( $this->locale )->getProviders() ) as $provider ) {
+					$class = get_class( $provider );
+					$this->faker->addProvider( new $class( $this->faker ) );
+				}
+			}
 
 			// We need to merge the Provider to the Dependencies, so everything is loaded.
 			$providers = array_merge( $this->get_dependencies(), (array) $this->get_provider_class() );
@@ -127,6 +231,45 @@ abstract class Abstract_Module implements Interface_Module {
 		}
 
 		return $this->faker;
+	}
+
+	/**
+	 * Set the Faker locale for generated content.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @param mixed $locale Locale code (e.g. 'fr_FR'). Anything that is not an available locale
+	 *                      (null, '', an unknown code, a non-string from a raw request) means the default.
+	 *
+	 * @return self
+	 */
+	public function set_locale( mixed $locale ): self {
+		// Only an allowlisted code may reach Factory::create(), which builds class names from it.
+		if ( ! is_string( $locale ) || ! isset( get_available_locales()[ $locale ] ) ) {
+			$locale = null;
+		}
+
+		// Invalidate any cached faker when the locale changes, so the generator is
+		// rebuilt with the new locale on the next get_faker() call. Without this,
+		// the first get_faker() pins the locale for the entire request.
+		if ( $this->locale !== $locale ) {
+			$this->faker = null;
+		}
+
+		$this->locale = $locale;
+
+		return $this;
+	}
+
+	/**
+	 * Get the Faker locale used by this module.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return ?string Locale code, or null when none was set or the value was not an available locale.
+	 */
+	public function get_locale(): ?string {
+		return $this->locale;
 	}
 
 	/**
@@ -214,9 +357,9 @@ abstract class Abstract_Module implements Interface_Module {
 	 *
 	 * @since 0.6.0
 	 *
-	 * @param int|\WP_Post|string $item What are we deleting.
+	 * @param int|string|object|array $item What to delete: an ID, an object, or a list of them as returned by `fetch()`.
 	 *
-	 * @return bool|\WP_Error
+	 * @return mixed The result of deleting it, or the results keyed by ID for a list.
 	 */
 	abstract public static function delete( $item );
 
@@ -225,7 +368,7 @@ abstract class Abstract_Module implements Interface_Module {
 	 *
 	 * Modules call this from `delete()` after WordPress removed the item.
 	 *
-	 * @since 0.11.2
+	 * @since 0.13.0
 	 *
 	 * @param int   $item_id ID of the deleted item.
 	 * @param mixed $result  Result returned by the WordPress delete function.
@@ -238,7 +381,7 @@ abstract class Abstract_Module implements Interface_Module {
 		 *
 		 * Experimental, the arguments may change until 1.0.
 		 *
-		 * @since 0.11.2
+		 * @since 0.13.0
 		 *
 		 * @param string     $module_slug Slug of the module that owned the item.
 		 * @param int        $item_id     ID of the erased item.
@@ -257,6 +400,20 @@ abstract class Abstract_Module implements Interface_Module {
 	 * @return array IDs of the items this module created.
 	 */
 	abstract public static function fetch( array $args = [] ): array;
+
+	/**
+	 * Counts the items this module created.
+	 *
+	 * Modules with a query that can count override this, so large sites do not load every ID. A module
+	 * that overrides `fetch()` overrides this too, so the two list the same items.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return int
+	 */
+	public static function count(): int {
+		return count( static::fetch() );
+	}
 
 	/**
 	 * Sets the data for one generator method, or for each string key of an array of methods.
@@ -382,6 +539,10 @@ abstract class Abstract_Module implements Interface_Module {
 
 		$response = $this->filter_save_response( false, $data, $this );
 
+		// The run ID goes on the item this module inserted, before the filters below: whatever they return, and if
+		// one deletes the item, its meta goes with it.
+		$this->store_run_id( $response );
+
 		/**
 		 * Allows the modification of the response for modules.
 		 *
@@ -433,6 +594,29 @@ abstract class Abstract_Module implements Interface_Module {
 		do_action( "fakerpress.module.{$slug}.after_save", $response, $reset, $this );
 
 		return $response;
+	}
+	/**
+	 * Stores the run ID on the item that was just saved.
+	 *
+	 * Runs on the ID `filter_save_response()` returned, before the save filters, so the item this module inserted is
+	 * the one stamped: a filter that returns another item cannot pull it into the run. An item that already
+	 * belongs to a run keeps it. Items without meta, and modules that return no ID, are left alone.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param mixed $item_id The response `filter_save_response()` returned.
+	 *
+	 * @return void
+	 */
+	protected function store_run_id( mixed $item_id ): void {
+		$meta_type = $this->get_meta_type();
+
+		if ( $this->run_id === '' || $meta_type === '' || ! is_numeric( $item_id ) || (int) $item_id < 1 ) {
+			return;
+		}
+
+		// Unique: an item that already has a run ID keeps the first one.
+		add_metadata( $meta_type, (int) $item_id, self::RUN_ID_META_KEY, $this->run_id, true );
 	}
 
 	/**
@@ -517,6 +701,17 @@ abstract class Abstract_Module implements Interface_Module {
 		}
 
 		return $values;
+	}
+
+	/**
+	 * Gets the errors of the items that failed to save during the last `parse_request()`.
+	 *
+	 * @since 0.11.0
+	 *
+	 * @return \WP_Error[] One error per failed item.
+	 */
+	public function get_errors(): array {
+		return $this->errors;
 	}
 
 	/**

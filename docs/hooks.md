@@ -6,7 +6,7 @@ Before 1.0 the hooks marked **experimental** can change their arguments or their
 
 ## Generation batch hooks
 
-The two batch actions below were added in 0.11.2 and are experimental. They let you run code around a whole batch of generated items. The admin app splits large requests into batches, and every batch goes through them.
+The two batch actions below were added in 0.13.0 and are experimental. They let you run code around a whole batch of generated items. The admin app splits large requests into batches, and every batch goes through them.
 
 ### `fakerpress.module.before_generate_batch`
 
@@ -20,7 +20,7 @@ Fires before a module generates the items of one batch.
 
 ### `fakerpress.module.after_generate_batch`
 
-Fires after a batch was generated. It does not fire when the module returns a `WP_Error`, for example when the requested quantity is below one.
+Fires after a batch was generated. It does not fire when the module returns a `WP_Error`, for example when the requested quantity is below one, or when generating throws an error.
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -31,9 +31,9 @@ Fires after a batch was generated. It does not fire when the module returns a `W
 
 ### Run IDs
 
-A generation request can send a `run_id` parameter. Every batch of that request then receives the same value, which makes it easy to tie the batches together. When the request does not send one, FakerPress creates a UUID for each batch, so the value is always a non-empty string.
+FakerPress creates the run ID, a UUID version 7, on the first batch and returns it as `run_id` in the response. The admin app sends it back with every later batch, so all batches of one run share it. A request cannot choose its own ID: only the ID of an unfinished run that the same user started with the same generator is accepted.
 
-The value is available as the `run_id` argument. When the request sent a `run_id`, the same key is also present in `$params`. It is not stored anywhere.
+Use the `$run_id` argument, not `$params['run_id']`, which is empty on the first batch. Items made in the run store the same value in the `_fakerpress_run_id` meta.
 
 ### Example: log every batch
 
@@ -57,15 +57,15 @@ add_action(
 );
 ```
 
-### Example: send one run ID for the whole request
+### Example: send the run ID with later batches
 
-The admin app does not send a `run_id` yet. If you drive the REST API yourself, send one with each batch. This example uses an application password over HTTPS:
+If you drive the REST API yourself, leave `run_id` out of the first batch and send the returned one with the next batches. This example uses an application password over HTTPS and sends the second batch of a run of 20:
 
 ```bash
 curl -X POST https://example.com/wp-json/fakerpress/v1/posts/generate \
 	-u 'admin:xxxx xxxx xxxx xxxx xxxx xxxx' \
 	-H 'Content-Type: application/json' \
-	-d '{"quantity":20,"offset":0,"total":40,"run_id":"import-2026-12-01"}'
+	-d '{"offset":15,"total":20,"run_id":"<run_id from the first response>"}'
 ```
 
 ## Item save hooks
@@ -125,7 +125,7 @@ add_filter(
 
 ### `fakerpress.module.after_delete`
 
-Added in 0.11.2 and experimental. Fires once for each item that was erased, right after WordPress deleted it. For posts, comments and users, items without the FakerPress flag are left alone and never fire it. Terms are erased by the IDs passed in, and the erase screen only passes terms FakerPress created. An item the delete call could not remove does not fire it. It runs for posts, terms, comments and users; the attachment and meta modules do not delete yet.
+Added in 0.13.0 and experimental. Fires once for each item that was erased, right after WordPress deleted it. Items FakerPress did not generate are left alone and never fire it. An item the delete call could not remove does not fire it. It runs for posts, terms, comments, users and attachments, when erasing and when undoing a run.
 
 On Multisite, `wp_delete_user()` removes the user from the current site and keeps the network account, so for the users module this hook does not mean the account was deleted everywhere.
 

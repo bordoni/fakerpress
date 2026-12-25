@@ -9,6 +9,8 @@ namespace FakerPress\Provider\Text;
 
 use FakerPress\ThirdParty\Faker\Provider\Base as Faker_Base;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates lorem ipsum words, sentences, paragraphs and text, following Faker's Lorem provider API.
  */

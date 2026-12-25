@@ -12,6 +12,8 @@
 
 namespace FakerPress;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Main plugin class used to setup all the necessary components.
  *
@@ -25,7 +27,7 @@ class Plugin {
 	 *
 	 * @var string
 	 */
-	public const VERSION = '0.10.3';
+	public const VERSION = '0.12.2';
 
 	/**
 	 * @since 0.6.0
@@ -175,6 +177,9 @@ class Plugin {
 		require_once $this->plugin_path . 'src' . DIRECTORY_SEPARATOR . 'functions' . DIRECTORY_SEPARATOR . 'conditionals.php';
 		require_once $this->plugin_path . 'src' . DIRECTORY_SEPARATOR . 'functions' . DIRECTORY_SEPARATOR . 'sorting.php';
 		require_once $this->plugin_path . 'src' . DIRECTORY_SEPARATOR . 'functions' . DIRECTORY_SEPARATOR . 'assets.php';
+		require_once $this->plugin_path . 'src' . DIRECTORY_SEPARATOR . 'functions' . DIRECTORY_SEPARATOR . 'locale.php';
+		require_once $this->plugin_path . 'src' . DIRECTORY_SEPARATOR . 'functions' . DIRECTORY_SEPARATOR . 'meta.php';
+		require_once $this->plugin_path . 'src' . DIRECTORY_SEPARATOR . 'functions' . DIRECTORY_SEPARATOR . 'capabilities.php';
 	}
 
 	/**
@@ -199,6 +204,7 @@ class Plugin {
 		singleton( Ajax::class, Ajax::class );
 		singleton( Utils\Assets::class, Utils\Assets::class );
 		singleton( Utils::class, Utils::class );
+		singleton( Admin\Run_Filter::class, Admin\Run_Filter::class );
 
 		bind( REST\Endpoints\Comments::class, REST\Endpoints\Comments::class );
 		bind( REST\Endpoints\Posts::class, REST\Endpoints\Posts::class );
@@ -211,8 +217,8 @@ class Plugin {
 		register( REST\Controller::class );
 
 		register( Module\Factory::class );
+		register( Module\Term_Migration::class );
 		register( Admin\View\Factory::class );
-		register( Fields\Factory::class );
 	}
 
 	/**
