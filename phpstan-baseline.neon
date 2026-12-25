@@ -21,7 +21,7 @@ parameters:
 		-
 			message: '#^Action callback returns object\|void but should not return anything\.$#'
 			identifier: return.void
-			count: 3
+			count: 2
 			path: src/FakerPress/Ajax.php
 
 		-
@@ -291,12 +291,6 @@ parameters:
 		-
 			message: '#^Call to function method_exists\(\) with \$this\(FakerPress\\REST\\Abstract_Endpoint\) and ''get_endpoint_args'' will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/FakerPress/REST/Abstract_Endpoint.php
-
-		-
-			message: '#^Parameter \#2 \$param_name of method FakerPress\\REST\\Abstract_Endpoint\:\:sanitize_array_parameter\(\) expects string, null given\.$#'
-			identifier: argument.type
 			count: 1
 			path: src/FakerPress/REST/Abstract_Endpoint.php
 

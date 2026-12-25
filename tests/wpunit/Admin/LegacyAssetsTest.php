@@ -94,20 +94,14 @@ class LegacyAssetsTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify the legacy handles and their files are gone, whatever the old opt-in filter says.
+	 * Verify the legacy handles and their files are gone.
 	 *
 	 * @since 0.12.0
 	 *
 	 * @test
 	 */
 	public function it_should_not_register_or_ship_the_legacy_assets(): void {
-		add_filter( 'fakerpress.admin.enqueue_legacy_assets', '__return_true' );
-
-		try {
-			$this->enqueue_on_admin_page();
-		} finally {
-			remove_filter( 'fakerpress.admin.enqueue_legacy_assets', '__return_true' );
-		}
+		$this->enqueue_on_admin_page();
 
 		foreach ( $this->legacy_scripts() as $handle ) {
 			$this->assertFalse( wp_script_is( $handle, 'registered' ), $handle . ' should not be registered.' );

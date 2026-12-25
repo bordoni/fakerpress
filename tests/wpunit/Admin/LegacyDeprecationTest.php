@@ -7,10 +7,6 @@ use FakerPress\Admin\View\Comment_View;
 use FakerPress\Admin\View\Post_View;
 use FakerPress\Admin\View\Term_View;
 use FakerPress\Admin\View\User_View;
-use FakerPress\Ajax;
-use FakerPress\Field;
-use FakerPress\Fields;
-use FakerPress\Plugin;
 use function FakerPress\make;
 
 /**
@@ -124,147 +120,34 @@ class LegacyDeprecationTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify loading the legacy Field class reports the file's deprecation.
+	 * Verify the legacy field classes, AJAX term search and REST helpers are gone.
 	 *
-	 * @since 0.11.0
+	 * @since 0.13.0
 	 *
 	 * @test
 	 */
-	public function it_should_deprecate_the_legacy_field_file(): void {
-		if ( class_exists( Field::class, false ) ) {
-			$this->markTestSkipped( 'Field.php was already loaded by an earlier test.' );
+	public function it_should_have_removed_the_deprecated_apis(): void {
+		foreach ( [ \FakerPress\Field::class, \FakerPress\Fields\Factory::class, \FakerPress\Fields\Field_Abstract::class, \FakerPress\Fields\Fieldset_Field::class, \FakerPress\Fields\Raw_Field::class ] as $class ) {
+			$this->assertFalse( class_exists( $class ), $class . ' should be removed.' );
 		}
 
-		$this->setExpectedDeprecated( 'src/FakerPress/Field.php' );
+		$this->assertFalse( interface_exists( \FakerPress\Fields\Field_Interface::class ) );
 
-		$this->assertTrue( class_exists( Field::class ) );
-	}
+		$ajax = make( \FakerPress\Ajax::class );
 
-	/**
-	 * Verify the AJAX term search reports its deprecation.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @test
-	 */
-	public function it_should_deprecate_the_ajax_term_search(): void {
-		$captured = [];
+		$this->assertFalse( method_exists( $ajax, 'search_terms' ) );
+		$this->assertFalse( has_action( 'wp_ajax_fakerpress.select2-search_terms' ) );
 
-		// setExpectedDeprecated() checks the notice fired; this listener also checks its version and replacement.
-		$listener = static function ( $function, $replacement, $version ) use ( &$captured ) {
-			$captured[] = [
-				'function'    => $function,
-				'replacement' => $replacement,
-				'version'     => $version,
-			];
-		};
-
-		add_action( 'deprecated_function_run', $listener, 10, 3 );
-
-		$this->setExpectedDeprecated( Ajax::class . '::search_terms' );
-
-		try {
-			$response = make( Ajax::class )->search_terms(
-				[
-					'search'     => '',
-					'post_type'  => [],
-					'taxonomies' => [ 'category' ],
-					'exclude'    => [],
-					'page'       => 1,
-					'page_limit' => 10,
-					'nonce'      => wp_create_nonce( Plugin::$slug . '-select2-search_terms' ),
-				]
-			);
-		} finally {
-			remove_action( 'deprecated_function_run', $listener, 10 );
+		foreach ( [ 'validate_parameter_type', 'sanitize_parameter', 'sanitize_array_parameter', 'sanitize_object_parameter' ] as $method ) {
+			$this->assertFalse( method_exists( \FakerPress\REST\Abstract_Endpoint::class, $method ), $method . ' should be removed.' );
 		}
 
-		$this->assertIsObject( $response, 'The non-AJAX call should return the response object.' );
+		$this->assertFalse( method_exists( \FakerPress\REST\Controller::class, 'ensure_rest_routes' ) );
 
-		$notices = array_values(
-			array_filter(
-				$captured,
-				static function ( $notice ) {
-					return $notice['function'] === Ajax::class . '::search_terms';
-				}
-			)
-		);
+		foreach ( [ Post_View::class, User_View::class, Term_View::class, Comment_View::class, Attachment_View::class ] as $view ) {
+			$nonces = ( new \ReflectionMethod( $view, 'get_ajax_nonces' ) )->invoke( make( $view ) );
 
-		$this->assertNotEmpty( $notices, 'The term search should trigger a deprecation notice.' );
-
-		$notice = $notices[0];
-
-		$this->assertSame( '0.11.0', $notice['version'] );
-		$this->assertStringContainsString( '/fakerpress/v1/terms/search', $notice['replacement'] );
-	}
-
-	/**
-	 * Verify a term search with a bad nonce is rejected without a deprecation notice.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @test
-	 */
-	public function it_should_not_notice_on_a_rejected_term_search(): void {
-		// Any deprecation notice here fails the test.
-		$response = make( Ajax::class )->search_terms( [ 'nonce' => 'not-a-nonce' ] );
-
-		$this->assertFalse( $response->status );
-	}
-
-	/**
-	 * Verify a term search from a user without the capability is rejected without a deprecation notice.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @test
-	 */
-	public function it_should_not_notice_on_an_unauthorized_term_search(): void {
-		wp_set_current_user( static::factory()->user->create( [ 'role' => 'subscriber' ] ) );
-
-		// Any deprecation notice here fails the test.
-		$response = make( Ajax::class )->search_terms( [ 'nonce' => wp_create_nonce( Plugin::$slug . '-select2-search_terms' ) ] );
-
-		$this->assertFalse( $response->status );
-	}
-
-	/**
-	 * Verify hooking the legacy field types filter reports its deprecation.
-	 *
-	 * @since 0.11.0
-	 *
-	 * @test
-	 */
-	public function it_should_deprecate_the_fields_filter(): void {
-		$this->setExpectedDeprecated( 'fakerpress.fields' );
-
-		// Each legacy field file reports itself once, the first time it loads.
-		$files = [
-			'src/FakerPress/Fields/Factory.php'         => Fields\Factory::class,
-			'src/FakerPress/Fields/Field_Interface.php' => Fields\Field_Interface::class,
-			'src/FakerPress/Fields/Field_Abstract.php'  => Fields\Field_Abstract::class,
-			'src/FakerPress/Fields/Raw_Field.php'       => Fields\Raw_Field::class,
-			'src/FakerPress/Fields/Fieldset_Field.php'  => Fields\Fieldset_Field::class,
-		];
-
-		foreach ( $files as $file => $class ) {
-			if ( ! class_exists( $class, false ) && ! interface_exists( $class, false ) ) {
-				$this->setExpectedDeprecated( $file );
-			}
+			$this->assertArrayNotHasKey( 'search_terms', $nonces, $view . ' should not register a term search nonce.' );
 		}
-
-		$callback = static function ( $types ) {
-			return $types;
-		};
-
-		add_filter( 'fakerpress.fields', $callback );
-
-		try {
-			$types = make( Fields\Factory::class )->get_all_types();
-		} finally {
-			remove_filter( 'fakerpress.fields', $callback );
-		}
-
-		$this->assertArrayHasKey( Fields\Raw_Field::get_slug(), $types, 'The legacy types still resolve.' );
 	}
 }
