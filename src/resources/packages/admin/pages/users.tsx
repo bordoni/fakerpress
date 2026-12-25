@@ -4,6 +4,7 @@ import { __ } from '@wordpress/i18n';
 import { usePageConfig } from '../hooks/use-page-config';
 import { useGenerateModule } from '../hooks/use-generate-module';
 import { transformUsersForm } from '../lib/transform';
+import { mergeSettings } from '../lib/settings';
 import { PageLayout } from '../components/layout/page-layout';
 import { FormField } from '../components/form/form-field';
 import { RangeInput } from '../components/form/range-input';
@@ -13,6 +14,7 @@ import {
 } from '../components/form/combobox-multi';
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
+import { GenerationPresets } from '../components/form/generation-presets';
 import { LocaleField } from '../components/form/locale-field';
 import { Switch } from '../components/ui/switch';
 import { Label } from '../components/ui/label';
@@ -53,23 +55,46 @@ export default function UsersPage() {
 		return tags.map( ( tag ) => ( { value: tag, label: tag } ) );
 	}, [ data.html_tags ] );
 
-	const { control, handleSubmit, watch } = useForm< UsersFormData >( {
-		defaultValues: {
-			qty: { min: 3, max: 12 },
-			roles: [],
-			description_size: { min: 1, max: 5 },
-			locale: 'en_US',
-			use_html: true,
-			html_tags: ( data.html_tags || [] ) as string[],
-			meta: [],
-		},
-	} );
+	const initialValues: UsersFormData = {
+		qty: { min: 3, max: 12 },
+		roles: [],
+		description_size: { min: 1, max: 5 },
+		locale: 'en_US',
+		use_html: true,
+		html_tags: ( data.html_tags || [] ) as string[],
+		meta: [],
+	};
+
+	const {
+		control,
+		handleSubmit,
+		watch,
+		getValues,
+		reset: resetForm,
+	} = useForm< UsersFormData >( { defaultValues: initialValues } );
 
 	const useHtml = watch( 'use_html' );
 
 	const onSubmit = ( formData: UsersFormData ) => {
 		reset();
 		generate( transformUsersForm( formData ) );
+	};
+
+	/**
+	 * Apply a saved preset to the form without generating anything.
+	 *
+	 * @param settings Stored preset settings keyed by form field.
+	 */
+	const handleLoadPreset = ( settings: Record< string, unknown > ) => {
+		// Preset controls are disabled while generating, but the onLoad handler also
+		// guards so an in-flight run cannot be cleared and then repopulated by its
+		// own later response beside a freshly restored form.
+		if ( isGenerating ) {
+			return;
+		}
+
+		reset();
+		resetForm( mergeSettings( initialValues, settings ) );
 	};
 
 	return (
@@ -233,6 +258,15 @@ export default function UsersPage() {
 							) }
 						/>
 					) }
+				/>
+
+				<GenerationPresets
+					module="users"
+					getValues={ () =>
+						getValues() as unknown as Record< string, unknown >
+					}
+					onLoad={ handleLoadPreset }
+					disabled={ isGenerating }
 				/>
 
 				<GenerateButton

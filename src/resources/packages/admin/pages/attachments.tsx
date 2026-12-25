@@ -5,6 +5,7 @@ import { usePageConfig } from '../hooks/use-page-config';
 import { useGenerateModule } from '../hooks/use-generate-module';
 import { useAsyncSearch } from '../hooks/use-async-search';
 import { transformAttachmentsForm } from '../lib/transform';
+import { mergeSettings } from '../lib/settings';
 import { PageLayout } from '../components/layout/page-layout';
 import { FormField } from '../components/form/form-field';
 import { RangeInput } from '../components/form/range-input';
@@ -18,6 +19,7 @@ import {
 } from '../components/form/date-range-field';
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
+import { GenerationPresets } from '../components/form/generation-presets';
 import { LocaleField } from '../components/form/locale-field';
 import {
 	Select,
@@ -92,31 +94,53 @@ export default function AttachmentsPage() {
 	const defaultPreset = 'yesterday';
 	const defaultDateRange = getPresetRange( defaultPreset );
 
-	const { control, handleSubmit } = useForm< AttachmentsFormData >( {
-		defaultValues: {
-			qty: { min: 3, max: 12 },
-			date: {
-				preset: defaultPreset,
-				start: defaultDateRange?.[ 0 ] ?? '',
-				end: defaultDateRange?.[ 1 ] ?? '',
-			},
-			locale: 'en_US',
-			provider: providerOptions[ 0 ]?.value || 'placeholder',
-			width: { min: 200, max: 1200 },
-			height: { min: undefined, max: undefined },
-			aspect_ratio: 1.5,
-			parents: [],
-			author: [],
-			alt_text: true,
-			caption: true,
-			description: true,
-			meta: [],
+	const initialValues: AttachmentsFormData = {
+		qty: { min: 3, max: 12 },
+		date: {
+			preset: defaultPreset,
+			start: defaultDateRange?.[ 0 ] ?? '',
+			end: defaultDateRange?.[ 1 ] ?? '',
 		},
-	} );
+		locale: 'en_US',
+		provider: providerOptions[ 0 ]?.value || 'placeholder',
+		width: { min: 200, max: 1200 },
+		height: { min: undefined, max: undefined },
+		aspect_ratio: 1.5,
+		parents: [],
+		author: [],
+		alt_text: true,
+		caption: true,
+		description: true,
+		meta: [],
+	};
+
+	const {
+		control,
+		handleSubmit,
+		getValues,
+		reset: resetForm,
+	} = useForm< AttachmentsFormData >( { defaultValues: initialValues } );
 
 	const onSubmit = ( formData: AttachmentsFormData ) => {
 		reset();
 		generate( transformAttachmentsForm( formData ) );
+	};
+
+	/**
+	 * Apply a saved preset to the form without generating anything.
+	 *
+	 * @param settings Stored preset settings keyed by form field.
+	 */
+	const handleLoadPreset = ( settings: Record< string, unknown > ) => {
+		// Preset controls are disabled while generating, but the onLoad handler also
+		// guards so an in-flight run cannot be cleared and then repopulated by its
+		// own later response beside a freshly restored form.
+		if ( isGenerating ) {
+			return;
+		}
+
+		reset();
+		resetForm( mergeSettings( initialValues, settings ) );
 	};
 
 	return (
@@ -475,6 +499,15 @@ export default function AttachmentsPage() {
 							) }
 						/>
 					) }
+				/>
+
+				<GenerationPresets
+					module="attachments"
+					getValues={ () =>
+						getValues() as unknown as Record< string, unknown >
+					}
+					onLoad={ handleLoadPreset }
+					disabled={ isGenerating }
 				/>
 
 				<GenerateButton

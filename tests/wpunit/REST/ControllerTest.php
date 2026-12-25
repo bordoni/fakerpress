@@ -94,7 +94,7 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * Verify that all 10 default endpoints are loaded.
+	 * Verify that all 11 default endpoints are loaded.
 	 *
 	 * @test
 	 */
@@ -102,7 +102,7 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 		$controller = make( Controller::class );
 		$endpoints  = $controller->get_endpoints();
 
-		$this->assertCount( 10, $endpoints );
+		$this->assertCount( 11, $endpoints );
 
 		foreach ( $endpoints as $endpoint ) {
 			$this->assertInstanceOf( Abstract_Endpoint::class, $endpoint );
@@ -129,6 +129,9 @@ class ControllerTest extends \Codeception\TestCase\WPTestCase {
 			'/fakerpress/v1/runs/finish',
 			'/fakerpress/v1/runs/items',
 			'/fakerpress/v1/runs/undo',
+
+			'/fakerpress/v1/presets/(?P<module>[a-z_]+)',
+			'/fakerpress/v1/presets/(?P<module>[a-z_]+)/(?P<id>[A-Za-z0-9\-]+)',
 		];
 
 		foreach ( $expected_routes as $route ) {

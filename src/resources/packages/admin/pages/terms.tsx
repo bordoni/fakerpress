@@ -4,6 +4,7 @@ import { __ } from '@wordpress/i18n';
 import { usePageConfig } from '../hooks/use-page-config';
 import { useGenerateModule } from '../hooks/use-generate-module';
 import { transformTermsForm } from '../lib/transform';
+import { mergeSettings } from '../lib/settings';
 import { PageLayout } from '../components/layout/page-layout';
 import { FormField } from '../components/form/form-field';
 import { RangeInput } from '../components/form/range-input';
@@ -13,6 +14,7 @@ import {
 } from '../components/form/combobox-multi';
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
+import { GenerationPresets } from '../components/form/generation-presets';
 import { LocaleField } from '../components/form/locale-field';
 import type { MetaRule } from '../lib/types';
 
@@ -53,19 +55,41 @@ export default function TermsPage() {
 			.map( ( o ) => o.value );
 	}, [ taxonomyOptions ] );
 
-	const { control, handleSubmit } = useForm< TermsFormData >( {
-		defaultValues: {
-			qty: { min: 3, max: 12 },
-			size: { min: 2, max: 5 },
-			taxonomies: defaultTaxonomies,
-			locale: 'en_US',
-			meta: [],
-		},
-	} );
+	const initialValues: TermsFormData = {
+		qty: { min: 3, max: 12 },
+		size: { min: 2, max: 5 },
+		taxonomies: defaultTaxonomies,
+		locale: 'en_US',
+		meta: [],
+	};
+
+	const {
+		control,
+		handleSubmit,
+		getValues,
+		reset: resetForm,
+	} = useForm< TermsFormData >( { defaultValues: initialValues } );
 
 	const onSubmit = ( formData: TermsFormData ) => {
 		reset();
 		generate( transformTermsForm( formData ) );
+	};
+
+	/**
+	 * Apply a saved preset to the form without generating anything.
+	 *
+	 * @param settings Stored preset settings keyed by form field.
+	 */
+	const handleLoadPreset = ( settings: Record< string, unknown > ) => {
+		// Preset controls are disabled while generating, but the onLoad handler also
+		// guards so an in-flight run cannot be cleared and then repopulated by its
+		// own later response beside a freshly restored form.
+		if ( isGenerating ) {
+			return;
+		}
+
+		reset();
+		resetForm( mergeSettings( initialValues, settings ) );
 	};
 
 	return (
@@ -173,6 +197,15 @@ export default function TermsPage() {
 							) }
 						/>
 					) }
+				/>
+
+				<GenerationPresets
+					module="terms"
+					getValues={ () =>
+						getValues() as unknown as Record< string, unknown >
+					}
+					onLoad={ handleLoadPreset }
+					disabled={ isGenerating }
 				/>
 
 				<GenerateButton

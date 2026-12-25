@@ -165,6 +165,12 @@ With FakerPress, each type of content is generated individually on its own page 
 * Terms: Terms allow you to generate tags, categories, and terms of other public taxonomies by quantity, name size, and taxonomy.
 * Users: FakerPress will generate randomized users on your site, based on quantity and user roles. You can also add user descriptions, which includes settings for the length of the description, as well as HTML.
 
+= Can I save a configuration and reuse it later? =
+
+Yes. Every generation page (Posts, Users, Terms, Comments and Attachments) has a Saved presets control. Save the current form under a name, and later pick it from the list to put those settings back into the form. Saving with the same name updates the preset, and you can delete a preset when you no longer need it.
+
+Presets are saved against your WordPress user account, separately for each generator, so another user cannot see or change your presets. A preset only stores form settings; loading one never generates content by itself, so review the restored settings and then use the Generate button as usual.
+
 = Where does the dummy data come from? =
 
 FakerPress pulls from a handful of sources, primarily leveraging data from the PHP Library called [Faker](https://fakerphp.org/). Faker uses a random number generator to select the data used for posts, terms, and all text-based data. For attachments, FakerPress pulls images from two sources: [Lorem Picsum](https://picsum.photos/) and [Placehold.co](https://placehold.co/).
@@ -188,6 +194,10 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 == Changelog ==
 
 Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpress/blob/main/CHANGELOG.md).
+
+= 0.13.0 &mdash; TBD =
+
+* Feature - Every generation form can save its settings as a named preset for the current user, reload it later, update it by saving under the same name, or delete it. Presets are stored per user and per generator, need the same capabilities as generating that content, and only store form settings; loading one never generates content. [[#87](https://github.com/bordoni/fakerpress/issues/87)]
 
 = 0.12.2 &mdash; 25 of December 2026 =
 
