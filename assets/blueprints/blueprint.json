@@ -1,0 +1,29 @@
+{
+	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
+	"landingPage": "/wp-admin/admin.php?page=fakerpress&view=posts",
+	"preferredVersions": {
+		"php": "8.3",
+		"wp": "latest"
+	},
+	"features": {
+		"networking": true
+	},
+	"login": true,
+	"steps": [
+		{
+			"step": "installPlugin",
+			"pluginData": {
+				"resource": "wordpress.org/plugins",
+				"slug": "fakerpress"
+			},
+			"options": {
+				"activate": true
+			}
+		},
+		{
+			"step": "writeFile",
+			"path": "/wordpress/wp-content/mu-plugins/playground-toolbar-space.php",
+			"data": "<?php\ndefined( 'ABSPATH' ) || exit;\n// Playground's floating toolbar covers the bottom of the page, where Generate shows its result.\nadd_action( 'admin_head', static fn() => print( '<style>#wpbody-content { padding-bottom: 180px; }</style>' ) );\n"
+		}
+	]
+}

@@ -12,7 +12,6 @@ namespace FakerPress\Tests\Registry;
 use FakerPress\Admin\View\Factory as View_Factory;
 use FakerPress\Admin\View\Settings_View;
 use FakerPress\Contracts\Container;
-use FakerPress\Module\Attachment;
 use FakerPress\Module\Factory as Module_Factory;
 use FakerPress\Module\Post;
 use FakerPress\Registry;
@@ -158,18 +157,16 @@ class RegistryTest extends \Codeception\TestCase\WPTestCase {
 		$registry->register_defaults();
 
 		$this->assertCount( 6, $registry->get_modules() );
-		$this->assertCount( 8, $registry->get_pages() );
-		$this->assertCount( 6, $registry->get_endpoints() );
-		$this->assertCount( 4, $registry->get_erase_targets() );
+		$this->assertCount( 9, $registry->get_pages() );
+		$this->assertCount( 10, $registry->get_endpoints() );
 
 		$this->assertContains( Post::class, $registry->get_modules() );
 		$this->assertContains( Settings_View::class, $registry->get_pages() );
 		$this->assertContains( Documentation::class, $registry->get_endpoints() );
-		$this->assertContains( Post::get_slug(), $registry->get_erase_targets() );
-		$this->assertNotContains(
-			Attachment::get_slug(),
+		$this->assertSame(
+			[ 'comments', 'posts', 'attachments', 'terms', 'users' ],
 			$registry->get_erase_targets(),
-			'Attachments were never erased by the Settings page, so they stay out of the defaults.'
+			'Comments go first, so the ones on generated posts are counted as comments.'
 		);
 	}
 

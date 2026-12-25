@@ -15,6 +15,7 @@ use FakerPress\Admin\View\Comment_View;
 use FakerPress\Admin\View\Error_View;
 use FakerPress\Admin\View\Interface_View;
 use FakerPress\Admin\View\Post_View;
+use FakerPress\Admin\View\Scramble_View;
 use FakerPress\Admin\View\Settings_View;
 use FakerPress\Admin\View\Term_View;
 use FakerPress\Admin\View\User_View;
@@ -27,12 +28,14 @@ use FakerPress\Module\Term;
 use FakerPress\Module\User;
 use FakerPress\REST\Interface_Endpoint;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Holds the modules, admin pages, REST endpoints and erase targets for a FakerPress request.
  *
  * The built-in entries are added by `register_defaults()` and add-ons can add their own by
  * hooking the `fakerpress.register` action. The Module factory, the admin View factory, the
- * REST Controller and the Settings erase action all read their lists from here.
+ * REST Controller and the erase endpoint all read their lists from here.
  *
  * @since TBD
  *
@@ -142,12 +145,13 @@ class Registry {
 	}
 
 	/**
-	 * Registers a module slug as an erase target on the Settings page.
+	 * Registers a module slug as a target of the erase endpoint, which the Settings page calls.
 	 *
 	 * The slug has to match the `get_slug()` of a module that is available when the
-	 * erase request runs, either a built-in module or one added by an add-on. On erase,
-	 * the module receives the whole array returned by `fetch()` in a single `delete()`
-	 * call, the same contract the built-in modules follow.
+	 * erase request runs, either a built-in module or one added by an add-on, and the
+	 * module has to extend `Abstract_Module`. On erase, the module receives lists of the
+	 * IDs `fetch()` returns, in batches, and its `delete()` returns the results keyed by ID.
+	 * `fetch()` gets the batch as the `number` and `offset` arguments.
 	 *
 	 * @since TBD
 	 *
@@ -237,6 +241,7 @@ class Registry {
 			Comment_View::class,
 			Post_View::class,
 			Settings_View::class,
+			Scramble_View::class,
 			Error_View::class,
 			Changelog_View::class,
 			Term_View::class,
@@ -254,16 +259,22 @@ class Registry {
 			REST\Endpoints\Terms::class,
 			REST\Endpoints\Comments::class,
 			REST\Endpoints\Attachments::class,
+			REST\Endpoints\Erase::class,
+			REST\Endpoints\Runs::class,
+			REST\Endpoints\Run_Items::class,
+			REST\Endpoints\Run_Undo::class,
 		];
 
 		foreach ( $endpoint_classes as $endpoint_class ) {
 			$this->register_endpoint( $endpoint_class );
 		}
 
+		// Comments go first so the ones on generated posts are counted as comments, not lost with their post.
 		$erase_targets = [
-			Post::get_slug(),
-			Term::get_slug(),
 			Comment::get_slug(),
+			Post::get_slug(),
+			Attachment::get_slug(),
+			Term::get_slug(),
 			User::get_slug(),
 		];
 

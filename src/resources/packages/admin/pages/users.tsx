@@ -13,6 +13,7 @@ import {
 } from '../components/form/combobox-multi';
 import { MetaFieldRules } from '../components/form/meta-field-rules';
 import { GenerateButton } from '../components/form/generate-button';
+import { LocaleField } from '../components/form/locale-field';
 import { Switch } from '../components/ui/switch';
 import { Label } from '../components/ui/label';
 import type { MetaRule } from '../lib/types';
@@ -21,6 +22,7 @@ interface UsersFormData {
 	qty: { min: number | undefined; max: number | undefined };
 	roles: string[];
 	description_size: { min: number | undefined; max: number | undefined };
+	locale: string;
 	use_html: boolean;
 	html_tags: string[];
 	meta: MetaRule[];
@@ -56,6 +58,7 @@ export default function UsersPage() {
 			qty: { min: 3, max: 12 },
 			roles: [],
 			description_size: { min: 1, max: 5 },
+			locale: 'en_US',
 			use_html: true,
 			html_tags: ( data.html_tags || [] ) as string[],
 			meta: [],
@@ -145,6 +148,17 @@ export default function UsersPage() {
 								min={ 0 }
 							/>
 						</FormField>
+					) }
+				/>
+
+				<Controller
+					name="locale"
+					control={ control }
+					render={ ( { field } ) => (
+						<LocaleField
+							value={ field.value }
+							onChange={ field.onChange }
+						/>
 					) }
 				/>
 

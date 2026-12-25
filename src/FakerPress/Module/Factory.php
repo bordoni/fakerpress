@@ -13,6 +13,8 @@ use FakerPress\Registry;
 use function FakerPress\singleton;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Factory
  *

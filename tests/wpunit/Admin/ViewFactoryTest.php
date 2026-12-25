@@ -41,14 +41,14 @@ class ViewFactoryTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * The factory the plugin boots still has the eight built-in views.
+	 * The factory the plugin boots still has the nine built-in views.
 	 *
 	 * @test
 	 */
 	public function it_should_boot_the_built_in_views(): void {
 		$views = make( Factory::class )->get_all();
 
-		$this->assertCount( 8, $views );
+		$this->assertCount( 9, $views );
 		$this->assertInstanceOf( Settings_View::class, make( Factory::class )->get( 'settings' ) );
 	}
 

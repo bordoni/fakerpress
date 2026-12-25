@@ -17,6 +17,8 @@ use FakerPress\Registry;
 use function FakerPress\singleton;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Controller
  *
@@ -30,10 +32,11 @@ class Controller extends Service_Provider {
 	 * The namespace for all FakerPress REST endpoints.
 	 *
 	 * @since 0.9.0
+	 * @since 0.12.0 Renamed from `NAMESPACE`, which PHP 8.6 deprecates as a constant name.
 	 *
 	 * @var string
 	 */
-	const NAMESPACE = 'fakerpress/v1';
+	const REST_NAMESPACE = 'fakerpress/v1';
 
 	/**
 	 * Array of registered endpoint controllers.
@@ -76,9 +79,6 @@ class Controller extends Service_Provider {
 		singleton( static::class, $this );
 
 		$this->add_actions();
-		
-		// Ensure REST routes are registered early enough.
-		add_action( 'init', [ $this, 'ensure_rest_routes' ], 5 );
 	}
 
 	/**
@@ -167,7 +167,7 @@ class Controller extends Service_Provider {
 	 * @return string
 	 */
 	public static function get_namespace() {
-		return self::NAMESPACE;
+		return self::REST_NAMESPACE;
 	}
 
 	/**
@@ -186,15 +186,15 @@ class Controller extends Service_Provider {
 	/**
 	 * Ensure REST routes are properly registered.
 	 *
+	 * Routes register once on `rest_api_init`; running them again here registered them twice.
+	 *
 	 * @since 0.9.0
+	 * @deprecated 0.11.0 Routes register on `rest_api_init` only. To be removed in 0.13.
 	 *
 	 * @return void
 	 */
 	public function ensure_rest_routes() {
-		// Force re-registration of routes if needed.
-		if ( did_action( 'rest_api_init' ) ) {
-			$this->register_routes();
-		}
+		_deprecated_function( __METHOD__, '0.11.0' );
 	}
 
 	/**

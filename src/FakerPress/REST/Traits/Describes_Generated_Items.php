@@ -11,6 +11,10 @@
 
 namespace FakerPress\REST\Traits;
 
+use FakerPress\Module\Abstract_Module;
+
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Trait Describes_Generated_Items
  *
@@ -31,10 +35,11 @@ trait Describes_Generated_Items {
 	 * Meta keys left out of the full data: sessions and capabilities are not useful and can be sensitive.
 	 *
 	 * @since 0.10.0
+	 * @since 0.12.1 Also leaves out the run ID, which is bookkeeping rather than content.
 	 *
 	 * @var string[]
 	 */
-	protected static $hidden_meta_keys = [ 'session_tokens', '_edit_lock', '_edit_last' ];
+	protected static $hidden_meta_keys = [ 'session_tokens', '_edit_lock', '_edit_last', Abstract_Module::RUN_ID_META_KEY ];
 
 	/**
 	 * Describes each generated item for the admin.
@@ -163,7 +168,7 @@ trait Describes_Generated_Items {
 					'value' => size_format( $metadata['filesize'] ),
 				];
 			}
-			if ( $post->post_parent ) {
+			if ( $post->post_parent && current_user_can( 'read_post', $post->post_parent ) ) {
 				$summary[] = [
 					'label' => __( 'Attached to', 'fakerpress' ),
 					'value' => get_the_title( $post->post_parent ),
@@ -366,7 +371,7 @@ trait Describes_Generated_Items {
 						],
 						[
 							'label' => __( 'On', 'fakerpress' ),
-							'value' => get_the_title( (int) $comment->comment_post_ID ),
+							'value' => current_user_can( 'read_post', (int) $comment->comment_post_ID ) ? get_the_title( (int) $comment->comment_post_ID ) : '',
 						],
 						[
 							'label' => __( 'Status', 'fakerpress' ),

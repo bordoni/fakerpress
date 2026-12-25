@@ -19,6 +19,8 @@ use WP_REST_Server;
 
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Documentation
  *
@@ -38,13 +40,17 @@ class Documentation extends Abstract_Endpoint {
 	protected string $base_route = '/docs';
 
 	/**
-	 * The permission required to access this endpoint.
+	 * The permission required to access this endpoint, on top of the access capability every endpoint asks for.
+	 *
+	 * The specification lists the plugin version and what is registered on the site, so it is for the users
+	 * who can generate, the same as the generate endpoints.
 	 *
 	 * @since 0.9.0
+	 * @since 0.12.0 No longer public.
 	 *
 	 * @var ?string
 	 */
-	protected ?string $permission_required = null;
+	protected ?string $permission_required = 'publish_posts';
 
 	/**
 	 * Get the routes configuration for this endpoint.
@@ -60,7 +66,7 @@ class Documentation extends Abstract_Endpoint {
 				'callback'            => [ $this, 'get_openapi_spec' ],
 				'permission_callback' => [ $this, 'check_permission' ],
 				'summary'             => __( 'Get OpenAPI specification', 'fakerpress' ),
-				'description'         => __( 'Returns the OpenAPI 3.0 specification in JSON format.', 'fakerpress' ),
+				'description'         => __( 'Returns the OpenAPI 3.1 specification in JSON format.', 'fakerpress' ),
 			],
 		];
 	}
@@ -124,7 +130,7 @@ class Documentation extends Abstract_Endpoint {
 				'success' => [
 					'type'        => 'boolean',
 					'description' => __( 'Indicates if the request was successful.', 'fakerpress' ),
-					'example'     => true,
+					'examples'    => [ true ],
 				],
 				'data'    => [
 					'type'        => 'object',
@@ -133,7 +139,7 @@ class Documentation extends Abstract_Endpoint {
 						'openapi' => [
 							'type'        => 'string',
 							'description' => __( 'OpenAPI version.', 'fakerpress' ),
-							'example'     => '3.0.0',
+							'examples'    => [ '3.1.0' ],
 						],
 						'info'    => [
 							'type'        => 'object',
@@ -148,7 +154,7 @@ class Documentation extends Abstract_Endpoint {
 				'message' => [
 					'type'        => 'string',
 					'description' => __( 'Success message.', 'fakerpress' ),
-					'example'     => __( 'API documentation retrieved successfully.', 'fakerpress' ),
+					'examples'    => [ __( 'API documentation retrieved successfully.', 'fakerpress' ) ],
 				],
 			],
 			'required'   => [ 'success', 'data' ],
