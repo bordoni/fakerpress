@@ -11,6 +11,8 @@ namespace FakerPress\Exceptions;
 
 use RuntimeException;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Ai_Exception.
  *

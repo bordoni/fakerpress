@@ -6,3 +6,5 @@
  *
  * @package FakerPress
  */
+
+defined( 'ABSPATH' ) || exit;

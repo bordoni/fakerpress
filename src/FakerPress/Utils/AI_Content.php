@@ -12,6 +12,8 @@ namespace FakerPress\Utils;
 use FakerPress\Exceptions\Ai_Exception;
 use WP_Error;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Requests a title and a body for a post through the WordPress AI Client.
  *

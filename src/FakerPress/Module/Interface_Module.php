@@ -9,6 +9,8 @@ namespace FakerPress\Module;
 
 use FakerPress\ThirdParty\Faker\Generator;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Describes a module that generates, saves, lists and deletes one kind of fake WordPress data.
  */

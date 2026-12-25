@@ -4,10 +4,18 @@ import type {
 	GenerateBatch,
 	GenerateError,
 	GenerateItemError,
+	GenerateMetaSkipped,
 	GenerateResponse,
 	GenerateResult,
+	GenerateWarning,
 	GeneratedItem,
 } from '../lib/types';
+
+function getErrorRunId( err: unknown ): string | undefined {
+	const runId = ( err as { data?: { run_id?: unknown } } | null )?.data
+		?.run_id;
+	return typeof runId === 'string' ? runId : undefined;
+}
 
 interface UseGenerateModuleReturn {
 	generate: ( data: Record< string, unknown > ) => void;
@@ -57,11 +65,41 @@ function describeError( err: unknown ): {
 }
 
 /**
+ * Adds warnings to the ones already collected, once each: every batch of a run repeats the same ones.
+ *
+ * @param collected Warnings collected so far, by code, field and value.
+ * @param warnings  Warnings of one response, or anything else when it has none.
+ */
+function collectWarnings(
+	collected: Map< string, GenerateWarning >,
+	warnings: unknown
+): void {
+	if ( ! Array.isArray( warnings ) ) {
+		return;
+	}
+
+	warnings.forEach( ( warning: GenerateWarning ) => {
+		if ( ! warning || typeof warning.message !== 'string' ) {
+			return;
+		}
+		const key = [
+			warning.code,
+			warning.data?.field,
+			warning.data?.value,
+		].join( '|' );
+		if ( ! collected.has( key ) ) {
+			collected.set( key, warning );
+		}
+	} );
+}
+
+/**
  * Hook that handles the full generate lifecycle for a module.
  *
  * POSTs to /fakerpress/v1/{endpoint}/generate, handles batching
  * when the response indicates `is_capped`, and tracks progress.
- * Keeps every batch's request and raw response for the details view.
+ * Keeps every batch's request and raw response for the details view, and the
+ * warnings of every batch, once each.
  *
  * @param endpoint The REST endpoint path (e.g., 'terms', 'posts').
  * @return Generate controls and state.
@@ -95,6 +133,8 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 			const allLinks: ( string | number )[] = [];
 			const allItems: GeneratedItem[] = [];
 			const allErrors: GenerateItemError[] = [];
+			const metaSkipped = new Map< string, GenerateMetaSkipped >();
+			const allWarnings = new Map< string, GenerateWarning >();
 			const batches: GenerateBatch[] = [];
 			let listUrl: string | null = null;
 			let totalGenerated = 0;
@@ -103,6 +143,8 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 			let offset = 0;
 			// Set from the first capped batch, so later batches don't re-roll the quantity range.
 			let total: number | undefined;
+			// Minted by the server on the first batch and sent back on the rest, so every batch joins one run.
+			let runId: string | undefined;
 			let request: Record< string, unknown > | null = null;
 
 			try {
@@ -113,6 +155,7 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 						...data,
 						offset,
 						...( total !== undefined ? { total } : {} ),
+						...( runId !== undefined ? { run_id: runId } : {} ),
 					};
 					const body = await apiFetch<
 						GenerateResponse | { data: GenerateResponse }
@@ -127,9 +170,20 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 							? body.data
 							: ( body as GenerateResponse );
 
+					// The server mints the run ID on the first batch and returns the same one afterwards.
+					runId = response.run_id ?? runId;
+
 					totalGenerated += response.generated ?? 0;
 					totalFailed += response.failed ?? 0;
 					allErrors.push( ...( response.errors ?? [] ) );
+					for ( const skipped of response.meta_skipped ?? [] ) {
+						const seen = metaSkipped.get( skipped.key );
+						metaSkipped.set( skipped.key, {
+							...skipped,
+							count: skipped.count + ( seen?.count ?? 0 ),
+						} );
+					}
+					collectWarnings( allWarnings, response.warnings );
 					totalTime += response.time ?? 0;
 					allIds.push( ...( response.ids ?? [] ) );
 					// Links arrive as a list; older responses keyed them by index, which made batches overwrite each other.
@@ -164,23 +218,50 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					}
 				}
 
+				// Close the run now that every batch was sent. A failure here only leaves the run
+				// open in the index, so it must not turn a finished generation into an error.
+				// Not awaited either, so a slow finish does not hold the results back.
+				if ( runId ) {
+					apiFetch( {
+						path: '/fakerpress/v1/runs/finish',
+						method: 'POST',
+						data: { run_id: runId },
+					} ).catch( () => {
+						// The items are already saved; only the run entry stays open.
+					} );
+				}
+
 				setResults( {
 					generated: totalGenerated,
 					failed: totalFailed,
 					errors: allErrors,
+					metaSkipped: [ ...metaSkipped.values() ],
+					warnings: [ ...allWarnings.values() ],
 					ids: allIds,
 					links: allLinks,
 					time: totalTime,
 					items: allItems,
 					listUrl,
+					runId: runId ?? null,
 					batches,
 					finishedAt: new Date().toISOString(),
 				} );
 			} catch ( err: unknown ) {
+				// A request with nothing left to generate from lists what it left out in the error data.
+				collectWarnings(
+					allWarnings,
+					( err as { data?: { warnings?: unknown } } | null )?.data
+						?.warnings
+				);
 				setErrorDetails( {
 					...describeError( err ),
 					request,
 					response: err instanceof Error ? null : err,
+					warnings: [ ...allWarnings.values() ],
+					runId: runId ?? getErrorRunId( err ) ?? null,
+					saved:
+						( err as { data?: { generated?: number } } | null )
+							?.data?.generated ?? 0,
 					batches,
 					finishedAt: new Date().toISOString(),
 				} );

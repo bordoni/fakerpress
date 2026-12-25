@@ -15,6 +15,8 @@ use FakerPress\Contracts\Service_Provider;
 use function FakerPress\singleton;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Controller
  *
@@ -28,7 +30,7 @@ class Controller extends Service_Provider {
 	 * The namespace for all FakerPress REST endpoints.
 	 *
 	 * @since 0.9.0
-	 * @since 0.11.1 Renamed from `NAMESPACE`, which PHP 8.6 deprecates as a constant name.
+	 * @since 0.12.0 Renamed from `NAMESPACE`, which PHP 8.6 deprecates as a constant name.
 	 *
 	 * @var string
 	 */
@@ -116,6 +118,10 @@ class Controller extends Service_Provider {
 				Endpoints\Terms::class,
 				Endpoints\Comments::class,
 				Endpoints\Attachments::class,
+				Endpoints\Erase::class,
+				Endpoints\Runs::class,
+				Endpoints\Run_Items::class,
+				Endpoints\Run_Undo::class,
 			// Add more endpoint classes here, e.g. FakerPress\REST\Endpoints\Meta.
 			] 
 		);
@@ -161,7 +167,7 @@ class Controller extends Service_Provider {
 	 * Routes register once on `rest_api_init`; running them again here registered them twice.
 	 *
 	 * @since 0.9.0
-	 * @deprecated 0.11.0 Routes register on `rest_api_init` only. To be removed in 0.12.
+	 * @deprecated 0.11.0 Routes register on `rest_api_init` only. To be removed in 0.13.
 	 *
 	 * @return void
 	 */

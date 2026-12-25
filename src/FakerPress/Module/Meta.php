@@ -8,6 +8,10 @@
 namespace FakerPress\Module;
 
 use FakerPress;
+use FakerPress\Exceptions\Meta_Value_Refused;
+use function FakerPress\guard_meta_value;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Meta Module which will generate one Meta Value at a time
@@ -105,6 +109,8 @@ class Meta extends Abstract_Module {
 	 * Clears the previous key and value first; an empty type or name leaves the module without a type,
 	 * so nothing is generated. Also tells the WP_Meta provider which object the meta is for.
 	 *
+	 * @since 0.12.0 A weight above 100 counts as 100.
+	 *
 	 * @param string $type Meta type, matching a `meta_type_{$type}()` method on the WP_Meta provider.
 	 * @param string $name Meta key to save the value under.
 	 * @param array  $args Arguments for the meta type method, passed in order.
@@ -112,6 +118,7 @@ class Meta extends Abstract_Module {
 	 * @return Interface_Module
 	 */
 	public function with( string $type, string $name, $args ): Interface_Module {
+		$this->data['meta_type']  = null;
 		$this->data['meta_key']   = null;
 		$this->data['meta_value'] = null; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Key in the module's own data array, not a query argument.
 
@@ -121,6 +128,11 @@ class Meta extends Abstract_Module {
 
 		if ( empty( $name ) ) {
 			return $this;
+		}
+
+		// Rules saved before the weight had a limit keep working.
+		if ( isset( $args['weight'] ) && is_numeric( $args['weight'] ) ) {
+			$args['weight'] = min( 100, $args['weight'] );
 		}
 
 		$this->data['meta_type'] = $type;
@@ -205,7 +217,9 @@ class Meta extends Abstract_Module {
 	 * @param array           $data     Module data with `meta_key` and `meta_value`.
 	 * @param Abstract_Module $module   Module being saved.
 	 *
-	 * @return int|bool Meta ID for a new key, true on update, false when there is no key or value or the update failed.
+	 * @since 0.12.0 Checks the value with `guard_meta_value()` and saves the key and value exactly as generated, backslashes included.
+	 *
+	 * @return int|bool Meta ID for a new key, true on update, false when there is no key or value, the value is refused or the update failed.
 	 */
 	public function filter_save_response( $response, array $data, Abstract_Module $module ) {
 		if ( ! isset( $data['meta_value'] ) ) {
@@ -216,7 +230,28 @@ class Meta extends Abstract_Module {
 			return false;
 		}
 
-		return update_metadata( $this->object_name, $this->object_id, $data['meta_key'], $data['meta_value'] );
+		$key = (string) $data['meta_key'];
+
+		try {
+			$value = guard_meta_value( $key, $data['meta_value'], (string) $this->object_name, (int) $this->object_id, (string) ( $data['meta_type'] ?? '' ) );
+		} catch ( Meta_Value_Refused $refusal ) {
+			/**
+			 * Fires when a generated meta value is not saved.
+			 *
+			 * @since 0.12.0
+			 *
+			 * @param string $key         Meta key.
+			 * @param string $reason      Why the value was not saved.
+			 * @param string $object_type Meta object type: post, user, term or comment.
+			 * @param int    $object_id   ID of the object the meta was for.
+			 */
+			do_action( 'fakerpress.module.meta.value_refused', $key, $refusal->getMessage(), (string) $this->object_name, (int) $this->object_id );
+
+			return false;
+		}
+
+		// update_metadata() strips slashes, which would save another key or value than the one checked.
+		return update_metadata( $this->object_name, $this->object_id, wp_slash( $key ), wp_slash( $value ) );
 	}
 
 	/**

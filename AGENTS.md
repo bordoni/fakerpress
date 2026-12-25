@@ -32,10 +32,10 @@ After these three steps the plugin is ready to activate in WordPress.
 | Command | What it does |
 |---------|-------------|
 | `composer install` | Install deps + run Strauss (auto via post-install hook) |
-| `composer strauss` | Re-run Strauss manually (namespace-prefix third-party packages into `vendor/prefixed/`) |
+| `composer strauss` | Run Strauss on freshly installed packages (namespace-prefix third-party packages into `vendor/prefixed/`). Once it has run it stops with "Nothing to prefix": use `composer install` to prefix again |
 | `composer dump-autoload` | Regenerate autoloader without reinstalling |
 
-Strauss vendor-prefixes all third-party packages under `FakerPress\ThirdParty\` into `vendor/prefixed/`. This runs automatically on `composer install` and `composer update`.
+Strauss vendor-prefixes all third-party packages under `FakerPress\ThirdParty\` into `vendor/prefixed/`. This runs automatically on `composer install` and `composer update`. Right after Strauss, `dev/strauss-fixup.php` puts back one Faker job title that Strauss rewrites by mistake; its header says when it can be removed.
 
 ### JS / CSS (bun + @wordpress/scripts)
 
@@ -48,11 +48,42 @@ Strauss vendor-prefixes all third-party packages under `FakerPress\ThirdParty\` 
 | `bun run format:css` | Auto-fix CSS lint issues |
 
 **Source files:**
-- JS: `src/resources/js/*.js` — compiled to `build/js/` and exposed on `window.fakerpress`
 - CSS: `src/resources/pcss/*.pcss` — PostCSS compiled to `src/resources/css/`
 - Packages: `src/resources/packages/` — modern module entry points compiled to `build/packages/`
 
 **Build tool:** `@wordpress/scripts` with custom webpack config (`webpack.config.js`) using `@stellarwp/tyson` helpers.
+
+### Changelog
+
+WordPress.org truncates a readme Changelog section over 5,000 words, so `readme.txt` keeps only the newest whole versions (up to 4,000 words) and `CHANGELOG.md` keeps every version.
+
+- Write changelog entries in `readme.txt` only. Its text for a version replaces that version in `CHANGELOG.md`.
+- `bun run dev/changelog.ts` moves new versions into `CHANGELOG.md` and cuts `readme.txt` back under the budget; `--check` exits 1 when either file would change. The readme workflow runs it on `main` after a merge that changes `readme.txt`, before it regenerates `readme.md` and `src/data/readme.php`, so a release PR doesn't need to.
+- `CHANGELOG.md` is not shipped in the zip; the readme links to it on GitHub.
+
+### Live Preview (WordPress.org)
+
+`assets/blueprints/blueprint.json` is the [WordPress Playground blueprint](https://developer.wordpress.org/plugins/wordpress-org/previews-and-blueprints/) behind the Live Preview button on the plugin page. It installs FakerPress from the directory, logs in and opens the Posts generator. Like the rest of `assets/`, it is not shipped in the zip.
+
+- **Keep the `installPlugin` step.** WordPress.org only looks for the plugin in `steps`: with the top-level `plugins` shorthand it adds a second install.
+- **WordPress.org always previews on the latest WordPress**, whatever `preferredVersions.wp` says, and caps the file at 100 KB.
+- **Test a change** by opening the pushed file in Playground: `https://playground.wordpress.net/?blueprint-url=https://raw.githubusercontent.com/bordoni/fakerpress/<branch>/assets/blueprints/blueprint.json`. Generate posts, open one, then erase.
+
+No workflow publishes `assets/`: the release workflows only write `tags/` and `trunk/readme.txt`. A committer publishes the blueprint by hand, from a checkout of `main`:
+
+```bash
+# First time: creates assets/blueprints/ in SVN.
+svn import assets/blueprints https://plugins.svn.wordpress.org/fakerpress/assets/blueprints \
+  -m "Add the Live Preview blueprint" --username <wordpress.org username>
+
+# Later changes, in a fresh folder each time.
+SVN_DIR="$(mktemp -d)" &&
+  svn checkout https://plugins.svn.wordpress.org/fakerpress/assets/blueprints "$SVN_DIR" &&
+  cp assets/blueprints/blueprint.json "$SVN_DIR/" &&
+  svn commit "$SVN_DIR/blueprint.json" -m "Update the Live Preview blueprint" --username <wordpress.org username>
+```
+
+Once WordPress.org has imported the commit, committers see a **Test Preview** button on the [plugin page](https://wordpress.org/plugins/fakerpress/). To show **Live Preview** to everyone, go to the page's [Advanced view](https://wordpress.org/plugins/fakerpress/advanced/), find **Toggle Live Preview** and press **Please toggle the Live Preview link for FakerPress**. The same button turns it off.
 
 ## Development Workflow
 
@@ -87,12 +118,11 @@ src/
 │   │   ├── Abstract_Endpoint.php
 │   │   └── Endpoints/          # Posts, Users, Terms, Comments, Attachments, Documentation
 │   ├── Admin/                  # Admin pages and views
-│   ├── Ajax.php                # Legacy AJAX handlers (Select2 only, generate moved to REST)
+│   ├── Ajax.php                # AJAX search handlers for the admin pickers (generate moved to REST)
 │   ├── Assets.php              # Script/style registration
 │   └── Field.php               # Legacy form field renderer (deprecated, do not extend)
 ├── functions/                  # Helper functions (container.php, load.php, etc.)
 ├── resources/
-│   ├── js/                     # Source JS files
 │   ├── pcss/                   # Source PostCSS files
 │   └── img/                    # Static images (SVG icon)
 └── templates/                  # PHP view templates
@@ -194,7 +224,7 @@ The dash form (`fp-flex`, `fp-text-2xl`) matches no generated rule and the style
 ## Coding Standards
 
 - **PHP:** WordPress Coding Standards. Short array syntax (`[]`). Early returns to reduce nesting.
-- **JavaScript:** ES6 with `@wordpress/scripts` linting. Modules exposed on `window.fakerpress`.
+- **JavaScript:** ES6 and TypeScript with `@wordpress/scripts` linting, under `src/resources/packages/`.
 - **CSS:** PostCSS with `postcss-nested` (not native CSS nesting). `&` means "this element".
 - **Docblocks:** `@since <current_version_in_dev>` for new code (check `Plugin::VERSION`). Aligned params. Period-terminated descriptions.
 - **Namespacing:** PSR-4 autoloading under `FakerPress\`. Third-party code under `FakerPress\ThirdParty\`.
@@ -223,7 +253,7 @@ Run `composer lint:php -- <file>` to check a single file. Run `composer lint:php
 
 When making changes to PHP files, run `composer lint:php -- <changed-files>` against only the files you touched before considering the task done. Do NOT run PHPCS against the entire codebase.
 
-PHPCS only scans the directories listed as `<file>` in `phpcs.xml` (`fakerpress.php`, `src/FakerPress/`, `src/functions/`, `src/templates/`). A new top-level PHP directory has to be added there.
+PHPCS only scans the directories listed as `<file>` in `phpcs.xml` (`fakerpress.php`, `src/FakerPress/`, `src/functions/`, `src/templates/`). A new top-level PHP directory of plugin code has to be added there. Build scripts under `dev/` and the tests stay out: they run outside WordPress, where the APIs the standard asks for do not exist.
 
 ### PHPStan — Static Analysis
 

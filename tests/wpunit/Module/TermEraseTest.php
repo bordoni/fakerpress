@@ -18,6 +18,9 @@ use FakerPress\Module\Term;
  * because creation flagged terms under the option `fakerpress.module_flag.terms` (plural) while
  * fetch()/delete() read and cleared the singular `fakerpress.module_flag.term`.
  *
+ * Terms are flagged with term meta now; the option only survives as a legacy source for terms
+ * created before the upgrade, which fetch() merges and delete() clears.
+ *
  * @since 0.9.2
  */
 class TermEraseTest extends \Codeception\TestCase\WPTestCase {
@@ -55,7 +58,7 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * fetch() must return the terms that creation flagged (same option key on both sides).
+	 * fetch() must return the terms that creation flagged through term meta.
 	 *
 	 * @test
 	 */
@@ -70,7 +73,7 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 	}
 
 	/**
-	 * delete() must remove the flagged terms and clear the flag option — the full erase path.
+	 * delete() must remove the flagged terms and clear the legacy flag option — the full erase path.
 	 *
 	 * @test
 	 */
@@ -85,7 +88,32 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 
 		$this->assertNull( get_term( $category_id ), 'Generated category should be deleted.' );
 		$this->assertNull( get_term( $tag_id ), 'Generated tag should be deleted.' );
-		$this->assertEmpty( Term::fetch(), 'The flag option should be cleared after delete().' );
+		$this->assertEmpty( Term::fetch(), 'The legacy flag option should be cleared after delete().' );
+	}
+
+	/**
+	 * Terms created before the upgrade only exist in the legacy option; fetch() and delete() must
+	 * still find and remove them.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_delete_terms_tracked_only_in_the_legacy_option(): void {
+		$term_id = $this->create_flagged_term( 'category' );
+
+		// Mimic a term created before the upgrade to term meta.
+		delete_term_meta( $term_id, Term::get_flag() );
+		update_option( Term::get_legacy_option_name(), [ 'category' => [ $term_id ] ], true );
+
+		$items = Term::fetch();
+		$this->assertArrayHasKey( 'category', $items );
+		$this->assertContains( $term_id, $items['category'] );
+
+		Term::delete( $items );
+
+		$this->assertNull( get_term( $term_id ), 'Terms tracked only in the legacy option should be deleted.' );
+		$this->assertFalse( get_option( Term::get_legacy_option_name() ) );
 	}
 
 	/**
@@ -153,5 +181,43 @@ class TermEraseTest extends \Codeception\TestCase\WPTestCase {
 		);
 		$this->assertNotNull( get_term( $second_id ) );
 		$this->assertNotNull( get_term( $tag_id ) );
+		$this->assertFalse( get_option( Term::get_legacy_option_name() ), 'Terms flagged with term meta are never written to the legacy option.' );
+	}
+
+	/**
+	 * A term generated before 0.12.0 has no term meta at all: being listed and named with Faker's words gets it erased.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_erase_a_listed_term_without_any_term_meta(): void {
+		$term_id = static::factory()->category->create( [ 'name' => 'Voluptatem quia' ] );
+		update_option( Term::get_legacy_option_name(), [ 'category' => [ $term_id ] ] );
+
+		$results = Term::delete( Term::fetch() );
+
+		$this->assertTrue( $results['category'][ $term_id ] );
+		$this->assertNull( get_term( $term_id ) );
+		$this->assertFalse( get_option( Term::get_legacy_option_name() ) );
+	}
+
+	/**
+	 * A legacy listed term of a taxonomy that is not registered reports as failed and stays listed.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @test
+	 */
+	public function it_should_keep_legacy_terms_of_an_unregistered_taxonomy_listed(): void {
+		register_taxonomy( 'fp_plugin_tax', 'post' );
+		$term_id = $this->create_flagged_term( 'fp_plugin_tax' );
+		update_option( Term::get_legacy_option_name(), [ 'fp_plugin_tax' => [ $term_id ] ] );
+		unregister_taxonomy( 'fp_plugin_tax' );
+
+		$results = Term::delete( Term::fetch() );
+
+		$this->assertFalse( $results['fp_plugin_tax'][ $term_id ] );
+		$this->assertSame( [ 'fp_plugin_tax' => [ $term_id ] ], Term::get_legacy_list() );
 	}
 }

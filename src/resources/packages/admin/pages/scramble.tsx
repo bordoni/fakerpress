@@ -68,7 +68,7 @@ export default function ScramblePage() {
 				<AlertDescription>
 					<p>
 						{ __(
-							'Replaces the first name, last name, display name, nickname, email and author slug of every user your account can edit with realistic fake data, so you can demo a copy of this site without exposing those details. Run it on a copy of the site, never on the live one, and back up the database first.',
+							'Replaces the first name, last name, display name, nickname, email and author slug of every user your account can edit with realistic fake data, and clears their website and biography, so you can demo a copy of this site without exposing those details. Run it on a copy of the site, never on the live one, and back up the database first.',
 							'fakerpress'
 						) }
 					</p>
@@ -81,13 +81,19 @@ export default function ScramblePage() {
 						</li>
 						<li>
 							{ __(
-								'Usernames and passwords are not changed, so everyone can still log in. Usernames may still contain a real name or email.',
+								'Usernames and passwords are not changed, so everyone can still log in, but scrambled users are logged out and a pending email change is dropped. Usernames may still contain a real name or email.',
 								'fakerpress'
 							) }
 						</li>
 						<li>
 							{ __(
-								'Not changed: author names saved on existing comments, and data other plugins keep about a user, such as billing details.',
+								'Comments a user wrote while logged in get the fake name and email, and lose their website, IP address and browser.',
+								'fakerpress'
+							) }
+						</li>
+						<li>
+							{ __(
+								'Not changed: comments written while logged out or by visitors, comments on sites of a network the user does not belong to, and data other plugins keep about a user, such as billing details.',
 								'fakerpress'
 							) }
 						</li>
@@ -153,7 +159,7 @@ export default function ScramblePage() {
 							</DialogTitle>
 							<DialogDescription>
 								{ __(
-									'Names, emails and author slugs of real users are replaced for good. There is no undo: only a database backup can bring them back.',
+									'Names, emails and author slugs of real users are replaced, and their website, biography and comment details are cleared, for good. There is no undo: only a database backup can bring them back.',
 									'fakerpress'
 								) }
 							</DialogDescription>

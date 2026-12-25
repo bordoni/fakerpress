@@ -1,10 +1,10 @@
 === FakerPress ===
 Contributors:      bordoni
-Tags:              generator, dummy content, lorem ipsun, testing, developer
+Tags:              generator, dummy content, lorem ipsum, testing, developer
 Requires at least: 6.6
-Tested up to:      7.1
+Tested up to:      7.2
 Requires PHP:      8.1
-Stable tag:        0.11.0
+Stable tag:        0.12.2
 License:           GPLv2 or later
 License URI:       http://www.gnu.org/licenses/gpl-2.0.html
 Donate link:       https://fakerpress.com/r/sponsor
@@ -19,7 +19,7 @@ The goal of FakerPress is to fill this gap, offering a solution for both develop
 
 > **Note: This plugin requires WordPress 6.6 and PHP 8.1 or higher to be activated.**
 
-[**Checkout our GitHub Repository**](http://fakerpress.com/r/github)
+[**Check out our GitHub Repository**](https://fakerpress.com/r/github)
 
 ---
 
@@ -34,7 +34,7 @@ The goal of FakerPress is to fill this gap, offering a solution for both develop
 * Categories
 * Comments
 * Custom Comment Types
-* Attachments (NEW)
+* Attachments
 
 = Create Dummy Content =
 
@@ -46,11 +46,11 @@ FakerPress creates randomly generated attachments as Featured Images for your Wo
 
 = Random Meta Information =
 
-FakerPress enables you to generate custom placeholder meta information for Users, Posts, Terms, and Comments with 20 types of data.
+FakerPress enables you to generate custom placeholder meta information for Posts, Attachments, Users, Terms, and Comments with 20 types of data.
 
 = Delete Generated Content =
 
-After testing is complete, you can delete any FakerPress-generated dummy content all at once.
+Right after generating, **Undo** next to the result deletes what that run made. After testing is complete, you can delete all the content FakerPress generated from **FakerPress > Settings**. It is erased in batches, with a progress bar. Items FakerPress cannot confirm it generated, and generated posts with comments it did not create, are kept, and the page says how many.
 
 = Randomized HTML =
 
@@ -60,9 +60,9 @@ When creating placeholder posts, FakerPress creates randomized HTML to allow you
 
 FakerPress also allows you to output images to your HTML tests, enabling testing for placeholder media.
 
-= Comments with Real Browser Data =
+= Comments with Browser Data =
 
-FakerPress includes examples of real browser data with generated comments, allowing for more robust testing.
+Generated comments include a random browser user agent, like the ones WordPress stores with the comments of real visitors.
 
 = Generate Random Terms =
 
@@ -72,13 +72,33 @@ FakerPress includes custom settings to determine the quantity and type of terms 
 
 Manually generated data for test profiles might not catch edge cases. With FakerPress, randomized data fills up relevant fields with randomized information for more robust testing.
 
-= Modern REST API =
+= Names and Addresses in Ten Languages =
 
-FakerPress now includes a comprehensive REST API for programmatic content generation. All modules support REST endpoints with batching capabilities for large-scale generation. Full OpenAPI documentation is available at `/wp-json/fakerpress/v1/docs`.
+Every generator has a Locale field. Names, addresses, companies and phone numbers can be generated in English, French, German, Spanish, Portuguese (Brazil), Italian, Dutch, Japanese, Chinese (Simplified) or Russian. Japanese, Chinese and Russian need the PHP `intl` extension. Titles and body text stay Lorem Ipsum.
+
+= Scramble Real Users =
+
+The **FakerPress > Scramble** page replaces the names, emails and author slugs of the existing users on a copy of a site with fake ones, up to 500 users at a time. It also clears their websites and biographies, logs them out, and replaces the name and email and clears the website, IP address and browser on the comments they wrote while logged in. Your own account, users FakerPress generated, usernames, passwords and data stored by other plugins are not changed, and a username can still contain a real name. Scrambling cannot be undone: run it on a copy, never on the live site.
+
+= Run Tracking =
+
+Every item created by one click on Generate stores the same run ID in its `_fakerpress_run_id` meta, so you can tell which items were made together. The last 50 runs are kept in the `fakerpress_recent_runs` option, with the generator, the number of items, and when each run started and finished.
+
+= View and Undo a Run =
+
+When Generate finishes, **View in list** opens the WordPress list of posts, media, users, comments or terms filtered to what that run made. **Undo** permanently deletes only that run, after showing how many items of each type it made. What FakerPress can tell the rest of the site uses is kept, with the reason: posts with other comments, images and terms something else uses, pages in a menu or set as the homepage, and users who own content. It cannot tell when a plugin stores only the ID of an image or a page under a name that does not say so, such as a custom field called "headshot", or the ID of a page inside a group of settings. Undoing is for administrators.
+
+= Who Can Generate =
+
+Only administrators can generate content by default. They can open the generators to other roles under **FakerPress > Settings**; each generator still asks for its own capability, such as `create_users` for users.
+
+= REST API =
+
+Every generator has a REST endpoint, which creates large amounts of content in batches. The OpenAPI specification is at `/wp-json/fakerpress/v1/docs/openapi`, for users who can generate.
 
 = Generate Attachments =
 
-Create realistic image attachments with customizable dimensions, multiple image providers (Placehold.co, Lorem Picsum), and automatic generation of alt text, captions, and descriptions. All images include proper attribution - Lorem Picsum images credit the original Unsplash photographers.
+Create image attachments with the dimensions you choose, from Placehold.co or Lorem Picsum, with optional alt text, captions, and descriptions. The caption always credits the source, and Lorem Picsum images name the Unsplash photographer when it is known.
 
 = Types of Meta Included =
 
@@ -113,7 +133,7 @@ Great! There are several ways you can get involved to help make FakerPress bette
 
 1. **Report Bugs:** If you find a bug, error, or other problem, please report it! You can do this by [creating a new topic](https://wordpress.org/support/plugin/fakerpress) in the plugin forum. Once a developer can verify the bug by reproducing it, they will create an official bug report in GitHub where the bug will be worked on.
 2. **Suggest New Features:** Have an awesome idea? Please share it! Simply [create a new topic](https://wordpress.org/support/plugin/fakerpress) in the plugin forum to express your thoughts on why the feature should be included and get a discussion going around your idea.
-3. **Issue Pull Requests:** If you're a developer, the easiest way to get involved is to help out on [issues already reported](https://github.com/bordoni/fakerpress/issues) in GitHub. Be sure to check out the [contributing guide](https://github.com/bordoni/fakerpress/blob/master/contributing.md) for developers.
+3. **Issue Pull Requests:** If you're a developer, the easiest way to get involved is to help out on [issues already reported](https://github.com/bordoni/fakerpress/issues) in GitHub. Be sure to check out the [contributing guide](https://github.com/bordoni/fakerpress/blob/main/contributing.md) for developers.
 
 Thank you for wanting to make FakerPress better for everyone! [We salute you](https://www.youtube.com/watch?v=8fPf6L0XNvM).
 
@@ -137,12 +157,12 @@ FakerPress can generate the following types of content:
 
 Yes. There are a number of settings you can customize and change when generating placeholder content with FakerPress.
 
-With FakerPress, each type of content is generated individually via the related administration page in your WordPress Dashboard under the FakerPress Settings. Each type of content includes options for how many items you would like to generate, as well as related customizations, such as:
+With FakerPress, each type of content is generated individually on its own page under the FakerPress menu in your WordPress Dashboard. Each type of content includes options for how many items you would like to generate, as well as related customizations. Each one also has a Locale field and custom meta rules. For example:
 
 * Attachments: When generating attachment data, you can select the date range, image provider ([Placehold.co](https://placehold.co/) and [Lorem Picsum](https://picsum.photos/)), as well as the height and width or aspect ratio of the image. You can also assign images to parent posts and ask FakerPress to generate captions, alt text, and image descriptions.
-* Comments: FakerPress-generated comments can include different comment and/or post types. You can choose the number of comments generated, length, and whether HTML should be included in the sample comments, including specific HTML tags.
-* Posts: Posts generated by FakerPress include options for the quantity of posts, the desired date range, and post type. FakerPress allows you to choose the post size (in paragraphs), HTML tags, image provider, and the post excerpt size. You can also toggle comments and HTML.
-* Terms: Terms allow you to generate tags, categories, and other relevant post terms by quantity, size, and taxonomy.
+* Comments: You can choose which post types receive the comments, how many are generated, their dates and length, and whether HTML should be included in the sample comments, including specific HTML tags.
+* Posts: Posts generated by FakerPress include options for the quantity of posts, the desired date range, and post type. FakerPress allows you to choose the post size (in paragraphs), HTML tags, image provider, and the post excerpt size. You can also set the authors, parent posts, taxonomy terms and comment status, and turn HTML off.
+* Terms: Terms allow you to generate tags, categories, and terms of other public taxonomies by quantity, name size, and taxonomy.
 * Users: FakerPress will generate randomized users on your site, based on quantity and user roles. You can also add user descriptions, which includes settings for the length of the description, as well as HTML.
 
 = Where does the dummy data come from? =
@@ -151,11 +171,11 @@ FakerPress pulls from a handful of sources, primarily leveraging data from the P
 
 = Does FakerPress use AI to generate faked data? =
 
-By default, no: every generator uses the Faker library. The Posts page has an optional **Use AI** switch that writes each post title and body with the OpenAI API instead. It needs your own OpenAI API key, saved under FakerPress > Settings, and OpenAI bills your account for every post. The key stays on your site and is never sent back to the browser. Everything else still uses Faker, and the switch is off unless you turn it on.
+By default, no: every generator uses the Faker library. The Posts page has an optional **Use AI** switch that writes each post title and body with the AI provider connected in WordPress (Settings > Connectors) instead. That provider bills your account for every post. FakerPress stores no API key. Everything else still uses Faker, and the switch is off unless you turn it on.
 
 = How can I remove FakerPress-generated content? =
 
-When finished with testing, you can remove all content generated by FakerPress via the **FakerPress > Settings** page in your WordPress Dashboard. Here, follow the instructions on the page to confirm and then delete the relevant content.
+When finished with testing, you can remove the content generated by FakerPress on the **FakerPress > Settings** page in your WordPress Dashboard. Type the phrase shown there, confirm, and wait for the progress bar to finish. Back up your database and uploads first: erasing cannot be undone.
 
 = Where can I report a bug or request a feature? =
 
@@ -182,15 +202,59 @@ When you turn on **Use AI** on the Posts page, each post title and body is writt
 
 == Changelog ==
 
-= 0.11.1 &mdash; TBD =
+Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpress/blob/main/CHANGELOG.md).
 
+= 0.13.0 &mdash; TBD =
+
+* Feature - The Posts generator can write titles and content with the AI provider connected in WordPress when you turn on Use AI. One request per post, billed by that provider, with a cap of 20 per run. FakerPress stores no API key, and any post the provider does not answer falls back to lorem text. [[#169](https://github.com/bordoni/fakerpress/issues/169)]
+
+= 0.12.2 &mdash; 25 of December 2026 =
+
+* Feature - See and undo what a run made. When Generate finishes, or stops halfway, the result links to the WordPress lists of posts, media, users, comments and terms filtered to that run, and administrators get an Undo button that permanently deletes only that run, in batches. It keeps what it can tell the rest of the site uses and says why: posts with comments from outside the run, images and terms something else uses, pages in a menu or set as the homepage, anything something else is nested under, and users who own content. The new `GET /fakerpress/v1/runs/items` and `POST /fakerpress/v1/runs/undo` routes do the same for any run ID. Props @faisalahammad [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+* Tweak - A generate request that stops with an error returns the `run_id` of what it already saved. [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+* Tweak - A malformed image URL is refused with a clear error before anything is downloaded. Props @faisalahammad [[#332](https://github.com/bordoni/fakerpress/pull/332)]
+* Fix - Deleting a generated post also removes it from terms its post type does not support, such as a tag on a page. WordPress left those behind. [[#121](https://github.com/bordoni/fakerpress/issues/121)]
+* Fix - Generated users no longer get an email address that an account with a different login already uses, such as a scrambled user. Props @faisalahammad [[#292](https://github.com/bordoni/fakerpress/pull/292)]
+* Fix - Generated WooCommerce products are saved with the simple product type when none is configured, so WooCommerce's product type filter finds them. Props @faisalahammad [[#295](https://github.com/bordoni/fakerpress/pull/295)]
+* Fix - Generated posts follow their post type: comments and pings stay closed when it does not support them, and pings follow the Comment Status you pick instead of being random. Props @faisalahammad [[#296](https://github.com/bordoni/fakerpress/pull/296)]
+
+= 0.12.1 &mdash; 17 of December 2026 =
+
+* Feature - Erasing faked data runs in batches over the REST API, so a site with thousands of generated items no longer times out halfway. The Settings page shows a progress bar and says how many items were erased, kept or could not be erased, and why. Erasing needs `manage_options`, whatever "Who can generate" is set to. The new `GET /fakerpress/v1/erase/status` and `POST /fakerpress/v1/erase` routes replace the old erase form, which is gone. Props @faisalahammad [[#285](https://github.com/bordoni/fakerpress/pull/285)]
+* Feature - Every item one Generate click creates, attachments made along the way included, stores the same run ID in the `_fakerpress_run_id` meta. The ID is a UUID v7 the server picks, and the generate endpoints return it as `run_id`. The last 50 runs are listed, with their generator, item and batch counts and start and finish times, in the `fakerpress_recent_runs` option, which is not autoloaded. The new `POST /fakerpress/v1/runs/finish` route closes a run. Props @faisalahammad [[#288](https://github.com/bordoni/fakerpress/pull/288)]
+* Feature - Deleting FakerPress from the Plugins screen now removes its options on every site of the network: its settings, "Who can generate", the list of runs and the progress of the term update below. Generated content keeps its flags and run IDs, so it can still be erased after reinstalling, and the old list of generated terms stays while it lists any. A site where another copy of FakerPress is active keeps its options. Props @faisalahammad [[#287](https://github.com/bordoni/fakerpress/pull/287)]
+* Tweak - Generated terms are flagged with the `fakerpress_flag` term meta, like posts, users and comments, instead of in the `fakerpress.module_flag.terms` option that was loaded on every page and rewritten with every term. After updating, the terms on that list are flagged 100 at a time, each time an administrator opens an admin page, and the list then stops being loaded on every page. It is kept for now, and Erase reads both. Props @faisalahammad [[#286](https://github.com/bordoni/fakerpress/pull/286)]
+
+= 0.12.0 &mdash; 9 of December 2026 =
+
+* Security - Generators check the values they write to the meta keys that name an attachment's files, give a user access or are printed as HTML. A generated attachment keeps the file records its own upload made, and on other posts those paths have to stay inside the uploads folder. Roles and user levels follow the same rule as the Roles field, and sessions and application passwords need the capability WordPress asks for. Users who cannot post unfiltered HTML get the same cleaning as post content on the embed cache, the user profile text fields and the `html` meta type. Every other meta key and value is written as generated, arrays included, except the `_fakerpress_*` keys FakerPress keeps its own records under. Reported by Wordfence.
+* Security - A meta value that is not saved does not fail the request: the generate REST endpoints list it in the new `meta_skipped` field of the response, with the reason, and the generate button shows it. The new `fakerpress.module.meta.value_refused` action fires for each one.
+* Security - Before a generated attachment is deleted, FakerPress checks that the files it records are the ones its own upload made, and leaves on disk any file that is not.
+* Security - The Posts generator no longer accepts the `attachment` post type: attachments are generated by the Attachments generator. FakerPress also checks that the file records of a generated attachment stay inside the uploads folder.
+* Security - New setting under FakerPress > Settings, "Who can generate": the capability needed to open the generators and use the generate REST endpoints, on top of each generator's own. It is `manage_options` (administrators) by default and only administrators can change it. The new `fakerpress.rest.access_capability` filter receives the setting and has the last word. The `wp_query` meta type asks for the same capability, and only picks posts the user can read.
+* Security - The posts and attachments generate endpoints only create what the user could create by hand: post types they can publish, their own name as author unless they can edit others' posts, and parent posts they can edit. Generated attachments belong to the user who generates them instead of user 1.
+* Security - The Terms generator only creates terms in public taxonomies whose terms the user can manage, and the Comments generator only comments on public post types that take comments. Generated HTML only uses the tags FakerPress knows, and generated comments are filtered the way WordPress filters a comment the user writes. A comment that cannot be saved reports a plain error instead of the database's message.
+* Security - Only the page address decides whether an admin screen is a FakerPress page, and the admin scripts and page settings are only loaded for users who can open that page.
+* Security - Erase only deletes users, comments and terms FakerPress can confirm it generated, and never the account running it. The ones it cannot confirm are kept and listed.
+* Security - The REST API specification (`/fakerpress/v1/docs/openapi`) is only available to users who can generate.
+* Security - The plugin's PHP files no longer run when requested directly.
+* Security - Attachments are created from JPEG, PNG, GIF, WebP and AVIF downloads only, and an SVG is named as an unsupported type on every PHP version. Each download goes through WordPress's safe HTTP request, the temporary file is always removed, and on a multisite network the site's upload space applies.
+* Tweak - The new `fakerpress.module.meta.is_key_allowed` filter receives the meta key and the value about to be saved. It can refuse a meta key, or allow a value one of the checks refused.
+* Tweak - When a generate request names something you can't use (a post type, taxonomy, author or parent post), FakerPress leaves it out, generates the rest and lists what it left out: in a notice next to the result in the admin, and under `warnings` in the REST response. A request with no usable post type, taxonomy or parent left is refused with an error that lists each item and why; when no named author can be used, the content goes to the current user.
+* Tweak - The generate REST endpoints check the shape of sizes and meta rules, and refuse a malformed value with an error that names the field.
+* Tweak - A meta rule weight above 100 counts as 100.
+* Tweak - Scramble also clears a user's website and biography, ends their sessions, drops a pending email change and scrambles the comments they wrote while logged in. Users scrambled by 0.11.0 are scrambled once more.
+* Tweak - Removed the legacy field assets (Select2, qs, `fields.js`, `module.js` and their styles), the `fakerpress.admin.enqueue_legacy_assets` filter and the posted generator forms. Generating goes through the REST API only.
+* Tweak - Removed the unused `post_password()` formatters from the `WP_Post` and `WP_Attachment` providers. Add-ons that called them need another way to set a password.
+* Tweak - The code deprecated in 0.11.0 that this release keeps (the legacy field classes, the `fakerpress.fields` filter, the AJAX term search, `ensure_rest_routes()` and the REST parameter helpers) will now be removed in 0.13.
+* Fix - Meta keys and values that contain backslashes are saved as written.
+* Fix - Erase recognizes the links and images in posts generated by older releases again on WordPress 7.2, which sorts the attributes of a tag when it saves a post.
 * Fix - Loading FakerPress on PHP 8.6 no longer logs "Declaring class constant called 'namespace' is deprecated". The `FakerPress\REST\Controller::NAMESPACE` constant is now `REST_NAMESPACE`; add-ons that read the old constant should call `FakerPress\REST\Controller::get_namespace()` instead. Reported by vee on the WordPress.org forums. [[#316](https://github.com/bordoni/fakerpress/pull/316)]
 
 = 0.11.0 &mdash; 7 of December 2026 =
 
 * Feature - A Locale field on every generation form and a `locale` REST parameter generate names, addresses, companies and phone numbers in one of ten languages. Props @faisalahammad [[#232](https://github.com/bordoni/fakerpress/pull/232)]
 * Feature - New FakerPress > Scramble page replaces the names, emails and author slugs of existing users with realistic fake ones, so a copy of a site can be demoed without exposing them. Logins, passwords, the account running it and users FakerPress generated are left alone, and no email goes to the old addresses. Props @faisalahammad [[#231](https://github.com/bordoni/fakerpress/pull/231)]
-* Feature - The Posts generator can write titles and content with the OpenAI API when you add a key on the Settings page and turn on Use AI. One API call per post, billed to your OpenAI account, with a cap of 20 per batch. The key is stored on your site and never sent to the browser, and any post OpenAI does not answer falls back to lorem text. [[#169](https://github.com/bordoni/fakerpress/issues/169)]
 * Security - The legacy generate forms require the same capabilities as the REST API, such as `create_users` to generate users. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - A FakerPress admin URL with an unknown view shows a 404 page instead of a critical error. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
 * Fix - Generated comment author emails and URLs keep their last character. [[#275](https://github.com/bordoni/fakerpress/pull/275)]
@@ -303,264 +367,7 @@ When you turn on **Use AI** on the Posts page, each post title and body is writt
 * Fix - Resolve all fatals related to compatibility with version of Faker `1.24+`.
 * Fix - Resolve some incompatibilities with WP Script build tools.
 
-= 0.7.1 &mdash; 18 of May 2025 =
+== Upgrade Notice ==
 
-* Fix - Move the registration of the menus to avoid problems with `_load_textdomain_just_in_time()` notices
-* Fix - Resolve problems with `count()` applying to a String instead of an Array for PHP 8.1+
-* Fix - Resolve fatals for newChronos being a bad string replacement.
-
-= 0.7.0 &mdash; 16 of May 2025 =
-
-* Version - Update dependency `fakerphp/faker` to `1.24`
-* Version - Update dependency `lucatume/di52` to `0.4`
-* Tweak - Modified date handling from using `Carbon` to use `Chronos`.
-* Fix - Improved password for the randomized Users created, prevents weird scenarios with faked users allowing brute-force login. Props @rinatkhaziev
-* Fix - Prevent fatals related to `$min` param on Meta Value generation for PHP 8.1+. Props @kubiq
-
-= 0.6.6 &mdash; 26 of April 2024 =
-
-* Fix - Prevent notices related to deprecated usage of Faker methods that were being called as properties.
-* Fix - Prevent fatals related to bad typecasting of Faker methods used for meta generation. props @helgatheviking
-
-= 0.6.5 &mdash; 26 of April 2024 =
-
-* Fix - Ensure meta generation for Users, Terms and Comments work since changes made on version `0.6.2`. props @helgatheviking
-
-= 0.6.4 &mdash; 21 of April 2024 =
-
-* Fix - Ensure that Faker is also included via Strauss, to prevent conflicts with other plugins.
-* Fix - Resolve Fatal where trying to create posts, comments or terms would fail because of missing classes.
-
-= 0.6.3 &mdash; 21 of April 2024 =
-
-* Fix - Prevent fatal errors because of malformed composer autoload files.
-
-= 0.6.2 &mdash; 21 of April 2024 =
-
-* Version - Updated composer dependency `fakerphp/faker` to version `1.23`.
-* Feature - Include consistent user generation, to avoid users feeling a disjointed. props @helgatheviking
-* Tweak - Include the ability to regenerate module data, allowing us to fetch values from earlier generations.
-* Tweak - Include properly use Composer for autoloading and dependencies without conflicting with other plugins.
-* Tweak - Include `lucatume/di52` and `nesbot/carbon` Strauss dependencies, which prevents conflicts with other plugins.
-* Fix - Switch from using Placeholder.com to Placehold.co, as the first one was not working properly anymore. props @cgarofalo
-* Fix - Searching terms nonce had a typo, preventing terms search from working as expected. props @cyrusdavid
-* Fix - Prevent namespace problems with nonexistent classes, specially around Exceptions.
-* Fix - Resolve a problem with Numbers Meta throwing errors on PHP 8.0+ [#168]
-
-= 0.6.1 &mdash; 04 of April 2023 =
-
-* Requirement - PHP Version 7.4 required for usage of FakerPress, important step to allow further improvements and tests.
-* Version - Updated composer dependency `lucatume/di52` to version `3.3.1`.
-* Version - Updated composer dependency `fakerphp/faker` to version `1.21`.
-* Version - Updated composer dependency `nesbot/carbon` to version `2.66`.
-* Fix - Resolve some errors happening with Carbon and version 8.2 of PHP.
-
-= 0.6.0 &mdash; 30 of March 2022 =
-
-* Requirement - PHP Version 7.1 required for usage of FakerPress, important step to allow further improvements and tests.
-* Feature - Modifications to the internal Modules of FakerPress to enable future work around WP-CLI.
-* Feature - Include a new way to handle Administration Pages, included here to enable future work.
-* Enhancement - Modifications to Select2 Styles for better accessibility usage.
-* Tweak - Faker version dependency updated from `fzaninotto/Faker` to `fakerphp/Faker/`.
-* Tweak - Move everything into the FakerPress namespace.
-* Tweak - Autoload using Composer properly.
-
-= 0.5.3 &mdash; 04 of March 2022 =
-
-* Fix - Ensure Select2 usage of AJAX search properly encodes on all usages props @TheMMMdev
-* Fix - Ensure Select2 usage of AJAX properly checks for nonces and permissions props @TheMMMdev
-
-= 0.5.2 &mdash; 27 of January 2022 =
-
-* Feature: Proper changelog page for users trying to figure out what has changed in the latest version of FakerPress.
-* Feature: Excerpt size field added to ensure better control over Post generation prop @gtsantos
-* Tweak: jQuery 3.5.X compatibility
-* Fix: Prevent warning around post_excerpt usage introduced earlier on in the year. props @pattisahusiwa
-* Fix: One more PHP 8 compatibility problem related to the generation of passwords props @DumahX
-* Fix: Prevent PHP 8 from throwing a warning because of unnecessary `unlink()` call for attachments props @wpuzman
-* Fix: Resolve problems around failed inline images that were unavailable which would cause a PHP Warning.
-
-= 0.5.1 &mdash; 05 of January 2021 =
-
-* Feature: Completely change folder structure to comply with [PSR-4](https://www.php-fig.org/psr/psr-4/) autoloading with namespaces.
-* Feature: Included a Fields API to more easily generate Fields for controlling fields used in the admin pages.
-* Feature: Included a Template class to allow better separation of HTML and PHP files.
-* Tweak: Include compatibility with PHP 8+
-* Tweak: More well structured `composer.json` and using it's autoloader.
-* Tweak: All PHP files now live inside of `src` folder.
-* Tweak: Moved all files to use the `[]` array syntax.
-* Tweak: GitHub repository no longer tracks the `vendor` folder.
-* Fix: Correctly order the `fp_array_get` params with it's usage props @henrikwirth.
-* Fix: Make sure WordPress 5.6+ administration proper display fields.
-* Fix: Menu icon is properly displayed on version of WordPress 5.5 or higher
-
-= 0.5.0 &mdash; 09 of November, 2019 =
-
-* Feature: Removed 500px as a image provider as that source was deprecated a while ago.
-* Fix: Properly handle downloading of images into WordPress, which makes this a lot safer and faster.
-* Fix: Resolved the problem where images from the Meta Attachment were been generated with 0x0 size and breaking the attachment.
-* Fix: Removed 500px as a image provider as that source was deprecated a while ago.
-* Fix: Moved from Unplash.it to their new name as Lorem Picsum.
-* Tweak: Started adding proper docblocks to the new methods. Note it will take a couple versions to have all methods with proper docblocks.
-* Tweak: Control timeout of image download with filter `fakerpress.module.attachment.download_url_timeout` defaulting to 10 seconds per attachment.
-* Tweak: Update required version of PHP to 5.6 to be more along the requirements of WordPress.
-* Tweak: Test and update the version of WordPress FakerPress was tested up to, now on 5.3.
-* Tweak: Updated the version of fzaninotto/faker (v1.6.0 => v1.8.0)
-* Tweak: Updated the version of nesbot/carbon (1.21.0 => 1.39.1)
-
-= 0.4.11 &mdash; 25 of February, 2018 =
-
-* Fix: Prevent fatals from oversight with Namespace and Classnames for User and Post generation &mdash; Thanks [@radgh](https://wordpress.org/support/topic/fakerpress-generate-users-fails/) & [@johny-dotpad](https://wordpress.org/support/topic/post-generation-fails/)
-* Fix: Rollback change to `file_get_contents` it was making peoples servers hang to long &mdash; Thanks [@bilimokur](https://wordpress.org/support/topic/most-images-are-corrupted/)
-
-= 0.4.10 &mdash; 11 of February, 2018 =
-
-* Feature: Added size control to Post Content, Comment Content and User Description
-* Fix: On image and attachment download we try one more time using `file_get_contents` &mdash; Thanks [@lazlo-toth](https://wordpress.org/support/topic/most-of-the-featured-image-links-appear-to-be-invalid/)
-* Fix: Resolve Quantity Min and Max fields weird interaction &mdash; Thanks [@rahmantanvir](https://github.com/bordoni/fakerpress/issues/124)
-
-= 0.4.9 &mdash; 07 of August, 2017 =
-
-* Feature: Allow Attachments to be generated with a given Width and Height range &mdash; Thanks [@COLABORATI](https://github.com/bordoni/fakerpress/issues/86)
-* Feature: Generate `post_excerpt` for Posts (how I forgot that is beyond me) &mdash; Thanks [@njbarrett](https://github.com/bordoni/fakerpress/issues/104)
-* Fix: Meta field rules were not respecting Configurations due to a JavaScript bug on indexing the fields &mdash; Thanks [@ckpicker](https://github.com/bordoni/fakerpress/issues/115)
-* Fix: Resolve problems where attachments wouldn't get setup correctly and throw an Empty Message &mdash; Thanks [@r083r7 and @oyvind_skjelstad](https://wordpress.org/support/topic/featured-image-not-showing-up-6)
-* Fix: Allow Term Meta to generate the fields correctly again &mdash; Thanks [@stratboy](https://github.com/bordoni/fakerpress/issues/105)
-* Tweak: Prevent `_encloseme` and `_pingme` for FakerPress generated Posts
-
-= 0.4.8 &mdash; 18 of July, 2017 =
-
-* Feature: Now Comments can be generated with different types, allowing for WooCommerce Notes for example - Thanks [@dibbyo456](https://wordpress.org/support/topic/can-i-create-custom-comments/)
-* Feature: Comments for Custom Post Types - Thanks [@jasondevine](https://github.com/bordoni/fakerpress/issues/109)
-* Tweak: Added two new filters to Filter Meta Value `fakerpress.module.meta.value` and `fakerpress.module.meta.{$key}.value` - Thanks [@Mte90](https://github.com/bordoni/fakerpress/pull/111)
-* Fix: Resolve problems on failed Meta generation - Thanks [@Mte90](https://github.com/bordoni/fakerpress/pull/110)
-* Fix: Typo on Provider text for Attachment Meta - Thanks [@codiceovvio](https://github.com/bordoni/fakerpress/pull/103)
-
-= 0.4.7 &mdash; 2 of October, 2016 =
-
-* Feature: Image Attachment Meta Field to allow more Flexibility all around the plugin
-
-= 0.4.6 &mdash; 14 of June, 2016 =
-
-* Fix: Post Meta and taxonomy is finally working again &mdash; Thanks [@peachey_a](https://wordpress.org/support/topic/generated-posts-not-assigned-categories) and [@zoeitsolutions](https://wordpress.org/support/topic/user-meta-not-being-generated)
-* Fix: Allow Meta Number generation using any type of range, doesn't limit from 0 to 9
-
-= 0.4.5 &mdash; 11 of June, 2016 =
-
-* Fix: Users Module was using Post Meta methods on flag related methods, preventing the users to be deleted when "Let it Go!" &mdash; Thanks [@derpixler](https://github.com/bordoni/fakerpress/issues/84)
-* Fix: Taxonomy and Meta Modules had a compatibility problem with Faker, preveting users to use Meta and Taxonomy Properly &mdash; Thanks [@rayrutjes](https://github.com/bordoni/fakerpress/issues/94)
-* Tweak: Add a better description for a few fields
-* Tweak: Include [latest code from Faker](https://github.com/fzaninotto/Faker) version > 1.6.0
-
-= 0.4.4 &mdash; 1 of April, 2016 =
-
-* Feature: Address Meta templating now allows you to fetch Country ABBR and Code &mdash; Thanks [@kirilisa](https://wordpress.org/support/topic/excellent-3360)
-* Tweak: Include [latest code from Faker](https://github.com/fzaninotto/Faker) version > 1.5.0
-* Tweak: WP_Query Meta for attachments is a little bit easier now, prediction of forgotten `post_status`
-* Tweak: Make the Post Parent selection easier to know which posts by showing more information on the items &mdash; Thanks [@fxbernard](https://github.com/bordoni/fakerpress/issues/81)
-* Fix: Get some missing Text Domains working &mdash; Thanks [@ginsterbusch](https://github.com/bordoni/fakerpress/issues/77)
-
-= 0.4.3 &mdash; 1 of March, 2016 =
-
-* Feature: No more Hot-linking external sites on Content Images &mdash; Thanks [b0rg](https://profiles.wordpress.org/b0rg) + [mvaneijgen](https://profiles.wordpress.org/mvaneijgen) + [okvee](https://profiles.wordpress.org/okvee)
-* Tweak: Use `wp_remote_get` to fetch external images &mdash; Thanks [revaxarts](https://twitter.com/revaxarts)
-* Tweak: Improve how we handle the Deletes to make sure it doesn't delete all your site &mdash; Thanks [Paul Mckay](https://twitter.com/McKay_1988/status/700299519825723392)
-* Fix: Prevent Notices from happening when no Image providers were selected
-
-= 0.4.2 &mdash; 9 of November, 2015 =
-
-* Feature: Include meta for Terms for WordPress 4.4 and Up
-* Tweak: Include a more granular control over Taxonomy selector for Posts
-* Fix: CSS changes for WordPress 4.4
-
-= 0.4.1 &mdash; 24 of September, 2015 =
-
-* Tweak: Improve Modules code in general, if you have custom code based on Modules please check ([#71](https://github.com/bordoni/fakerpress/pull/71))
-* Fix: Generate button was locking after a warning for trying a bad request
-* Fix: Improved Modules JavaScript to prevent duplicated arguments on AJAX requests &mdash; Thanks [Jonathan Brinley](https://profiles.wordpress.org/jbrinley/)
-
-= 0.4.0 &mdash; 21 of September, 2015 =
-
-* Feature: Now Modules use AJAX to fake, AKA no more timeouts for big dummy creation
-* Fix: handle WP_Error on term creation, avoids fatal errors if the term already exists &mdash; Thanks [Jonathan Brinley](https://profiles.wordpress.org/jbrinley/)
-
-= 0.3.3 &mdash; 10 of June, 2015 =
-
-* Tweak: Our menus and submenus no longer require JavaScript to work
-* Tweak: Featured Images now are linked to the post using the `post_parent` column &mdash; Reported by [Bruno DC](https://profiles.wordpress.org/decarvalho_bruno)
-* Fix: Dates on Meta fields are fully working again &mdash; Thanks [Ethan Clevenger](https://profiles.wordpress.org/eclev91)
-
-= 0.3.2 &mdash; 25 of May, 2015 =
-
-* New: Including LoremPixel as a Image Provider &mdash; Thanks [examinedliving](https://github.com/examinedliving)
-* Fix: A few JavaScript/jQuery tweaks for better Select2 Handling on Dates
-* Fix: Intervals now have a better Handling for non-timed Strings &mdash; Thanks [alfiemx_](https://profiles.wordpress.org/alfiemx_)
-* Fix: Better verification of Carbon inclusion &mdash; Thanks [Frankie Jarrett](https://profiles.wordpress.org/fjarrett/)
-* Fix: Closures now using self variables better, prevents Fatal Error &mdash; Thanks [fccoelho7](https://profiles.wordpress.org/fccoelho7/)
-
-= 0.3.1 &mdash; 02 of May, 2015 =
-
-* Fix: Date Meta Field is now working as expected
-* Fix: Empty meta fields don't throw Fatal Errors anymore &mdash; Thanks [Jeffrey Carandang](https://profiles.wordpress.org/phpbits/)
-
-= 0.3.0 &mdash; 01 of May, 2015 =
-
-* New: Now you will be able to generate Custom dummy Meta for your Posts, Users and Comments
-
-= 0.2.2 &mdash; 15 of April, 2015 =
-
-* New: 500px as a Image provider ( You will need a Customer App Key )
-* Tweak: New formula for Taxonomy randomization for Posts ( with new filters )
-
-= 0.2.1 &mdash; 02 of April, 2015 =
-
-* Fix: User generator now working again (sorry about that)
-
-= 0.2.0 &mdash; 01 of April, 2015 =
-
-* New: Featured Images is now an Option on our Plugin
-* New: Handling of Post Meta, still under the hood but preparation for the next versions
-
-= 0.1.6 &mdash; 07 of March, 2015 =
-
-* Fix: Prevent Carbon to Fatal error if trying to be included twice ([#50](https://github.com/bordoni/fakerpress/issues/50))
-* Tweak: Better checking for the content flag when deleting
-
-= 0.1.5 &mdash; 03 September, 2014 =
-
-* New: Allow post Parent to be chosen on the Admin Form ([#35](https://github.com/bordoni/fakerpress/issues/35))
-* New: Now allow Image to be used in HTML, with Placehold.it ([#38](https://github.com/bordoni/fakerpress/issues/38))
-* Tweak: Allow users to choose which HTML tags will be used ([#37](https://github.com/bordoni/fakerpress/issues/37))
-* Tweak: User Select2 now uses AJAX to prevent bugs on bigger databases ([#43](https://github.com/bordoni/fakerpress/issues/43))
-* Tweak: Now you can select a range of items to be randomized, instead of always having to input a single number ([#44](https://github.com/bordoni/fakerpress/issues/44))
-
-= 0.1.4 &mdash; 15 of August, 2014 =
-
-* New: Delete all content created by Fakerpress ([#26](https://github.com/bordoni/fakerpress/issues/26))
-* New: Allow users to control `comment_status` on Posts ([#26](https://github.com/bordoni/fakerpress/issues/26))
-* New: Predefined interval set of dates ([#21](https://github.com/bordoni/fakerpress/issues/21))
-* Tweak: Prevent the user from selecting a bad combination of date fields ([#20](https://github.com/bordoni/fakerpress/issues/20))
-
-= 0.1.3 &mdash; 25 of June, 2014 =
-
-* Fixing a problem where the UI folder was not included in the final version
-
-= 0.1.2 &mdash; 24 of June, 2014 =
-
-* New: Admin messages for all pages ([#10](https://github.com/bordoni/fakerpress/issues/10))
-* New: Select Date range for Comments and Posts ([#11](https://github.com/bordoni/fakerpress/issues/11))
-* New: Select Author sampling group for Posts ([#11](https://github.com/bordoni/fakerpress/issues/11))
-* New: Roles sampling group for Users ([#13](https://github.com/bordoni/fakerpress/issues/13))
-* New: Taxonomies sampling group for Terms ([#13](https://github.com/bordoni/fakerpress/issues/13))
-* New: Selection of Post Type for Posts ([#13](https://github.com/bordoni/fakerpress/issues/13))
-* New: Selection of Terms sampling group for Posts ([#13](https://github.com/bordoni/fakerpress/issues/13))
-* Tweak: Select2 usage to improve fields ([#13](https://github.com/bordoni/fakerpress/issues/13))
-* Fix: `admin_title` been overwritten ([#14](https://github.com/bordoni/fakerpress/issues/14))
-
-= 0.1.1 &mdash; 17 of June, 2014 =
-
-* Fatal Error generate by a missing file Carbon related fixed
-
-= 0.1.0 &mdash; 17 of June, 2014 =
-
-* First initial concept of using [Faker](https://github.com/fzaninotto/Faker) to generate data on WordPress
+= 0.12.0 =
+Security release. Generating is now limited to administrators by default; to let other roles generate, change "Who can generate" under FakerPress > Settings.

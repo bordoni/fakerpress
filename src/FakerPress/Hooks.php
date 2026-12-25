@@ -17,6 +17,8 @@ use FakerPress\Admin\Menu;
 use FakerPress\Admin\View\Factory as View_Factory;
 use FakerPress\Contracts\Service_Provider;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Hooks.
  *
@@ -89,10 +91,15 @@ class Hooks extends Service_Provider {
 	 * Loads the Administration classes.
 	 *
 	 * @since 0.6.0
+	 * @since 0.12.2 Filters the WordPress lists when the request asks for one run.
 	 */
 	public function load_admin() {
 		make( Admin::class );
 		make( Ajax::class );
+
+		if ( is_admin() ) {
+			make( Admin\Run_Filter::class )->hook();
+		}
 	}
 
 	/**
