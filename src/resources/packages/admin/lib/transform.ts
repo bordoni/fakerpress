@@ -319,7 +319,7 @@ export function transformAttachmentsForm( data: {
 /**
  * Transform Posts form data for the REST API.
  *
- * @param data                 Posts form values.
+ * @param data                         Posts form values.
  * @param data.qty
  * @param data.date
  * @param data.locale
@@ -328,6 +328,11 @@ export function transformAttachmentsForm( data: {
  * @param data.comment_status
  * @param data.authors
  * @param data.use_html
+ * @param data.use_blocks
+ * @param data.block_options
+ * @param data.block_options.align
+ * @param data.block_options.textColor
+ * @param data.block_options.dropCap
  * @param data.content_size
  * @param data.html_tags
  * @param data.image_providers
@@ -344,6 +349,12 @@ export function transformPostsForm( data: {
 	comment_status: string[];
 	authors: number[];
 	use_html: boolean;
+	use_blocks: boolean;
+	block_options?: {
+		align?: string;
+		textColor?: string;
+		dropCap?: boolean;
+	};
 	content_size: RangeValue;
 	html_tags: string[];
 	image_providers: string[];
@@ -355,6 +366,20 @@ export function transformPostsForm( data: {
 	const taxonomyRules = data.taxonomy_rules.filter(
 		( rule ) => rule.taxonomies.length > 0
 	);
+	const blockOptions =
+		data.block_options &&
+		Object.values( data.block_options ).some(
+			( value ) => value !== undefined && value !== '' && value !== false
+		)
+			? Object.fromEntries(
+					Object.entries( data.block_options ).filter(
+						( [ , value ] ) =>
+							value !== undefined &&
+							value !== '' &&
+							value !== false
+					)
+			  )
+			: undefined;
 	return {
 		qty: qtyToParam( data.qty ),
 		...dateToParams( data.date ),
@@ -364,6 +389,8 @@ export function transformPostsForm( data: {
 		comment_status: list( data.comment_status ),
 		author: list( data.authors ),
 		use_html: data.use_html,
+		use_blocks: data.use_blocks,
+		block_options: blockOptions,
 		content_size: rangeToPair( data.content_size ),
 		html_tags: list( data.html_tags ),
 		images_origin: list( data.image_providers ),

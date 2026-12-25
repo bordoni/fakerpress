@@ -381,4 +381,68 @@ class PostsEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$this->assert_success_response( $response );
 		$this->assertSame( [], $deprecations, 'No explode()/null deprecation should be emitted for a sparse request.' );
 	}
+
+	/**
+	 * Verify that use_blocks generates a post whose content is native Gutenberg blocks.
+	 *
+	 * @test
+	 */
+	public function it_should_generate_native_blocks_when_use_blocks_is_true(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'     => 1,
+				'use_blocks'   => true,
+				'html_tags'    => [ 'p', 'blockquote' ],
+				'content_size' => [ 3, 3 ],
+			]
+		);
+
+		$this->assert_success_response( $response );
+
+		$data    = $response->get_data();
+		$post_id = $data['data']['ids'][0];
+		$post    = get_post( $post_id );
+
+		$this->assertNotNull( $post );
+		$this->assertStringContainsString( '<!-- wp:', $post->post_content, 'Stored content is serialized blocks.' );
+		$this->assertNotEmpty( parse_blocks( $post->post_content ) );
+	}
+
+	/**
+	 * Verify that block options (align, textColor, dropCap) are accepted and applied.
+	 *
+	 * @test
+	 */
+	public function it_should_accept_block_options(): void {
+		$this->set_admin_user();
+
+		$response = $this->dispatch_rest_request(
+			'POST',
+			$this->route,
+			[
+				'quantity'      => 1,
+				'use_blocks'    => true,
+				'html_tags'     => [ 'p' ],
+				'content_size'  => [ 2, 2 ],
+				'block_options' => [
+					'align'   => 'center',
+					'dropCap' => true,
+				],
+			]
+		);
+
+		$this->assert_success_response( $response );
+
+		$data    = $response->get_data();
+		$post_id = $data['data']['ids'][0];
+		$post    = get_post( $post_id );
+
+		$this->assertNotNull( $post );
+		$this->assertStringContainsString( 'has-text-align-center', $post->post_content );
+		$this->assertStringContainsString( 'has-drop-cap', $post->post_content );
+	}
 }

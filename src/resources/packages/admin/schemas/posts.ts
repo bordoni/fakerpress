@@ -18,6 +18,14 @@ export const postsSchema = z.object( {
 	comment_status: z.array( z.string() ).default( [] ),
 	authors: z.array( z.number() ).default( [] ),
 	use_html: z.boolean().default( true ),
+	use_blocks: z.boolean().default( false ),
+	block_options: z
+		.object( {
+			align: z.enum( [ 'center', 'wide', 'full' ] ).optional(),
+			textColor: z.string().optional(),
+			dropCap: z.boolean().optional(),
+		} )
+		.default( {} ),
 	content_size: z.object( {
 		min: z.number().min( 0 ).default( 5 ),
 		max: z.number().min( 0 ).default( 15 ),

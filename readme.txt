@@ -56,6 +56,10 @@ Right after generating, **Undo** next to the result deletes what that run made. 
 
 When creating placeholder posts, FakerPress creates randomized HTML to allow you to catch bugs that an XML import may not.
 
+= Native Blocks (Block Editor Content) =
+
+Post generation can now create proper Gutenberg blocks instead of raw HTML. Enable "Native Blocks" on the Posts page (or `use_blocks` over REST) and generated posts open as stock paragraph, heading, list, quote, image, separator and More blocks in the block editor, with optional alignment, text color and drop-cap settings.
+
 = Include Images in HTML =
 
 FakerPress also allows you to output images to your HTML tests, enabling testing for placeholder media.
@@ -188,6 +192,10 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 == Changelog ==
 
 Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpress/blob/main/CHANGELOG.md).
+
+= 0.13.0 &mdash; TBD =
+
+* Feature - Post generation can now create native block editor content (Gutenberg blocks) instead of raw HTML. A new "Native Blocks" option on the Posts page, and `use_blocks` on the REST endpoint, produces paragraph, heading, list, quote, image, separator and More blocks with optional alignment, text color and drop cap. Props @faisalahammad [[#151](https://github.com/bordoni/fakerpress/issues/151)]
 
 = 0.12.2 &mdash; 25 of December 2026 =
 

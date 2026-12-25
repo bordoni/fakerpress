@@ -49,6 +49,9 @@ Right after generating, **Undo** next to the result deletes what that run made. 
 ### Randomized HTML ###
 When creating placeholder posts, FakerPress creates randomized HTML to allow you to catch bugs that an XML import may not.
 
+### Native Blocks (Block Editor Content) ###
+Post generation can now create proper Gutenberg blocks instead of raw HTML. Enable "Native Blocks" on the Posts page (or `use_blocks` over REST) and generated posts open as stock paragraph, heading, list, quote, image, separator and More blocks in the block editor, with optional alignment, text color and drop-cap settings.
+
 ### Include Images in HTML ###
 FakerPress also allows you to output images to your HTML tests, enabling testing for placeholder media.
 
@@ -161,6 +164,9 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 ## Changelog ##
 
 Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpress/blob/main/CHANGELOG.md).
+
+### 0.13.0 &mdash; TBD ###
+* Feature - Post generation can now create native block editor content (Gutenberg blocks) instead of raw HTML. A new "Native Blocks" option on the Posts page, and `use_blocks` on the REST endpoint, produces paragraph, heading, list, quote, image, separator and More blocks with optional alignment, text color and drop cap. Props @faisalahammad [[#151](https://github.com/bordoni/fakerpress/issues/151)]
 
 ### 0.12.2 &mdash; 25 of December 2026 ###
 * Feature - See and undo what a run made. When Generate finishes, or stops halfway, the result links to the WordPress lists of posts, media, users, comments and terms filtered to that run, and administrators get an Undo button that permanently deletes only that run, in batches. It keeps what it can tell the rest of the site uses and says why: posts with comments from outside the run, images and terms something else uses, pages in a menu or set as the homepage, anything something else is nested under, and users who own content. The new `GET /fakerpress/v1/runs/items` and `POST /fakerpress/v1/runs/undo` routes do the same for any run ID. Props @faisalahammad [[#121](https://github.com/bordoni/fakerpress/issues/121)]
