@@ -97,12 +97,6 @@ parameters:
 			path: src/FakerPress/Module/Comment.php
 
 		-
-			message: '#^Parameter \#1 \$comment_id of function wp_delete_comment expects int\|WP_Comment, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/FakerPress/Module/Comment.php
-
-		-
 			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:set_meta_object\(\)\.$#'
 			identifier: method.notFound
 			count: 1
@@ -161,18 +155,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: src/FakerPress/Provider/HTML.php
-
-		-
-			message: '#^Unreachable statement \- code above always terminates\.$#'
-			identifier: deadCode.unreachable
-			count: 2
-			path: src/FakerPress/Provider/Text/Base.php
-
-		-
-			message: '#^Variable \$text in empty\(\) always exists and is always falsy\.$#'
-			identifier: empty.variable
-			count: 3
-			path: src/FakerPress/Provider/Text/Base.php
 
 		-
 			message: '#^Call to an undefined method FakerPress\\ThirdParty\\Faker\\Generator\:\:html_elements\(\)\.$#'

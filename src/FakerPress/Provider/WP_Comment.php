@@ -170,7 +170,7 @@ class WP_Comment extends Base {
 		if ( is_null( $comment_post_ID ) ) {
 			// We should be able to pass these arguments.
 			$defaults = [
-				'posts_per_page'   => -1,
+				'posts_per_page'   => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging.posts_per_page_posts_per_page -- The random post pool needs every published post, then picks one.
 				'post_type'        => 'post',
 				'post_status'      => 'publish',
 				'suppress_filters' => true, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- Existing behaviour, the random post pool ignores third-party query filters.
