@@ -319,11 +319,13 @@ export function transformAttachmentsForm( data: {
 /**
  * Transform Posts form data for the REST API.
  *
- * @param data                 Posts form values.
+ * @param data                    Posts form values.
  * @param data.qty
  * @param data.date
  * @param data.locale
  * @param data.post_type
+ * @param data.title_size
+ * @param data.use_readable_title
  * @param data.parents
  * @param data.comment_status
  * @param data.authors
@@ -340,6 +342,8 @@ export function transformPostsForm( data: {
 	date: DateRange;
 	locale: string;
 	post_type: string[];
+	title_size: RangeValue;
+	use_readable_title: boolean;
 	parents: number[];
 	comment_status: string[];
 	authors: number[];
@@ -360,6 +364,8 @@ export function transformPostsForm( data: {
 		...dateToParams( data.date ),
 		locale: data.locale,
 		post_types: list( data.post_type ),
+		title_size: rangeToPair( data.title_size ),
+		use_readable_title: data.use_readable_title,
 		post_parent: list( data.parents ),
 		comment_status: list( data.comment_status ),
 		author: list( data.authors ),

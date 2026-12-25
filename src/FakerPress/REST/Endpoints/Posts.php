@@ -274,7 +274,7 @@ class Posts extends Abstract_Endpoint {
 	protected function get_endpoint_args(): array {
 		return array_merge(
 			[
-				'quantity'       => [
+				'quantity'           => [
 					'description'       => __( 'Number of posts to generate.', 'fakerpress' ),
 					'type'              => 'integer',
 					'minimum'           => 1,
@@ -285,7 +285,7 @@ class Posts extends Abstract_Endpoint {
 						return null === $value ? null : absint( $value );
 					},
 				],
-				'qty'            => [
+				'qty'                => [
 					'description' => __( 'Quantity range with min/max values.', 'fakerpress' ),
 					'type'        => 'object',
 					'properties'  => [
@@ -299,15 +299,15 @@ class Posts extends Abstract_Endpoint {
 						],
 					],
 				],
-				'post_types'     => $this->get_list_arg( __( 'Post types to sample from. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
-				'post_parent'    => $this->get_list_arg( __( 'Parent post IDs to sample from. Accepts an array of IDs or a comma-separated string.', 'fakerpress' ), 'integer' ),
-				'author'         => $this->get_list_arg( __( 'Author user IDs to sample from. Accepts an array of IDs or a comma-separated string.', 'fakerpress' ), 'integer' ),
-				'comment_status' => $this->get_list_arg( __( 'Comment statuses to sample from. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
-				'html_tags'      => $this->get_list_arg( __( 'HTML tags to use in the content when use_html is on. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
-				'content_size'   => $this->get_size_arg( __( 'Number of paragraphs, or of HTML elements when use_html is on, in the content: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ) ),
-				'excerpt_size'   => $this->get_size_arg( __( 'Number of words in each sentence of the excerpt: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ) ),
-				'images_origin'  => $this->get_list_arg( __( 'Image providers for images in the content. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
-				'taxonomy'       => [
+				'post_types'         => $this->get_list_arg( __( 'Post types to sample from. Accepts an array of slugs or a comma-separated string.', 'fakerpress' ) ),
+				'post_parent'        => $this->get_list_arg( __( 'Parent post IDs to sample from. Accepts an array of IDs or a comma-separated string.', 'fakerpress' ), 'integer' ),
+				'author'             => $this->get_list_arg( __( 'Author user IDs to sample from. Accepts an array of IDs or a comma-separated string.', 'fakerpress' ), 'integer' ),
+				'comment_status'     => $this->get_list_arg( __( 'Comment statuses to sample from. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'html_tags'          => $this->get_list_arg( __( 'HTML tags to use in the content when use_html is on. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'content_size'       => $this->get_size_arg( __( 'Number of paragraphs, or of HTML elements when use_html is on, in the content: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ) ),
+				'excerpt_size'       => $this->get_size_arg( __( 'Number of words in each sentence of the excerpt: an exact number, a [ min, max ] pair or a { min, max } range.', 'fakerpress' ) ),
+				'images_origin'      => $this->get_list_arg( __( 'Image providers for images in the content. Accepts an array or a comma-separated string.', 'fakerpress' ) ),
+				'taxonomy'           => [
 					'description' => __( 'Taxonomy rules: each one names taxonomies, terms, a rate and a qty range.', 'fakerpress' ),
 					'type'        => 'array',
 					'items'       => [
@@ -351,23 +351,54 @@ class Posts extends Abstract_Endpoint {
 						],
 					],
 				],
-				'post_type'      => [
+				'post_type'          => [
 					'description' => __( 'Deprecated singular alias for post_types — accepts a single post type slug.', 'fakerpress' ),
 					'type'        => 'string',
 					'default'     => 'post',
 				],
-				'post_status'    => [
+				'post_status'        => [
 					'description' => __( 'Post status for generated posts.', 'fakerpress' ),
 					'type'        => 'string',
 					'default'     => 'publish',
 					'enum'        => array_keys( get_post_stati( [], 'names' ) ),
 				],
-				'author_ids'     => [
+				'author_ids'         => [
 					'description' => __( 'Array of author IDs to assign to posts.', 'fakerpress' ),
 					'type'        => 'array',
 					'items'       => [
 						'type' => 'integer',
 					],
+				],
+				'title_size'         => [
+					'description'          => __( 'Target number of words in the post title: a number, a [ min, max ] pair or a { min, max } range, sampled again for each post. Exact for readable titles, approximate for Lorem Ipsum ones.', 'fakerpress' ),
+					'type'                 => [ 'integer', 'array', 'object' ],
+					'minimum'              => 1,
+					'maximum'              => 50,
+					'items'                => [
+						'type'    => 'integer',
+						'minimum' => 1,
+						'maximum' => 50,
+					],
+					'minItems'             => 1,
+					'maxItems'             => 2,
+					'properties'           => [
+						'min' => [
+							'type'    => 'integer',
+							'minimum' => 1,
+							'maximum' => 50,
+						],
+						'max' => [
+							'type'    => 'integer',
+							'minimum' => 1,
+							'maximum' => 50,
+						],
+					],
+					'additionalProperties' => false,
+				],
+				'use_readable_title' => [
+					'description' => __( 'Generate titles from readable English text instead of Lorem Ipsum.', 'fakerpress' ),
+					'type'        => 'boolean',
+					'default'     => false,
 				],
 			],
 			$this->get_meta_args( __( 'Meta data to assign to generated posts.', 'fakerpress' ) ),

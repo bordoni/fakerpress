@@ -162,6 +162,9 @@ For help with or questions about FakerPress, visit the [WordPress Plugin Forums]
 
 Older versions are listed in [CHANGELOG.md](https://github.com/bordoni/fakerpress/blob/main/CHANGELOG.md).
 
+### 0.13.0 &mdash; TBD ###
+* Feature - Post titles can be sized with a word count or range and built from readable English text instead of Lorem Ipsum, from the Posts form and the `title_size` and `use_readable_title` REST parameters. Props @faisalahammad [[#131](https://github.com/bordoni/fakerpress/issues/131)]
+
 ### 0.12.2 &mdash; 25 of December 2026 ###
 * Feature - See and undo what a run made. When Generate finishes, or stops halfway, the result links to the WordPress lists of posts, media, users, comments and terms filtered to that run, and administrators get an Undo button that permanently deletes only that run, in batches. It keeps what it can tell the rest of the site uses and says why: posts with comments from outside the run, images and terms something else uses, pages in a menu or set as the homepage, anything something else is nested under, and users who own content. The new `GET /fakerpress/v1/runs/items` and `POST /fakerpress/v1/runs/undo` routes do the same for any run ID. Props @faisalahammad [[#121](https://github.com/bordoni/fakerpress/issues/121)]
 * Tweak - A generate request that stops with an error returns the `run_id` of what it already saved. [[#121](https://github.com/bordoni/fakerpress/issues/121)]

@@ -14,6 +14,11 @@ export const postsSchema = z.object( {
 	} ),
 	locale: z.string().default( 'en_US' ),
 	post_type: z.array( z.string() ).min( 1 ),
+	title_size: z.object( {
+		min: z.number().min( 1 ).default( 3 ),
+		max: z.number().min( 1 ).default( 8 ),
+	} ),
+	use_readable_title: z.boolean().default( false ),
 	parents: z.array( z.number() ).default( [] ),
 	comment_status: z.array( z.string() ).default( [] ),
 	authors: z.array( z.number() ).default( [] ),
