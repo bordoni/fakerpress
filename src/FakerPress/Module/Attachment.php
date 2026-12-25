@@ -62,6 +62,13 @@ class Attachment extends Abstract_Module {
 	}
 
 	/**
+	 * @inheritDoc
+	 */
+	public function get_meta_type(): string {
+		return 'post';
+	}
+
+	/**
 	 * Binds the check that runs before WordPress deletes an attachment and its files.
 	 *
 	 * @since 0.12.0 Hooks `pre_delete_attachment`, last, so it knows whether another plugin stopped the deletion.
@@ -270,6 +277,21 @@ class Attachment extends Abstract_Module {
 	 * @return int[] Attachment IDs.
 	 */
 	public static function fetch( array $args = [] ): array {
+		$query_posts = new \WP_Query( static::fetch_args( $args ) );
+
+		return array_map( 'absint', $query_posts->posts );
+	}
+
+	/**
+	 * Builds the WP_Query arguments `fetch()` and `count()` use.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param array $args WP_Query arguments that override the defaults.
+	 *
+	 * @return array
+	 */
+	protected static function fetch_args( array $args = [] ): array {
 		$defaults = [
 			'post_type'      => 'attachment',
 			'post_status'    => [ 'any', 'trash' ],
@@ -285,10 +307,28 @@ class Attachment extends Abstract_Module {
 			],
 		];
 
-		$args        = wp_parse_args( $args, $defaults );
-		$query_posts = new \WP_Query( $args );
+		return wp_parse_args( $args, $defaults );
+	}
 
-		return array_map( 'absint', $query_posts->posts );
+	/**
+	 * Counts the attachments `fetch()` lists, without loading their IDs.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return int
+	 */
+	public static function count(): int {
+		$query = new \WP_Query(
+			static::fetch_args(
+				[
+					'nopaging'       => false,
+					'posts_per_page' => 1,
+					'no_found_rows'  => false,
+				]
+			)
+		);
+
+		return (int) $query->found_posts;
 	}
 
 	/**
@@ -439,6 +479,7 @@ class Attachment extends Abstract_Module {
 	 * @since 0.5.0
 	 * @since 0.12.0 Respects the multisite upload space, accepts JPEG, PNG, GIF, WebP and AVIF images only, and always
 	 *               deletes the temporary file.
+	 * @since 0.12.2 Refuses a URL without an http(s) scheme and a host before any request is made. The request checks the host.
 	 *
 	 * @param string  $url            Which URL we are using to download.
 	 * @param integer $post_parent_id Which post this will be attached to.
@@ -446,6 +487,12 @@ class Attachment extends Abstract_Module {
 	 * @return int|WP_Error            Attachment ID or WP_Error.
 	 */
 	protected function handle_download( $url, $post_parent_id = 0 ) {
+		$url_parts = wp_parse_url( (string) $url );
+
+		if ( empty( $url_parts['host'] ) || ! in_array( strtolower( $url_parts['scheme'] ?? '' ), [ 'http', 'https' ], true ) ) {
+			return new WP_Error( 'fakerpress_invalid_url', __( 'The image URL is not valid.', 'fakerpress' ) );
+		}
+
 		if ( is_multisite() && ! is_upload_space_available() ) {
 			return new WP_Error( 'fakerpress_upload_space', __( 'This site has used all of its upload space.', 'fakerpress' ) );
 		}
@@ -747,6 +794,9 @@ class Attachment extends Abstract_Module {
 
 				// Add the Original URL to the meta of the attachment.
 				update_post_meta( $attachment_id, static::$meta_key_original_url, $attachment_data['attachment_url'] );
+
+				// parse_request() sideloads directly, so it never reaches save() and has to store the run ID here.
+				$this->store_run_id( $attachment_id );
 
 				// Update additional fields.
 				$this->update_attachment_fields( $attachment_id, $attachment_data, $request );

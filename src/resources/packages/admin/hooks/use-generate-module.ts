@@ -11,6 +11,12 @@ import type {
 	GeneratedItem,
 } from '../lib/types';
 
+function getErrorRunId( err: unknown ): string | undefined {
+	const runId = ( err as { data?: { run_id?: unknown } } | null )?.data
+		?.run_id;
+	return typeof runId === 'string' ? runId : undefined;
+}
+
 interface UseGenerateModuleReturn {
 	generate: ( data: Record< string, unknown > ) => void;
 	isGenerating: boolean;
@@ -137,6 +143,8 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 			let offset = 0;
 			// Set from the first capped batch, so later batches don't re-roll the quantity range.
 			let total: number | undefined;
+			// Minted by the server on the first batch and sent back on the rest, so every batch joins one run.
+			let runId: string | undefined;
 			let request: Record< string, unknown > | null = null;
 
 			try {
@@ -147,6 +155,7 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 						...data,
 						offset,
 						...( total !== undefined ? { total } : {} ),
+						...( runId !== undefined ? { run_id: runId } : {} ),
 					};
 					const body = await apiFetch<
 						GenerateResponse | { data: GenerateResponse }
@@ -160,6 +169,9 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 						'data' in body && body.data
 							? body.data
 							: ( body as GenerateResponse );
+
+					// The server mints the run ID on the first batch and returns the same one afterwards.
+					runId = response.run_id ?? runId;
 
 					totalGenerated += response.generated ?? 0;
 					totalFailed += response.failed ?? 0;
@@ -206,6 +218,19 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					}
 				}
 
+				// Close the run now that every batch was sent. A failure here only leaves the run
+				// open in the index, so it must not turn a finished generation into an error.
+				// Not awaited either, so a slow finish does not hold the results back.
+				if ( runId ) {
+					apiFetch( {
+						path: '/fakerpress/v1/runs/finish',
+						method: 'POST',
+						data: { run_id: runId },
+					} ).catch( () => {
+						// The items are already saved; only the run entry stays open.
+					} );
+				}
+
 				setResults( {
 					generated: totalGenerated,
 					failed: totalFailed,
@@ -217,6 +242,7 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					time: totalTime,
 					items: allItems,
 					listUrl,
+					runId: runId ?? null,
 					batches,
 					finishedAt: new Date().toISOString(),
 				} );
@@ -232,6 +258,10 @@ export function useGenerateModule( endpoint: string ): UseGenerateModuleReturn {
 					request,
 					response: err instanceof Error ? null : err,
 					warnings: [ ...allWarnings.values() ],
+					runId: runId ?? getErrorRunId( err ) ?? null,
+					saved:
+						( err as { data?: { generated?: number } } | null )
+							?.data?.generated ?? 0,
 					batches,
 					finishedAt: new Date().toISOString(),
 				} );

@@ -330,8 +330,9 @@ abstract class Abstract_View extends Template implements Interface_View {
 	/**
 	 * Whether the current user may post this view's form.
 	 *
-	 * For a generator that is more than opening the page: only the REST endpoints check what a request asks
-	 * for (post types, authors, parents) against the user, so a posted generate form stays for administrators.
+	 * Settings and Scramble are the views that still post a form, and they are not generators, so opening the view is enough.
+	 * Generator views have had no posted form since 0.12.0 (generating goes through the REST endpoints, which check
+	 * what a request asks for against the user), so for one of those this only lets administrators through.
 	 *
 	 * @since 0.11.0
 	 * @since 0.12.0 A posted generate form is for administrators (`manage_options`) who can open the view.

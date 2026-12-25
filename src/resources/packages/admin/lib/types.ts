@@ -91,6 +91,7 @@ export interface GenerateResult {
 	time: number;
 	items: GeneratedItem[];
 	listUrl: string | null;
+	runId: string | null;
 	batches: GenerateBatch[];
 	finishedAt: string;
 }
@@ -106,6 +107,9 @@ export interface GenerateError {
 	response: unknown;
 	/** What was left out: of the earlier batches, and of the request that was refused. */
 	warnings: GenerateWarning[];
+	runId: string | null;
+	/** How many items the batch that failed had saved. */
+	saved?: number;
 	batches: GenerateBatch[];
 	finishedAt: string;
 }
@@ -122,11 +126,96 @@ export interface GenerateResponse {
 	ids: number[];
 	links: ( string | number )[] | Record< number, string | number >;
 	time: number;
+	run_id?: string;
 	is_capped: boolean;
 	total: number;
 	offset?: number;
 	items?: GeneratedItem[];
 	list_url?: string | null;
+}
+
+/**
+ * How many items of one kind a run has, and the WordPress list filtered to them.
+ */
+export interface RunItems {
+	type: string;
+	subtype: string;
+	label: string;
+	count: number;
+	url: string | null;
+}
+
+/**
+ * What a run has on the site, from the run items endpoint.
+ */
+export interface RunContents {
+	run_id: string;
+	total: number;
+	can_undo: boolean;
+	items: RunItems[];
+}
+
+/**
+ * Items an undo kept for the same reason.
+ */
+export interface RunKept {
+	type: string;
+	reason: string;
+	message: string;
+	ids: number[];
+}
+
+/**
+ * Response from one undo batch.
+ */
+export interface RunUndoBatch {
+	done: boolean;
+	next: { type: string; before: number } | null;
+	deleted: Record< string, number >;
+	kept: RunKept[];
+}
+
+/**
+ * Counts of the content FakerPress generated, from the erase status endpoint.
+ */
+export interface EraseStatus {
+	counts: Record< string, number >;
+	total: number;
+}
+
+/**
+ * Where an erase run resumes when one request runs out of its scan budget.
+ */
+export interface EraseCursor {
+	module: string;
+	offset: number;
+}
+
+/**
+ * Result for one module in an erase batch.
+ */
+export interface EraseBatchLine {
+	type: string;
+	deleted: number;
+	kept: number;
+	unconfirmed: number;
+	kept_ids: number[];
+	unconfirmed_ids: number[];
+	failed: number;
+	failed_ids: number[];
+}
+
+/**
+ * Response from one erase batch.
+ */
+export interface EraseBatchResult {
+	done: boolean;
+	next: EraseCursor | null;
+	batch: EraseBatchLine[];
+	deleted: number;
+	kept: number;
+	unconfirmed: number;
+	failed: number;
 }
 
 /**

@@ -61,6 +61,9 @@ export function parseReadmeTxt( source: string ): ParsedReadme {
 		let description = '';
 		if ( body.includes( '---' ) ) {
 			description = body.split( '---' )[ 0 ];
+		} else if ( ! body.startsWith( '= ' ) ) {
+			// Text before the first subsection, such as the changelog's pointer to CHANGELOG.md.
+			description = body.split( /\n= .+? =\n/ )[ 0 ];
 		}
 
 		// Parse subsections

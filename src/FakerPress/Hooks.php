@@ -91,10 +91,15 @@ class Hooks extends Service_Provider {
 	 * Loads the Administration classes.
 	 *
 	 * @since 0.6.0
+	 * @since 0.12.2 Filters the WordPress lists when the request asks for one run.
 	 */
 	public function load_admin() {
 		make( Admin::class );
 		make( Ajax::class );
+
+		if ( is_admin() ) {
+			make( Admin\Run_Filter::class )->hook();
+		}
 	}
 
 	/**

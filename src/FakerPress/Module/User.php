@@ -52,6 +52,13 @@ class User extends Abstract_Module {
 	/**
 	 * @inheritDoc
 	 */
+	public function get_meta_type(): string {
+		return 'user';
+	}
+
+	/**
+	 * @inheritDoc
+	 */
 	public function hook(): void {
 	}
 
@@ -63,6 +70,21 @@ class User extends Abstract_Module {
 	 * @return int[] User IDs.
 	 */
 	public static function fetch( array $args = [] ): array {
+		$query_users = new \WP_User_Query( static::fetch_args( $args ) );
+
+		return array_map( 'absint', $query_users->results );
+	}
+
+	/**
+	 * Builds the WP_User_Query arguments `fetch()` and `count()` use.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param array $args WP_User_Query arguments that override the defaults.
+	 *
+	 * @return array
+	 */
+	protected static function fetch_args( array $args = [] ): array {
 		$defaults = [
 			'fields'     => 'ID',
 			'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Lists every item FakerPress generated, found by its flag meta (bulk delete, reuse of generated images).
@@ -73,11 +95,28 @@ class User extends Abstract_Module {
 				],
 			],
 		];
-		$args     = wp_parse_args( $args, $defaults );
 
-		$query_users = new \WP_User_Query( $args );
+		return wp_parse_args( $args, $defaults );
+	}
 
-		return array_map( 'absint', $query_users->results );
+	/**
+	 * Counts the users `fetch()` lists, without loading their IDs.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return int
+	 */
+	public static function count(): int {
+		$query = new \WP_User_Query(
+			static::fetch_args(
+				[
+					'number'      => 1,
+					'count_total' => true,
+				]
+			)
+		);
+
+		return (int) $query->get_total();
 	}
 
 	/**
@@ -142,6 +181,13 @@ class User extends Abstract_Module {
 			return false;
 		}
 
+		// wp_delete_user() does not check capabilities itself. On Multisite it only removes the
+		// user from this site, which site admins may do (`remove_user`); deleting the account is
+		// for super admins. No current user means WP-CLI or cron, trusted with the site itself.
+		if ( is_user_logged_in() && ! current_user_can( is_multisite() ? 'remove_user' : 'delete_user', $user->ID ) ) {
+			return false;
+		}
+
 		// Outside wp-admin (REST, cron, WP-CLI) wp_delete_user() is not loaded yet.
 		if ( ! function_exists( 'wp_delete_user' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/user.php';
@@ -191,6 +237,7 @@ class User extends Abstract_Module {
 	 * Fall back to a random `user.` login, and append a counter until the login is unique.
 	 *
 	 * @since 0.11.0
+	 * @since 0.12.2 Cuts a long name to 40 characters.
 	 *
 	 * @param string $name Generated first and last name.
 	 *
@@ -199,7 +246,10 @@ class User extends Abstract_Module {
 	protected function build_unique_user_login( string $name ): string {
 		// Strict sanitizing keeps spaces and transliterates accents to uppercase ASCII, so lowercase after it and turn spaces into dots.
 		$login = strtolower( sanitize_user( $name, true ) );
-		$login = trim( preg_replace( [ '/\s+/', '/\.{2,}/' ], '.', $login ), '.-_ ' );
+		$login = preg_replace( [ '/\s+/', '/\.{2,}/' ], '.', $login );
+
+		// WordPress refuses a nicename over 50 characters, so leave room for the counters.
+		$login = trim( substr( $login, 0, 40 ), '.-_ ' );
 
 		// A random base keeps the uniqueness loop short; a shared fixed base costs one query per earlier user.
 		if ( preg_replace( '/[^a-z0-9]/', '', $login ) === '' ) {
@@ -211,6 +261,30 @@ class User extends Abstract_Module {
 
 		while ( username_exists( $login ) ) {
 			$login = $base . '-' . $index;
+			++$index;
+		}
+
+		return $login;
+	}
+
+	/**
+	 * Make sure both a login and the email built from it are unused.
+	 *
+	 * WordPress skips its own email check while WP_IMPORTING is defined.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param string $base_login   Unique login to use as the base.
+	 * @param string $email_domain Domain used to check the generated email.
+	 *
+	 * @return string Unique login for both the user and the email local part.
+	 */
+	private function build_unique_user_login_for_email( string $base_login, string $email_domain ): string {
+		$login = $base_login;
+		$index = 1;
+
+		while ( username_exists( $login ) || email_exists( $login . '@' . $email_domain ) ) {
+			$login = $base_login . '-' . $index;
 			++$index;
 		}
 
@@ -285,11 +359,13 @@ class User extends Abstract_Module {
 			$this->generate();
 
 			$username_from_generated_first_last = strtolower( implode( '.', [ $this->get_value( 'first_name' ), $this->get_value( 'last_name' ) ] ) );
+			$user_email_domain                  = FakerPress\ThirdParty\Faker\Provider\Internet::safeEmailDomain();
 			$user_login                         = $this->build_unique_user_login( $username_from_generated_first_last );
+			$user_login                         = $this->build_unique_user_login_for_email( $user_login, $user_email_domain );
 
 			$this->set( 'user_login', $user_login );
 			$this->set( 'user_nicename', $user_login );
-			$this->set( 'user_email', $user_login . '@' . FakerPress\ThirdParty\Faker\Provider\Internet::safeEmailDomain() );
+			$this->set( 'user_email', $user_login . '@' . $user_email_domain );
 			$this->set( 'display_name', $this->get_value( 'first_name' ) );
 			$this->set( 'nickname', $user_login );
 

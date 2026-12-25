@@ -130,6 +130,11 @@ class OpenAPI {
 						'description' => __( 'Number of items that failed to save.', 'fakerpress' ),
 						'examples'    => [ 0 ],
 					],
+					'run_id'       => [
+						'type'        => 'string',
+						'description' => __( 'ID of the generation run, the same on every batch of one run. Send it back on later batches.', 'fakerpress' ),
+						'examples'    => [ '01936c1e-8f2a-7c3b-9d4e-5f60718293a4' ],
+					],
 					'errors'       => [
 						'type'        => 'array',
 						'description' => __( 'One error per item that failed to save.', 'fakerpress' ),
@@ -390,6 +395,10 @@ class OpenAPI {
 			[
 				'name'        => 'meta',
 				'description' => __( 'Generate fake meta data.', 'fakerpress' ),
+			],
+			[
+				'name'        => 'erase',
+				'description' => __( 'Count and erase the data FakerPress generated.', 'fakerpress' ),
 			],
 		];
 	}
