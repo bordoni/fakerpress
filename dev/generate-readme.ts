@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { readmeToMarkdown } from './src/readme-to-markdown.js';
 import { parseReadmeToData } from './src/readme-to-data.js';
-import { phpJsonEncode } from './src/json-encode.js';
+import { phpDataFile } from './src/json-encode.js';
 
 try {
 	// Walk up from CWD to find readme.txt
@@ -51,8 +51,7 @@ try {
 
 	// Generate src/data/readme.php
 	const readmeData = parseReadmeToData( source );
-	const jsonString = phpJsonEncode( readmeData );
-	const phpContents = `<?php return json_decode( '${ jsonString }' );`;
+	const phpContents = phpDataFile( readmeData );
 	const changelogPhpPath = join( readmeRoot, 'src/data/readme.php' );
 	writeFileSync( changelogPhpPath, phpContents );
 	process.stderr.write(

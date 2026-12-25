@@ -12,6 +12,8 @@ use FakerPress\ThirdParty\Cake\Chronos\Chronos;
 use FakerPress\Utils;
 use function FakerPress\make;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Generates the fields of a fake comment: content, author details, post, type and date.
  */

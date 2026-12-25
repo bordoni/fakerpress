@@ -11,6 +11,8 @@ namespace FakerPress\Exceptions;
 
 use RuntimeException;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Signals a failed, empty or unusable Wikipedia response.
  *

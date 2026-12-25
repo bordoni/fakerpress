@@ -11,6 +11,17 @@
 
 namespace FakerPress\REST\Traits;
 
+use FakerPress\Exceptions\Run_Query_Failed;
+use FakerPress\Module\Attachment;
+use FakerPress\Run_Index;
+use FakerPress\Run_Item_Count;
+use FakerPress\Run_Items;
+use FakerPress\UUID;
+
+use function FakerPress\make;
+
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Trait Handles_Batching
  *
@@ -20,6 +31,85 @@ namespace FakerPress\REST\Traits;
  */
 trait Handles_Batching {
 	use Describes_Generated_Items;
+
+	/**
+	 * The index the runs are kept in.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @var ?Run_Index
+	 */
+	protected ?Run_Index $run_index = null;
+
+	/**
+	 * The attachment module, which makes the attachments a batch creates on the side.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @var ?Attachment
+	 */
+	protected ?Attachment $attachment_module = null;
+
+	/**
+	 * Counts what a run has on the site.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @var ?Run_Items
+	 */
+	protected ?Run_Items $run_items = null;
+
+	/**
+	 * Builds the endpoint with what the batches need.
+	 *
+	 * @since 0.12.1
+	 * @since 0.12.2 Adds `$run_items`.
+	 *
+	 * The container passes them all. All are optional because endpoints outside this plugin use the trait and are
+	 * built with `new`, or have a constructor of their own; those get the shared instances on first use.
+	 *
+	 * @param ?Run_Index  $run_index         Optional. The index the runs are kept in.
+	 * @param ?Attachment $attachment_module Optional. The attachment module, the same instance the meta and HTML providers use.
+	 * @param ?Run_Items  $run_items         Optional. Counts what a run has on the site.
+	 */
+	public function __construct( ?Run_Index $run_index = null, ?Attachment $attachment_module = null, ?Run_Items $run_items = null ) {
+		$this->run_index         = $run_index;
+		$this->attachment_module = $attachment_module;
+		$this->run_items         = $run_items;
+	}
+
+	/**
+	 * Gets the run index, the injected one or, for an endpoint built without it, the shared one.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return Run_Index
+	 */
+	protected function get_run_index(): Run_Index {
+		return $this->run_index ??= make( Run_Index::class );
+	}
+
+	/**
+	 * Gets the attachment module, the injected one or, for an endpoint built without it, the shared one.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @return Attachment
+	 */
+	protected function get_attachment_module(): Attachment {
+		return $this->attachment_module ??= make( Attachment::class );
+	}
+
+	/**
+	 * Gets the class that counts what a run has, the injected one or, for an endpoint built without it, the shared one.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @return Run_Items
+	 */
+	protected function get_run_items(): Run_Items {
+		return $this->run_items ??= make( Run_Items::class );
+	}
 
 	/**
 	 * Calculate the quantity to generate with batching support.
@@ -84,20 +174,33 @@ trait Handles_Batching {
 	}
 
 	/**
+	 * Meta values the last batch generated but did not save, one entry per meta key.
+	 *
+	 * @since 0.12.0
+	 *
+	 * @var array<string,array{key:string,message:string,count:int}>
+	 */
+	protected array $meta_skipped = [];
+
+	/**
 	 * Runs the module for one batch.
 	 *
 	 * Term and comment counts are deferred while the batch runs and updated once at the end. An exception
 	 * thrown while generating becomes a WP_Error here, so the module keeps throwing for other callers.
 	 *
 	 * @since 0.11.0
+	 * @since 0.12.0 Collects the meta values that were not saved, for build_batched_response_data().
+	 * @since 0.12.1 Sets the run ID on the module for the batch only, so items saved outside a batch are
+	 *               never stamped with an ID from an earlier run.
 	 *
 	 * @param \FakerPress\Module\Abstract_Module $module   The module to run.
 	 * @param int                                $quantity How many items to generate in this batch.
 	 * @param array                              $params   Request parameters for the module.
+	 * @param string                             $run_id   The run ID the items of this batch belong to.
 	 *
 	 * @return array|\WP_Error IDs of the generated items, or the error that stopped the batch.
 	 */
-	protected function run_batched_generation( \FakerPress\Module\Abstract_Module $module, int $quantity, array $params ): array|\WP_Error {
+	protected function run_batched_generation( \FakerPress\Module\Abstract_Module $module, int $quantity, array $params, string $run_id = '' ): array|\WP_Error {
 		// Every module defines parse_request(), but with its own signature, so it isn't on the base class.
 		if ( ! method_exists( $module, 'parse_request' ) ) {
 			return new \WP_Error( 'fakerpress_module_cannot_generate', __( 'This module cannot generate items.', 'fakerpress' ), [ 'status' => 500 ] );
@@ -108,6 +211,32 @@ trait Handles_Batching {
 
 		wp_defer_term_counting( true );
 		wp_defer_comment_counting( true );
+
+		// Modules are singletons, so the run ID only lives on them while the batch runs. Attachments a batch makes
+		// on the side, such as featured or inline images, come from the attachment module, so it joins the run too.
+		$stamped = [ $module ];
+		$media   = $this->get_attachment_module();
+		if ( $media !== $module ) {
+			$stamped[] = $media;
+		}
+
+		$previous_run_ids = [];
+		foreach ( $stamped as $index => $stamped_module ) {
+			$previous_run_ids[ $index ] = $stamped_module->get_run_id();
+			$stamped_module->set_run_id( $run_id );
+		}
+
+		$this->meta_skipped = [];
+		$collect            = function ( $key, $reason ): void {
+			$this->meta_skipped[ $key ] ??= [
+				'key'     => (string) $key,
+				'message' => (string) $reason,
+				'count'   => 0,
+			];
+			++$this->meta_skipped[ $key ]['count'];
+		};
+
+		add_action( 'fakerpress.module.meta.value_refused', $collect, 10, 2 );
 
 		try {
 			return $module->parse_request( $quantity, $params );
@@ -122,6 +251,12 @@ trait Handles_Batching {
 				[ 'status' => 500 ]
 			);
 		} finally {
+			// Put back what was there, so a batch started from inside another one does not unstamp the outer one.
+			foreach ( $stamped as $index => $stamped_module ) {
+				$stamped_module->set_run_id( $previous_run_ids[ $index ] );
+			}
+			remove_action( 'fakerpress.module.meta.value_refused', $collect );
+
 			// Turning deferral off updates the counts queued during the batch.
 			if ( ! $terms_were_deferred ) {
 				wp_defer_term_counting( false );
@@ -158,11 +293,108 @@ trait Handles_Batching {
 	}
 
 	/**
+	 * Resolves the run ID for a batch.
+	 *
+	 * The first batch has no ID, so one is minted here: a client never picks its own. Later batches send the
+	 * ID back, and it is only used when it names a run in the index that the current user started with the
+	 * same module and has not finished. Anything else gets the same "not found" error, so a request cannot
+	 * tell another user's run from one that does not exist.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param array  $params Request parameters.
+	 * @param string $module The slug of the module the batch runs.
+	 *
+	 * @return string|\WP_Error The run ID, or the error when the sent one is not usable.
+	 */
+	protected function resolve_run_id( array $params, string $module ): string|\WP_Error {
+		$sent = is_string( $params['run_id'] ?? null ) ? strtolower( $params['run_id'] ) : '';
+
+		if ( $sent === '' ) {
+			return UUID::v7();
+		}
+
+		if ( ! UUID::is_v7( $sent ) ) {
+			return new \WP_Error(
+				'fakerpress_invalid_run_id',
+				__( 'The run ID is not a valid UUID v7.', 'fakerpress' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		$run = $this->get_run_index()->get( $sent );
+
+		if ( $run === null || ! $run->accepts_batch( $module, get_current_user_id() ) ) {
+			return new \WP_Error(
+				'fakerpress_run_not_found',
+				__( 'No run matches this ID.', 'fakerpress' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		return $sent;
+	}
+
+	/**
+	 * Adds one batch to the recent runs index.
+	 *
+	 * @since 0.12.1
+	 *
+	 * @param string $run_id The run ID.
+	 * @param string $module The module slug that generated the batch.
+	 * @param int    $items  How many items the batch generated.
+	 *
+	 * @return ?string The run ID, or null when the index could not store the batch. The response then leaves the
+	 *                 run ID out, so the client does not send back an ID the next batch would refuse.
+	 */
+	protected function record_run_batch( string $run_id, string $module, int $items ): ?string {
+		return $this->get_run_index()->record( $run_id, $module, $items, get_current_user_id() ) ? $run_id : null;
+	}
+
+	/**
+	 * Builds the error response for a batch that stopped, and records what it saved before that.
+	 *
+	 * @since 0.12.2
+	 *
+	 * @param \WP_Error $error  The error that stopped the batch.
+	 * @param string    $run_id The run ID of the batch.
+	 * @param string    $module The module slug that generated the batch.
+	 *
+	 * @return \WP_REST_Response With the run ID and how many items the batch saved, unless the run has nothing on the site.
+	 */
+	protected function stopped_batch_response( \WP_Error $error, string $run_id, string $module ): \WP_REST_Response {
+		$status = $error->get_error_data()['status'] ?? 400;
+		$data   = [ 'status' => $status ];
+
+		try {
+			$counts = $this->get_run_items()->count( $run_id );
+		} catch ( Run_Query_Failed $exception ) {
+			// It may have saved something, and without the run ID nobody could find that.
+			$counts = null;
+		}
+
+		if ( $counts !== [] ) {
+			$made  = array_sum( array_map( static fn( Run_Item_Count $count ): int => $count->type->value === $module ? $count->count : 0, $counts ?? [] ) );
+			$known = $this->get_run_index()->get( $run_id )->items ?? 0;
+
+			$saved = max( 0, $made - $known );
+
+			$this->record_run_batch( $run_id, $module, $saved );
+			$data['run_id']    = $run_id;
+			$data['generated'] = $saved;
+		}
+
+		return $this->error_response( $error->get_error_message(), $error->get_error_code(), $status, $data );
+	}
+
+	/**
 	 * Build batched response data.
 	 *
 	 * @since 0.9.0
 	 * @since 0.10.0 Adds `items` and `list_url` when the item type is given.
 	 * @since 0.11.0 Adds `failed` and `errors` for the items that failed to save.
+	 * @since 0.12.0 Adds `meta_skipped` for the meta values that were not saved.
+	 * @since 0.12.1 Adds the run ID the client sends back on later batches.
 	 *
 	 * @param array       $results         The generation results.
 	 * @param array       $batch_info      Batching information from calculate_batched_quantity.
@@ -170,18 +402,28 @@ trait Handles_Batching {
 	 * @param float       $generation_time Time taken for generation.
 	 * @param string|null $item_type       Type of item (post, user, term, comment or attachment), to describe each one.
 	 * @param array[]     $errors          Failed items from get_batched_errors().
+	 * @param array[]     $warnings        What the request asked for and was left out, from Warnings::get().
+	 * @param string|null $run_id          The run ID the generated items belong to.
+	 *
+	 * @since 0.12.0 Adds `warnings`.
 	 *
 	 * @return array
 	 */
-	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [] ) {
+	protected function build_batched_response_data( $results, $batch_info, $formatted_links, $generation_time, $item_type = null, $errors = [], $warnings = [], ?string $run_id = null ) {
 		$response_data = [
-			'generated' => count( $results ),
-			'failed'    => count( $errors ),
-			'errors'    => $errors,
-			'ids'       => $results,
-			'links'     => $formatted_links,
-			'time'      => round( $generation_time, 3 ),
+			'generated'    => count( $results ),
+			'failed'       => count( $errors ),
+			'errors'       => $errors,
+			'meta_skipped' => array_values( $this->meta_skipped ),
+			'warnings'     => $warnings,
+			'ids'          => $results,
+			'links'        => $formatted_links,
+			'time'         => round( $generation_time, 3 ),
 		];
+
+		if ( $run_id !== null ) {
+			$response_data['run_id'] = $run_id;
+		}
 
 		if ( null !== $item_type ) {
 			$response_data['items']    = $this->describe_generated_items( $item_type, $results );
@@ -203,15 +445,19 @@ trait Handles_Batching {
 	 *
 	 * @since 0.9.0
 	 * @since 0.11.0 Adds how many items failed and why.
+	 * @since 0.12.0 Adds which meta values were not saved and why.
 	 *
 	 * @param int     $generated_count Number of items generated in this batch.
 	 * @param string  $item_type       Type of items (posts, users, etc.).
 	 * @param array   $batch_info      Batching information.
 	 * @param array[] $errors          Failed items from get_batched_errors().
+	 * @param array[] $warnings        What the request asked for and was left out, from Warnings::get().
+	 *
+	 * @since 0.12.0 Adds how many values of the request were left out.
 	 *
 	 * @return string
 	 */
-	protected function format_batched_success_message( $generated_count, $item_type, $batch_info, $errors = [] ) {
+	protected function format_batched_success_message( $generated_count, $item_type, $batch_info, $errors = [], $warnings = [] ) {
 		$message = sprintf(
 			/* translators: 1: Number of items generated, 2: Item type label (singular or plural). */
 			__( 'Successfully generated %1$d %2$s.', 'fakerpress' ),
@@ -236,6 +482,23 @@ trait Handles_Batching {
 				_n( '%1$d failed: %2$s', '%1$d failed, first error: %2$s', count( $errors ), 'fakerpress' ),
 				count( $errors ),
 				$errors[0]['message']
+			);
+		}
+
+		foreach ( $this->meta_skipped as $skipped ) {
+			$message .= ' ' . sprintf(
+				/* translators: 1: Meta key, 2: Reason the value was not saved. */
+				__( 'The meta "%1$s" was not saved: %2$s.', 'fakerpress' ),
+				$skipped['key'],
+				$skipped['message']
+			);
+		}
+
+		if ( $warnings ) {
+			$message .= ' ' . sprintf(
+				/* translators: %d: Number of values in the request that were left out. */
+				_n( '%d value in the request was left out, see "warnings".', '%d values in the request were left out, see "warnings".', count( $warnings ), 'fakerpress' ),
+				count( $warnings )
 			);
 		}
 

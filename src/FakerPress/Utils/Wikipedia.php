@@ -12,6 +12,8 @@ namespace FakerPress\Utils;
 use FakerPress\Exceptions\Wikipedia_Exception;
 use FakerPress\Plugin;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Fetches article summaries from the Wikipedia REST API.
  *

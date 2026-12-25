@@ -12,7 +12,10 @@ use FakerPress\ThirdParty\Faker\Provider\Base;
 use FakerPress\ThirdParty\Faker\Provider\en_US\Address as English_Address;
 use FakerPress;
 use FakerPress\Utils;
+use function FakerPress\get_generate_capability;
 use function FakerPress\make;
+
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Generates meta values for every meta field type the generator offers (numbers, text, HTML, dates, attachments, ...).
@@ -54,18 +57,19 @@ class WP_Meta extends Base {
 	 * Empty values in the range are ignored, and the result is never below the first non-empty value.
 	 *
 	 * @since 0.1.0
+	 * @since 0.12.0 Reads every value as a whole number and always returns one.
 	 *
 	 * @param string[]|int[]|int|string $qty      Range of numbers or a single number.
 	 * @param array|null                $elements Elements the quantity is picked from; caps the result at their count.
 	 *
 	 * @return int
 	 */
-	private function meta_parse_qty( $qty, $elements = null ) {
-		$qty  = array_values( (array) $qty );
+	private function meta_parse_qty( $qty, $elements = null ): int {
+		$qty  = array_map( 'absint', array_values( (array) $qty ) );
 		$_qty = array_filter( $qty );
-		$min  = reset( $_qty );
+		$min  = (int) reset( $_qty );
 
-		$qty = (int) ( is_array( $qty ) && count( $_qty ) > 1 ? call_user_func_array( [ $this->generator, 'numberBetween' ], $qty ) : reset( $_qty ) );
+		$qty = count( $_qty ) > 1 ? $this->generator->numberBetween( $qty[0], $qty[1] ) : $min;
 		if ( $qty < $min ) {
 			$qty = $min;
 		}
@@ -232,12 +236,23 @@ class WP_Meta extends Base {
 	 *
 	 * Attachment queries without a `post_status` look at every status, since attachments are `inherit`.
 	 *
+	 * The query runs as written, with any post type, status and meta condition, and its result is shown to
+	 * whoever generates. So it only runs for users with the capability get_generate_capability() returns,
+	 * and only picks among the posts that user can read: a query cannot tell them which private posts,
+	 * other people's drafts, revisions or entries of post types without public pages match.
+	 *
+	 * @since 0.12.0 Returns null for users without the generate capability, and only picks posts the user can read.
+	 *
 	 * @param array|string $query  WP_Query arguments, as an array or a query string.
 	 * @param int          $weight Percentage of calls that return a value.
 	 *
-	 * @return int|null The post ID, or null when nothing matched.
+	 * @return int|null The post ID, or null when nothing the user can read matched or the user may not run the query.
 	 */
 	public function meta_type_wp_query( $query, $weight = 50 ) {
+		if ( ! current_user_can( get_generate_capability() ) ) {
+			return null;
+		}
+
 		$args           = wp_parse_args( $query, [] );
 		$args['fields'] = 'ids';
 
@@ -246,13 +261,33 @@ class WP_Meta extends Base {
 			$args['post_status'] = 'any';
 		}
 
+		// Has the query leave out private posts the user cannot read, so they do not fill the page of results.
+		$args['perm'] ??= 'readable';
+
 		$query = new \WP_Query( $args );
 
-		if ( ! $query->have_posts() ) {
+		// Drafts and pending posts are not covered by `perm`: WordPress reads those as whoever can edit them.
+		$readable = array_values(
+			array_filter(
+				(array) $query->posts,
+				static function ( $post_id ) {
+					if ( ! current_user_can( 'read_post', $post_id ) ) {
+						return false;
+					}
+
+					// WordPress counts anything published as readable. A revision, or an entry of a post type with no public pages, is only read by whoever can edit it.
+					$post_type = get_post_type_object( (string) get_post_type( $post_id ) );
+
+					return ( $post_type && $post_type->public ) || current_user_can( 'edit_post', $post_id );
+				}
+			)
+		);
+
+		if ( ! $readable ) {
 			return null;
 		}
 
-		return $this->generator->optional( $weight / 100, null )->randomElement( (array) $query->posts );
+		return $this->generator->optional( $weight / 100, null )->randomElement( $readable );
 	}
 
 	/**
@@ -655,6 +690,8 @@ class WP_Meta extends Base {
 	/**
 	 * Returns a fixed value, or the default for the calls the weight leaves out.
 	 *
+	 * The value is returned as given, arrays included, so a rule can fill structured meta.
+	 *
 	 * @param int   $weight  Percentage of calls that return `$value`.
 	 * @param mixed $value   Value to return.
 	 * @param mixed $default Value returned otherwise.
@@ -662,10 +699,6 @@ class WP_Meta extends Base {
 	 * @return mixed `$value` or `$default`.
 	 */
 	public function meta_type_raw( $weight = 100, $value = null, $default = null ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.defaultFound -- Public API, renaming the parameter breaks callers that pass it as a named argument.
-		if ( (int) $weight >= $this->generator->numberBetween( 0, 100 ) ) {
-			return $value;
-		} else {
-			return $default;
-		}
+		return (int) $weight >= $this->generator->numberBetween( 0, 100 ) ? $value : $default;
 	}
 }

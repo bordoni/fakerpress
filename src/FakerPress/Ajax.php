@@ -10,6 +10,8 @@ namespace FakerPress;
 use FakerPress\Admin\View\Factory as View_Factory;
 use FakerPress\Admin\View\Post_View;
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * Class Ajax.
  *

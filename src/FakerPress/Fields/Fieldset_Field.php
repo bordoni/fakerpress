@@ -7,6 +7,8 @@
 
 namespace FakerPress\Fields;
 
+defined( 'ABSPATH' ) || exit;
+
 _deprecated_file( 'src/FakerPress/Fields/Fieldset_Field.php', '0.11.0', '', 'Use the React admin components instead.' );
 
 /**
