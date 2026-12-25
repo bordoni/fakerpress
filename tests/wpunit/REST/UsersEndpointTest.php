@@ -352,7 +352,8 @@ class UsersEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$provider::$first = $first;
 		$provider::$last  = $last;
 
-		add_filter( 'fakerpress.modules', static fn() => [ new User() ] );
+		// The factory keeps one instance per class, so use a class it has not booted yet.
+		add_filter( 'fakerpress.modules', static fn() => [ new class() extends User {} ] );
 		add_filter( 'fakerpress.module.users.provider_class', static fn() => get_class( $provider ) );
 
 		$response = $this->dispatch_rest_request( 'POST', $this->route, [ 'quantity' => $quantity ] );

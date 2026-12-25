@@ -16,6 +16,7 @@ use FakerPress\Module\Factory;
 use FakerPress\Module\Post;
 use FakerPress\Module\Term;
 use FakerPress\Module\User;
+use FakerPress\Registry;
 use FakerPress\REST\Endpoints\Erase;
 use FakerPress\Tests\Traits\Erases_Over_REST;
 use FakerPress\Tests\Traits\REST_Test_Case;
@@ -216,7 +217,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 			static::factory()->comment->create( [ 'comment_post_ID' => end( $kept ) ] );
 		}
 
-		$endpoint = new Erase_With_Small_Scan( make( Factory::class ) );
+		$endpoint = new Erase_With_Small_Scan( make( Factory::class ), make( Registry::class ) );
 		$request  = new WP_REST_Request( 'POST', $this->route );
 		$request->set_param( 'force', true );
 		$seen     = [];
@@ -523,7 +524,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 			static::factory()->comment->create( [ 'comment_post_ID' => $kept_id ] );
 		}
 
-		$endpoint = new Erase_With_Small_Scan( make( Factory::class ) );
+		$endpoint = new Erase_With_Small_Scan( make( Factory::class ), make( Registry::class ) );
 
 		$request = new WP_REST_Request( 'POST', $this->route );
 		$request->set_param( 'force', true );
@@ -801,7 +802,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$request->set_param( 'force', true );
 		$request->set_param( 'batch_size', 2 );
 
-		$data = ( new Erase_With_Odd_Scan( make( Factory::class ) ) )->erase_batch( $request )->get_data()['data'];
+		$data = ( new Erase_With_Odd_Scan( make( Factory::class ), make( Registry::class ) ) )->erase_batch( $request )->get_data()['data'];
 
 		$this->assertCount( 3, $data['batch'][0]['kept_ids'] );
 		$this->assertSame(
@@ -950,7 +951,7 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		};
 		add_filter( 'fakerpress.modules', $replace );
 
-		$endpoint = new Erase_With_Small_Scan( make( Factory::class ) );
+		$endpoint = new Erase_With_Small_Scan( make( Factory::class ), make( Registry::class ) );
 		$request  = new WP_REST_Request( 'POST', $this->route );
 		$request->set_param( 'force', true );
 		$request->set_param( 'batch_size', 2 );
@@ -1053,6 +1054,36 @@ class EraseEndpointTest extends \Codeception\TestCase\WPTestCase {
 		$response = $this->dispatch_rest_request( 'GET', $this->status_route );
 
 		$this->assert_error_response( $response, 'rest_forbidden', 403 );
+	}
+
+	/**
+	 * Only module slugs registered as erase targets are counted and erased.
+	 *
+	 * @since TBD
+	 *
+	 * @test
+	 */
+	public function it_should_only_erase_targets_registered_in_the_registry(): void {
+		$this->set_admin_user();
+
+		$post_id = $this->flag_post();
+		$term_id = static::factory()->term->create( [ 'taxonomy' => 'category' ] );
+		update_term_meta( $term_id, Term::get_flag(), 1 );
+		update_term_meta( $term_id, Term::META_KEY_MODULE, Term::get_slug() );
+
+		$registry = new Registry();
+		$registry->register_erase_target( Term::get_slug() );
+
+		$endpoint = new Erase( make( Factory::class ), $registry );
+		$request  = new WP_REST_Request( 'POST', $this->route );
+		$request->set_param( 'force', true );
+
+		$this->assertSame( [ 'terms' ], array_keys( $endpoint->get_status( $request )->get_data()['data']['counts'] ) );
+
+		$endpoint->erase_batch( $request );
+
+		$this->assertNull( get_term( $term_id ), 'A registered erase target should be erased.' );
+		$this->assertNotNull( get_post( $post_id ), 'Posts are not registered as an erase target here.' );
 	}
 
 	/**

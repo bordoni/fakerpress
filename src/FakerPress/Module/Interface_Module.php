@@ -116,7 +116,11 @@ interface Interface_Module {
 	/**
 	 * Use this method to delete a given item from this Module.
 	 *
+	 * Erase targets registered on the Registry receive the IDs `fetch()` returns, in batches,
+	 * the same way the built-in modules are erased.
+	 *
 	 * @since 0.6.0
+	 * @since TBD Documents the array the erase flow passes to registered targets.
 	 *
 	 * @param int|string|object|array $item What to delete: an ID, an object, or a list of them as returned by `fetch()`.
 	 *

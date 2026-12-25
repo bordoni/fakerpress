@@ -17,6 +17,7 @@ use FakerPress\Module\Factory;
 use FakerPress\Module\Post;
 use FakerPress\Module\Term;
 use FakerPress\Module\User;
+use FakerPress\Registry;
 use FakerPress\REST\Abstract_Endpoint;
 use WP_Comment;
 use WP_Error;
@@ -35,19 +36,6 @@ defined( 'ABSPATH' ) || exit;
  * @since 0.12.1
  */
 class Erase extends Abstract_Endpoint {
-
-	/**
-	 * Modules erased by this endpoint, in the order they are processed.
-	 *
-	 * Comments go first so the ones on generated posts are counted as comments, not lost
-	 * with their post. Attachments are their own type: `Post::fetch()` no longer returns
-	 * them, so leaving them out here would skip every generated image.
-	 *
-	 * @since 0.12.1
-	 *
-	 * @var string[]
-	 */
-	private const TARGETS = [ 'comments', 'posts', 'attachments', 'terms', 'users' ];
 
 	/**
 	 * Fallback batch size when the request does not carry a usable one.
@@ -82,14 +70,26 @@ class Erase extends Abstract_Endpoint {
 	private Factory $modules;
 
 	/**
+	 * Registry the erase targets are read from.
+	 *
+	 * @since TBD
+	 *
+	 * @var Registry
+	 */
+	private Registry $registry;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 0.12.1
+	 * @since TBD Adds `$registry`.
 	 *
-	 * @param Factory $modules Module registry.
+	 * @param Factory  $modules  Module registry.
+	 * @param Registry $registry Registry the erase targets are read from.
 	 */
-	public function __construct( Factory $modules ) {
-		$this->modules = $modules;
+	public function __construct( Factory $modules, Registry $registry ) {
+		$this->modules  = $modules;
+		$this->registry = $registry;
 	}
 
 	/**
@@ -162,7 +162,7 @@ class Erase extends Abstract_Endpoint {
 		$counts = [];
 		$total  = 0;
 
-		foreach ( self::TARGETS as $slug ) {
+		foreach ( $this->registry->get_erase_targets() as $slug ) {
 			$count = $this->count_items( $slug );
 
 			$counts[ $slug ] = $count;
@@ -214,8 +214,9 @@ class Erase extends Abstract_Endpoint {
 		}
 
 		// Resume where the previous request stopped. Modules before this one were already handled there.
+		$targets     = $this->registry->get_erase_targets();
 		$next_module = $request->get_param( 'next_module' );
-		$next_index  = is_string( $next_module ) ? array_search( $next_module, self::TARGETS, true ) : false;
+		$next_index  = is_string( $next_module ) ? array_search( $next_module, $targets, true ) : false;
 		$start_index = $next_index !== false ? (int) $next_index : 0;
 		$next_offset = max( 0, (int) $request->get_param( 'next_offset' ) );
 
@@ -227,7 +228,7 @@ class Erase extends Abstract_Endpoint {
 		$progressed  = false;
 		$next        = null;
 
-		foreach ( array_slice( self::TARGETS, $start_index ) as $slug ) {
+		foreach ( array_slice( $targets, $start_index ) as $slug ) {
 			$module = $this->modules->get( $slug );
 
 			if ( ! $module instanceof Abstract_Module ) {
@@ -466,7 +467,13 @@ class Erase extends Abstract_Endpoint {
 				return $this->fetch_term_batch( $module, $batch_size, $offset );
 		}
 
-		return [];
+		// A target an add-on registered.
+		return $module::fetch(
+			[
+				'number' => $batch_size,
+				'offset' => $offset,
+			]
+		);
 	}
 
 	/**
@@ -653,7 +660,7 @@ class Erase extends Abstract_Endpoint {
 			'next_module' => [
 				'description'       => __( 'Module to resume from, as returned in `next.module` by the previous request.', 'fakerpress' ),
 				'type'              => 'string',
-				'enum'              => self::TARGETS,
+				'enum'              => $this->registry->get_erase_targets(),
 				'validate_callback' => 'rest_validate_request_arg',
 				'sanitize_callback' => 'sanitize_text_field',
 			],
